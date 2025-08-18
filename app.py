@@ -20,7 +20,7 @@ from utils.chat_utils import process_question
 ############################################################
 
 # Set the page title in browser tab
-st.set_page_config(page_title="ChatBot")
+st.set_page_config(page_title="ProjectLens Chatbot")
 
 # Display the main title on the page
 st.title("ChatBot")
