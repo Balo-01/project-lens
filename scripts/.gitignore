@@ -1,0 +1,15 @@
+# Python bytecode and compiled files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment folders
+venv/
+.env/
+.env
+
+# Editor and IDE settings
+.vscode/
+.idea/
+*.swp
