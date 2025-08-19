@@ -9,7 +9,7 @@ class ModelConfig(BaseSettings):
     top_p: float = 0.5
     presence_penalty: float = 1.0
     frequency_penalty: float = 1.0
-    api_key: SecretStr = Field(..., alias="OPENAI_API_KEY")
+    api_key: SecretStr | None = Field(default=None, alias="OPENAI_API_KEY")
 
     model_config = SettingsConfigDict(
         env_file=".env",
