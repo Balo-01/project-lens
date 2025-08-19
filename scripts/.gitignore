@@ -13,3 +13,6 @@ venv/
 .vscode/
 .idea/
 *.swp
+
+# Custom error logs
+chat_errors.log
