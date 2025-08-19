@@ -1,5 +1,7 @@
 langchain
-langchain-community
-langchain-openai
-langchain-core
+langchain-community~=0.3.27
+langchain-openai~=0.3.30
+langchain-core~=0.3.74
 python-dotenv
+pydantic~=2.11.7
+pydantic-settings~=2.10.1

@@ -1,5 +1,3 @@
-import os
-from dotenv import load_dotenv
 from langchain_community.chat_message_histories import ChatMessageHistory
 
 from scripts.langchain_chatbot_script.config import (ModelConfig,
@@ -19,12 +17,6 @@ def create_chatbot(
     logger = get_logger(logger)
 
     try:
-        load_dotenv()
-        key = (os.getenv("OPENAI_API_KEY") or "").strip()
-        if not key:
-            raise EnvironmentError(
-                "Please place the OpenAI key in your .env file.")
-
         if not (0.0 <= float(model.temperature) <= 2.0):
             raise ValueError(
                 "Temperature must be between 0.0 and 2.0")
