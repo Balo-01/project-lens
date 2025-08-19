@@ -1,0 +1,4 @@
+openai
+python-dotenv
+pydantic_settings
+pydantic
