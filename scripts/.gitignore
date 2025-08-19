@@ -6,8 +6,8 @@ __pycache__/
 
 # Virtual environment folders
 venv/
-.env/
-.env
+langchain_chatbot_script/.env/
+langchain_chatbot_script/.env
 
 # Editor and IDE settings
 .vscode/
@@ -15,4 +15,4 @@ venv/
 *.swp
 
 # Custom error logs
-chat_errors.log
+langchain_chatbot_script/chat_errors.log
