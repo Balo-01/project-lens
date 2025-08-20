@@ -12,7 +12,7 @@ def conversation():
 
     chat = create_chatbot(model_cfg, prompt_cfg, logger_cfg)
 
-    print("My name is ProjectLens and I am your friendly insurance assistant."
+    print("My name is ProjectLens. How may I help you today?"
           " Type 'exit' to quit.\n")
 
     while True:
