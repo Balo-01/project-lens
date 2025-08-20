@@ -22,6 +22,11 @@ def create_chatbot(
         pipeline = prompt_template | llm
         history = ChatMessageHistory()
 
+        logger.info(
+            "Chatbot created successfully with: "
+            "model=%s, max_tokens=%s, temperature=%s, top_p=%s",
+            model.model, model.max_tokens, model.temperature, model.top_p)
+
         def chat_with_chatbot(user_input: str):
             try:
                 if not user_input or not user_input.strip():
@@ -29,12 +34,14 @@ def create_chatbot(
                         "Providing an empty input is not supported.")
 
                 user_input = user_input.strip()
+                logger.info("Received user input: %s", user_input)
 
                 span = 2 * prompt.memory_span
                 trimmed = history.messages[-span:] if span else []
 
                 output = pipeline.invoke({"user_input": user_input,
                                           "chat_history": trimmed})
+                logger.info("Generated reply: %s", output.content.strip())
 
                 history.add_user_message(user_input)
                 history.add_ai_message(output.content)

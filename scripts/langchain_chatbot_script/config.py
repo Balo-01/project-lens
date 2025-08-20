@@ -1,4 +1,8 @@
-from pydantic import SecretStr, BaseModel, Field, PositiveInt, model_validator, NonNegativeInt
+from pydantic import (SecretStr,
+                      BaseModel,
+                      Field,
+                      PositiveInt,
+                      model_validator)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +32,7 @@ class ModelConfig(BaseSettings):
             )
         return self
 
+
 class PromptConfig(BaseModel):
     instructions: str = (
         "Your name is ProjectLens. "
@@ -37,13 +42,13 @@ class PromptConfig(BaseModel):
         "Do not make up facts or invent information. "
         "If not sure, admit that you don't know and ask more questions."
     )
-    memory_span: NonNegativeInt = 10  # Number of exchanges to remember
+    memory_span: PositiveInt = 10  # Number of exchanges to remember
 
 
 class LoggerConfig(BaseModel):
     log_name: str = "chatbot"
     log_file: str = "chat_errors.log"
-    log_level: PositiveInt = 40
+    log_level: PositiveInt = 40  # Default to ERROR level, turn to 20 for INFO (happy cases)
 
     @model_validator(mode="after")
     def check_log_level(self):
