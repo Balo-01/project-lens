@@ -20,10 +20,10 @@ from utils.chat_utils import process_question
 ############################################################
 
 # Set the page title in browser tab
-st.set_page_config(page_title="ProjectLens Chatbot")
+st.set_page_config(page_title="Chatbot")
 
 # Display the main title on the page
-st.title("ChatBot")
+st.title("ProjectLens Chatbot")
 
 
 ############################################################
@@ -33,6 +33,12 @@ st.title("ChatBot")
 # Initialize session state to keep chat history persistent across interactions
 if "messages" not in st.session_state:
     st.session_state.messages = []  # Create a messages list if not already in session state
+
+if "disabled" not in st.session_state:
+    st.session_state.disabled = False
+
+if "last_user_message" not in st.session_state:
+    st.session_state.last_user_message = None
 
 # Add a default assistant welcome message (only once at the beginning)
 if len(st.session_state.messages) == 0:
@@ -56,24 +62,39 @@ for msg in st.session_state.messages:
     # Handling new user input & response processing #
 ############################################################
 
-# Handle user input through the chat input box
-if prompt := st.chat_input("Type your message..."):  # Prompt for user input
-    # Save user's message to the session state
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    
-    # Show user's message immediately in the chat
-    with st.chat_message("user"):
-        st.markdown(prompt)
+# When the app is not currently processing, show an enabled chat input.
+if not st.session_state.disabled:
+    prompt = st.chat_input("Type your message...", disabled=False)  # Prompt for user input
+
+    if prompt:
+        # Save user's message to the session state
+        st.session_state.messages.append({"role": "user", "content": prompt})
+
+        # Show user's message immediately in the chat
+        with st.chat_message("user"):
+            st.markdown(prompt)
+        
+        # Save the prompt for processing after rerun
+        st.session_state.last_user_message = prompt
+        st.session_state.disabled = True  # Disable input to prevent multiple submissions
+        st.rerun()  # Rerun the app to update the chat display
+
+else:
+    # Show the chat input box but disable it when processing
+    st.chat_input("Processing your message, please wait...", disabled=True)
 
     # Assistant reply area
+    # Process the last user message if input is disabled
+if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty()  # Reserve a container to stream the reply
-        reply = ""  # Initialize the reply text
-
         # Process the user input using your custom function
-        response = process_question(prompt)
-        reply += response  # Append response to the reply string
-        container.markdown(reply)  # Display the assistant’s response
-
+        with st.spinner("Thinking..."):
+            response = process_question(st.session_state.last_user_message)
+        container.markdown(response)  # Display the assistant’s response
+        st.session_state.disabled = False  # Re-enable input after processing
     # Store the assistant's reply in the chat history
-    st.session_state.messages.append({"role": "assistant", "content": reply})
+    st.session_state.messages.append({"role": "assistant", "content": response})
+    st.session_state.last_user_message = None
+    st.rerun()  # Rerun the app to update the chat display
+
