@@ -17,22 +17,6 @@ def create_chatbot(
     logger = get_logger(logger)
 
     try:
-        if not (0.0 <= float(model.temperature) <= 2.0):
-            raise ValueError(
-                "Temperature must be between 0.0 and 2.0")
-        if not (0.0 <= float(model.top_p) <= 1.0):
-            raise ValueError(
-                "Top_p must be in the interval [0.0, 1.0]")
-        if not (-2.0 <= float(model.presence_penalty) <= 2.0):
-            raise ValueError(
-                "Presence_penalty must be between -2.0 and 2.0")
-        if not (-2.0 <= float(model.frequency_penalty) <= 2.0):
-            raise ValueError(
-                "Frequency_penalty must be between -2.0 and 2.0.")
-        if not (isinstance(model.max_tokens, int) and model.max_tokens > 0):
-            raise ValueError(
-                "Max_tokens must be a positive integer.")
-
         prompt_template = build_prompt(prompt)
         llm = build_llm(model)
         pipeline = prompt_template | llm
@@ -46,8 +30,8 @@ def create_chatbot(
 
                 user_input = user_input.strip()
 
-                trimmed = history.messages[
-                          -(2 * prompt.memory_span):]
+                span = 2 * prompt.memory_span
+                trimmed = history.messages[-span:] if span else []
 
                 output = pipeline.invoke({"user_input": user_input,
                                           "chat_history": trimmed})
