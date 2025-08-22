@@ -1,4 +1,12 @@
+<<<<<<< requirements.txt
 openai
 python-dotenv
 pydantic_settings
 pydantic
+=======
+streamlit>=1.35.0
+openai
+python-dotenv
+pydantic_settings
+pydantic
+>>>>>>> requirements.txt

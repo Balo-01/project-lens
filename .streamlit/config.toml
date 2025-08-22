@@ -1,0 +1,6 @@
+[theme]
+base = "light"           
+backgroundColor = "#dfd8ccff"          # Warm beige (main background)
+secondaryBackgroundColor = "#E6E4DE" # Slight contrast for cards/chat
+textColor = "#2C2C2C"                # Dark grayish text (not pure black)
+font = "serif"
