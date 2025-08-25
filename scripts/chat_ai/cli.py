@@ -1,11 +1,12 @@
-from chat_ai.config import settings          # loads API key from .env
+#from chat_ai.config import settings          # loads API key from .env
+from chat_ai.config import openai_api_key          # loads API key from .env
 from chat_ai.logging_setup import setup_loggers
 from chat_ai.openai_client import create_client
 from chat_ai.chat_service import run_chat, ChatRequest
 
 def main():
     # 1. Load API key from .env
-    api_key = settings.openai_api_key
+    api_key = openai_api_key
 
     # 2. Set up logging (success + error files)
     success_logger, error_logger = setup_loggers()

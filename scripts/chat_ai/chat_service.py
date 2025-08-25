@@ -20,18 +20,18 @@ def send_chat_message(client, request: ChatRequest, success_logger, error_logger
     """
     try:
         # Call the OpenAI API with the request parameters
-        response = client.chat.completions.create(
-            model=request.model,
-            messages=[{"role": "user", "content": request.user_input}],
-            temperature=request.temperature,
-            max_tokens=request.max_tokens,
-            top_p=request.top_p,
-            frequency_penalty=request.frequency_penalty,
-            presence_penalty=request.presence_penalty,
+        response = client.responses.create(
+            model = request.model,
+            input = [{"role": "user", "content": request.user_input}],
+            temperature = request.temperature,
+            max_output_tokens = request.max_tokens,
+            top_p = request.top_p,
+            #frequency_penalty = request.frequency_penalty,
+            #presence_penalty = request.presence_penalty,
         )
 
         # Extract the model's reply text
-        reply = response.choices[0].message.content.strip()
+        reply = response.output_text
 
         # Log successful interaction
         success_logger.info(
