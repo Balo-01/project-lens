@@ -1,0 +1,51 @@
+2025-08-19 18:14:43,819 - Prompt: What is the capital of Argentina? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 250 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: The capital of Argentina is Buenos Aires.
+2025-08-19 18:15:08,681 - Prompt: What is the capital of Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 250 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: The capital of Romania is Bucharest.
+2025-08-19 18:17:41,634 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 10 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe
+2025-08-19 18:17:52,570 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 10 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe
+2025-08-19 18:18:03,272 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 100 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe, known for its rich history, diverse landscapes, and vibrant culture. It shares borders with Ukraine to the north and east, Moldova to the east, Bulgaria to the south, Serbia to the southwest, and Hungary to the west. The capital city is Bucharest.
+
+Geographically, Romania features a variety of terrains including mountains (notably the Carpathian Mountains), rolling hills, fertile plains such as those in Wallachia and Moldavia, and
+2025-08-20 08:58:40,444 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 250 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe, known for its rich history, diverse landscapes, and vibrant culture. It shares borders with Ukraine to the north and east, Moldova to the east, Bulgaria to the south, Serbia to the southwest, and Hungary to the west. The capital city is Bucharest.
+
+Geography:
+Romania features a varied landscape that includes mountains, hills, plains, and coastline along the Black Sea. The Carpathian Mountains dominate much of its central region and are home to some of Europe's most pristine forests and wildlife. The Danube River forms part of its southern border and flows into the Black Sea through the Danube Delta—a UNESCO World Heritage site renowned for its biodiversity.
+
+History & Culture:
+Romania has a complex history influenced by Roman Empire rule (hence "Romania"), medieval kingdoms like Wallachia and Moldavia (which united in 1859), Ottoman influence, Austro-Hungarian presence in Transylvania, and communist era under Nicolae Ceaușescu until 1989. Today’s Romania reflects this layered past through architecture, traditions, festivals, music (notably folk music), dance customs like hora or sârba, and culinary delights such as mămăligă (
+2025-08-20 09:00:54,980 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 100 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe, known for its rich history, diverse landscapes, and vibrant culture. It shares borders with Ukraine to the north and east, Moldova to the east, Bulgaria to the south, Serbia to the southwest, and Hungary to the west. The capital city is Bucharest.
+
+Geography:
+Romania features a varied landscape that includes mountains, hills, plains, and coastlines. The Carpathian Mountains run through central and northern parts of the country, offering
+2025-08-20 09:02:17,633 - Prompt: Can you describe me Romania? answear must have max {max_tokens} characters. | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 100 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Please specify the maximum number of characters you'd like for the description.
+2025-08-25 18:04:21,062 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 250 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe, known for its rich history, diverse landscapes, and vibrant culture. It shares borders with Ukraine to the north and east, Moldova to the east, Bulgaria to the south, Serbia to the southwest, and Hungary to the west. The country also has a coastline along the Black Sea to the southeast.
+
+**Geography and Landscape:**  
+Romania features a varied terrain that includes the Carpathian Mountains, which form a natural arc across the center of the country, and the Transylvanian Plateau. The Danube River flows along its southern border, creating the famous Danube Delta, a UNESCO World Heritage Site and one of Europe's most important wetlands, home to a vast array of bird species.
+
+**History and Culture:**  
+Romania has a complex history influenced by Roman, Ottoman, Hungarian, and Slavic civilizations. It was part of the Roman Empire, which is reflected in its name and cultural heritage. The country gained independence in the 19th century and was a socialist republic during the 20th century before transitioning to a democratic system.
+
+**Major Cities and Landmarks:**  
+- **Bucharest:** The capital city, known for its mix of historic and modern architecture, including
+2025-08-25 18:35:56,430 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 250 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe, known for its rich history, diverse landscapes, and vibrant culture. It shares borders with Ukraine to the north and east, Moldova to the east, Bulgaria to the south, Serbia to the southwest, and Hungary to the west. The country also has a coastline along the Black Sea to the southeast.
+
+**Geography and Landscape:**  
+Romania features a varied terrain that includes the Carpathian Mountains, which form a natural arc across the center of the country, and the Transylvanian Plateau. The Danube River flows along its southern border, creating the Danube Delta, one of Europe's most important and well-preserved wetlands, home to a wide variety of bird species.
+
+**History and Culture:**  
+Romania has a complex history influenced by Roman, Ottoman, Hungarian, and Slavic civilizations. It was part of the Roman Empire, which is reflected in its name and language. The country gained independence in the 19th century and experienced significant political changes throughout the 20th century, including communist rule until 1989.
+
+**Major Cities and Landmarks:**  
+- **Bucharest:** The capital city, known for its mix of historic and modern architecture, including the massive
+2025-08-25 19:01:20,827 - Prompt: Can you describe me Romania? | Model: gpt-4.1-nano | Temp: 0.7 | Tokens: 250 | Top_p: 0.5 | Frequency penalty: 1.0 | Presence penalty: 1.0 | Reply: Certainly! Romania is a country located in Southeastern Europe, known for its rich history, diverse landscapes, and vibrant culture. Here are some key aspects of Romania:
+
+**Geography:**  
+Romania is bordered by Ukraine to the north and east, Moldova to the east, Bulgaria to the south, Serbia to the southwest, and Hungary to the west. It features a varied landscape that includes the Carpathian Mountains, the rolling hills of the Transylvania region, the Danube River (which forms part of its southern border), and the Black Sea coastline.
+
+**History and Culture:**  
+Romania has a complex history influenced by Roman, Ottoman, Hungarian, and Slavic civilizations. It was part of the Roman Empire, which is reflected in its name (from "Romania," meaning "land of the Romans"). The country is famous for its medieval castles, fortresses, and monasteries, including the legendary Bran Castle, often associated with the Dracula legend.
+
+**Major Cities:**  
+- **Bucharest:** The capital and largest city, known for its wide boulevards, historic architecture, and vibrant nightlife.  
+- **Cluj-Napoca:** A major cultural and academic center in Transylvania.  
+- **Timișo
