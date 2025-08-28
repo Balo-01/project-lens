@@ -28,7 +28,7 @@ else:
 # 4) Read from env, or directly from the file as a fallback
 openai_api_key = os.getenv("OPENAI_API_KEY") or dotenv_values(dotenv_path).get("OPENAI_API_KEY")
 
-# 5) Helpful debug (masked)
+# 5) Helpful debug
 if openai_api_key:
     masked = openai_api_key[:8] + "..." + openai_api_key[-6:]
     print(f"Using OPENAI_API_KEY from: {dotenv_path} -> {masked}")
@@ -37,7 +37,7 @@ else:
 
 MODEL_OPTION = "LANGCHAIN"  # "VANILLA" or "LANGCHAIN"
 
-# ---- cached singletons (replace previous globals) ----
+# ---- cached singletons (instead of global variables) ----
 @lru_cache(maxsize=1)
 def get_prompt_cfg() -> PromptConfig:
     return PromptConfig()
@@ -60,9 +60,8 @@ def get_langchain_chatbot():
 def process_question(question: str) -> str:
     if MODEL_OPTION == "VANILLA":
         client = get_openai_client()
-        req = ChatRequest(user_input=question)
         lg = get_logger(get_logger_cfg())
-        result = run_chat(client, lg, lg, req)
+        result = run_chat(client, lg, lg, ChatRequest(user_input=question))
         return result["reply"]
 
     # LANGCHAIN path
