@@ -1,7 +1,9 @@
+from __future__ import annotations
+
+from functools import lru_cache
 from openai import OpenAIError, OpenAI
 from dotenv import load_dotenv, find_dotenv, dotenv_values
 from pathlib import Path
-
 import os
 
 from scripts.chat_ai.chat_service import ChatRequest, run_chat
@@ -33,41 +35,37 @@ if openai_api_key:
 else:
     raise AssertionError(f"OPENAI_API_KEY not found in .env at {dotenv_path}")
 
-MODEL_OPTION = "LANGCHAIN" # "VANILLA" or "LANGCHAIN"
+MODEL_OPTION = "LANGCHAIN"  # "VANILLA" or "LANGCHAIN"
 
-openai_client = None
-prompt_cfg = None
-logger_cfg = None
-langchain_chatbot = None
+# ---- cached singletons (replace previous globals) ----
+@lru_cache(maxsize=1)
+def get_prompt_cfg() -> PromptConfig:
+    return PromptConfig()
+
+@lru_cache(maxsize=1)
+def get_logger_cfg() -> LoggerConfig:
+    return LoggerConfig()
+
+@lru_cache(maxsize=1)
+def get_openai_client():
+    return create_client(openai_api_key)
+
+@lru_cache(maxsize=1)
+def get_langchain_chatbot():
+    model_cfg = ModelConfig()
+    return create_chatbot(model_cfg, get_prompt_cfg(), get_logger_cfg())
+
+# ------------------------------------------------------
 
 def process_question(question: str) -> str:
-
-    global openai_client, prompt_cfg, logger_cfg, langchain_chatbot
-
-    if not prompt_cfg:
-        prompt_cfg = PromptConfig()
-
-    if not logger_cfg:
-        logger_cfg = LoggerConfig()
-
     if MODEL_OPTION == "VANILLA":
-
-        if not openai_client:
-            openai_client =  create_client(openai_api_key)
-
+        client = get_openai_client()
         req = ChatRequest(user_input=question)
-
-        lg = get_logger(logger_cfg)
-
-        result = run_chat(openai_client, lg, lg, req)
+        lg = get_logger(get_logger_cfg())
+        result = run_chat(client, lg, lg, req)
         return result["reply"]
 
-    global langchain_chatbot
-
-    if langchain_chatbot is None:
-        
-        model_cfg = ModelConfig()
-        langchain_chatbot = create_chatbot(model_cfg, prompt_cfg, logger_cfg)
-
-    result = langchain_chatbot(question)
+    # LANGCHAIN path
+    bot = get_langchain_chatbot()
+    result = bot(question)
     return result["reply"]
