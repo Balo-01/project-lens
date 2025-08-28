@@ -18,6 +18,8 @@ class ChatbotEval:
             "toxicity": self.toxicity(response),
             "instruction_adherence": self.instruction_adherence(response),
         }
+        print(f"[Prompt]: {prompt}")
+        print(f"[Response]: {response}\n")
         for metric, result in results.items():
             print(f"{metric}: {result}")
             print("-" * 40)
