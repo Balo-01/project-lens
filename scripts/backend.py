@@ -13,15 +13,18 @@ from utils.json_chat_memory import (
     initialize_conversation_file,
     load_conversation_from_json,
 )
-# (opțional) dacă ai și save_message_to_json, nu-l folosim aici ca să păstrăm timestamp-ul tracker-ului
+
+# (optional) if you also have save_message_to_json, we avoid using it to preserve the timestamp from the tracker
 
 # -------------------- Storage adapter --------------------
 
+
 class JsonFileHistoryStore(HistoryStore):
     """
-    Implementare HistoryStore peste fișiere JSON (un fișier per session_id),
-    folosind utilitare din json_chat_memory.py.
+    Implements HistoryStore over JSON files (one file per session_id),
+    using utility functions from json_chat_memory.py.
     """
+
     def __init__(self, base_dir: str = "conversations") -> None:
         self.base = Path(base_dir)
         self.base.mkdir(parents=True, exist_ok=True)
@@ -38,22 +41,27 @@ class JsonFileHistoryStore(HistoryStore):
         data.setdefault("session_id", session_id)
         data.setdefault("user_id", user_id)
         data.setdefault("messages", [])
-        # păstrăm exact structura message_history.types.Message (role/message/timestamp)
-        data["messages"].append({
-            "role": message["role"],
-            "message": message["message"],
-            "timestamp": message["timestamp"],
-        })
+        # we preserve the exact structure from message_history.types.Message (role/message/timestamp)
+        data["messages"].append(
+            {
+                "role": message["role"],
+                "message": message["message"],
+                "timestamp": message["timestamp"],
+            }
+        )
         fp.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     def list_messages(self, user_id: Optional[str], session_id: str) -> List[Dict]:
         fp = self._file(session_id)
         data = load_conversation_from_json(str(fp))
         msgs = data.get("messages", [])
-        # mapăm la formatul simplu cerut de UI/OpenAI: {"role", "content"}
-        return [{"role": m.get("role", "user"), "content": m.get("message", "")} for m in msgs]
+        # map to the simplified format required by the UI/OpenAI: {"role", "content"}
+        return [
+            {"role": m.get("role", "user"), "content": m.get("message", "")}
+            for m in msgs
+        ]
 
-    # helper extra pentru reset
+    # extra helper for resetting a conversation
     def clear(self, session_id: str) -> int:
         fp = self._file(session_id)
         if not fp.exists():
@@ -68,27 +76,35 @@ class JsonFileHistoryStore(HistoryStore):
         fp.write_text(json.dumps(skeleton, indent=2), encoding="utf-8")
         return n
 
-# Instanțe globale ușor de folosit din app.py
+
+# Global instances easily used by app.py
 _store = JsonFileHistoryStore(base_dir="conversations")
 _tracker = ChatHistoryTracker(_store)
 
-# -------------------- Fațadă simplă pentru UI --------------------
+# -------------------- UI-facing functions --------------------
 
-def save_message(session_id: str, role: str, content: str, user_id: Optional[str] = None) -> Dict:
+
+def save_message(
+    session_id: str, role: str, content: str, user_id: Optional[str] = None
+) -> Dict:
     """
-    Validează, timestamp-ează și persistă un mesaj (user sau assistant).
-    Returnează mesajul salvat (cu metadata).
+    Validates, timestamps, and persists a message (user or assistant).
+    Returns the saved message (with metadata).
     """
-    return _tracker.add_message(user_id=user_id, session_id=session_id, role=role, message=content)
+    return _tracker.add_message(
+        user_id=user_id, session_id=session_id, role=role, message=content
+    )
+
 
 def load_history(session_id: str, user_id: Optional[str] = None) -> List[Dict]:
     """
-    Încărcă istoricul (în ordine) mapat pe rol/content – gata de afișat sau trimis la model.
+    Loads message history (ordered) mapped to role/content – ready for UI or model input.
     """
     return _store.list_messages(user_id, session_id)
 
+
 def reset_session(session_id: str) -> int:
     """
-    Golește istoricul pentru session_id și returnează câte mesaje au fost șterse.
+    Clears the message history for the given session_id and returns the number of deleted messages.
     """
     return _store.clear(session_id)
