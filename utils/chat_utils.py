@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from openai import OpenAIError, OpenAI
 from dotenv import load_dotenv, find_dotenv, dotenv_values
 from pathlib import Path
 import os
@@ -35,7 +34,7 @@ if openai_api_key:
 else:
     raise AssertionError(f"OPENAI_API_KEY not found in .env at {dotenv_path}")
 
-MODEL_OPTION = "LANGCHAIN"  # "VANILLA" or "LANGCHAIN"
+MODEL_OPTION = os.getenv("MODEL_OPTION")  # "VANILLA" or "LANGCHAIN"
 
 # ---- cached singletons (instead of global variables) ----
 @lru_cache(maxsize=1)
@@ -59,12 +58,14 @@ def get_langchain_chatbot():
 
 def process_question(question: str) -> str:
     if MODEL_OPTION == "VANILLA":
+        print("Using VANILLA OpenAI")
         client = get_openai_client()
         lg = get_logger(get_logger_cfg())
         result = run_chat(client, lg, lg, ChatRequest(user_input=question))
         return result["reply"]
 
     # LANGCHAIN path
+    print("Using Langchain")
     bot = get_langchain_chatbot()
     result = bot(question)
     return result["reply"]
