@@ -60,15 +60,14 @@ def process_question(question: str) -> str:
         lg = get_logger(logger_cfg)
 
         result = run_chat(openai_client, lg, lg, req)
-        result = result["reply"]
+        return result["reply"]
 
-    elif MODEL_OPTION == "LANGCHAIN": 
-        global langchain_chatbot
-        if langchain_chatbot is None:
-            model_cfg = ModelConfig()
-            langchain_chatbot = create_chatbot(model_cfg, prompt_cfg, logger_cfg)
+    global langchain_chatbot
 
-        result = langchain_chatbot(question)
-        result = result["reply"]
+    if langchain_chatbot is None:
+        
+        model_cfg = ModelConfig()
+        langchain_chatbot = create_chatbot(model_cfg, prompt_cfg, logger_cfg)
 
-    return result
+    result = langchain_chatbot(question)
+    return result["reply"]
