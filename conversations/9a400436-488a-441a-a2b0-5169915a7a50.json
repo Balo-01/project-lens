@@ -1,0 +1,36 @@
+{
+  "session_id": "9a400436-488a-441a-a2b0-5169915a7a50",
+  "user_id": "anonymous",
+  "messages": [
+    {
+      "role": "user",
+      "message": "test before commit",
+      "timestamp": "2025-08-27T14:31:28.036184+00:00"
+    },
+    {
+      "role": "assistant",
+      "message": "test before commit",
+      "timestamp": "2025-08-27T14:31:28.053794+00:00"
+    },
+    {
+      "role": "user",
+      "message": "everything ok?",
+      "timestamp": "2025-08-27T14:31:32.020159+00:00"
+    },
+    {
+      "role": "assistant",
+      "message": "everything ok?",
+      "timestamp": "2025-08-27T14:31:32.034759+00:00"
+    },
+    {
+      "role": "user",
+      "message": "hope so",
+      "timestamp": "2025-08-27T14:31:35.057818+00:00"
+    },
+    {
+      "role": "assistant",
+      "message": "hope so",
+      "timestamp": "2025-08-27T14:31:35.072865+00:00"
+    }
+  ]
+}
