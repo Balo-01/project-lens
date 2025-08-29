@@ -1,0 +1,249 @@
+2025-08-28 09:33:04,280 - ERROR - OpenAIError - Prompt: Hello there, can you tell me a synonim for great | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 09:34:00,317 [ERROR] chatbot: Prompt: Do you work? | Settings: model='gpt-4o-mini' temperature=0.7 top_p=1.0 max_tokens=250 presence_penalty=1.0 frequency_penalty=1.0 api_key=SecretStr('**********') | Error: AuthenticationError: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+Traceback (most recent call last):
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\scripts\langchain_chatbot_script\chat_service.py", line 42, in chat_with_chatbot
+    output = pipeline.invoke({"user_input": user_input,
+                              "chat_history": trimmed})
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\runnables\base.py", line 3082, in invoke
+    input_ = context.run(step.invoke, input_, config)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 393, in invoke
+    self.generate_prompt(
+    ~~~~~~~~~~~~~~~~~~~~^
+        [self._convert_input(input)],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    ).generations[0][0],
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 1019, in generate_prompt
+    return self.generate(prompt_messages, stop=stop, callbacks=callbacks, **kwargs)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 837, in generate
+    self._generate_with_cache(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        m,
+        ^^
+    ...<2 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 1085, in _generate_with_cache
+    result = self._generate(
+        messages, stop=stop, run_manager=run_manager, **kwargs
+    )
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1183, in _generate
+    raise e
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1178, in _generate
+    raw_response = self.client.with_raw_response.create(**payload)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_legacy_response.py", line 364, in wrapped
+    return cast(LegacyAPIResponse[R], func(*args, **kwargs))
+                                      ~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_utils\_utils.py", line 287, in wrapper
+    return func(*args, **kwargs)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\resources\chat\completions\completions.py", line 1147, in create
+    return self._post(
+           ~~~~~~~~~~^
+        "/chat/completions",
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<46 lines>...
+        stream_cls=Stream[ChatCompletionChunk],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_base_client.py", line 1259, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_base_client.py", line 1047, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.AuthenticationError: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 09:48:04,323 [ERROR] chatbot: Prompt: Hey, do you know what your name is | Settings: model='gpt-4o-mini' temperature=0.7 top_p=1.0 max_tokens=250 presence_penalty=1.0 frequency_penalty=1.0 api_key=SecretStr('**********') | Error: AuthenticationError: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+Traceback (most recent call last):
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\scripts\langchain_chatbot_script\chat_service.py", line 42, in chat_with_chatbot
+    output = pipeline.invoke({"user_input": user_input,
+                              "chat_history": trimmed})
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\runnables\base.py", line 3082, in invoke
+    input_ = context.run(step.invoke, input_, config)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 393, in invoke
+    self.generate_prompt(
+    ~~~~~~~~~~~~~~~~~~~~^
+        [self._convert_input(input)],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    ).generations[0][0],
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 1019, in generate_prompt
+    return self.generate(prompt_messages, stop=stop, callbacks=callbacks, **kwargs)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 837, in generate
+    self._generate_with_cache(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        m,
+        ^^
+    ...<2 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 1085, in _generate_with_cache
+    result = self._generate(
+        messages, stop=stop, run_manager=run_manager, **kwargs
+    )
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1183, in _generate
+    raise e
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1178, in _generate
+    raw_response = self.client.with_raw_response.create(**payload)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_legacy_response.py", line 364, in wrapped
+    return cast(LegacyAPIResponse[R], func(*args, **kwargs))
+                                      ~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_utils\_utils.py", line 287, in wrapper
+    return func(*args, **kwargs)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\resources\chat\completions\completions.py", line 1147, in create
+    return self._post(
+           ~~~~~~~~~~^
+        "/chat/completions",
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<46 lines>...
+        stream_cls=Stream[ChatCompletionChunk],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_base_client.py", line 1259, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_base_client.py", line 1047, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.AuthenticationError: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 09:48:27,290 - ERROR - OpenAIError - Prompt: Hey | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 09:51:30,633 - ERROR - OpenAIError - Prompt: hey | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 09:54:18,339 - ERROR - OpenAIError - Prompt: hey | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 09:58:39,999 - ERROR - OpenAIError - Prompt: he | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 11:19:30,091 - ERROR - OpenAIError - Prompt: hello | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 11:20:51,068 - ERROR - OpenAIError - Prompt: hello | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 11:24:00,076 - ERROR - OpenAIError - Prompt: hello | Error: Error code: 401 - {'error': {'message': 'Incorrect API key provided: sk-svcac***********************************************************************************************************************************************************TLUA. You can find your API key at https://platform.openai.com/account/api-keys.', 'type': 'invalid_request_error', 'param': None, 'code': 'invalid_api_key'}}
+2025-08-28 12:15:00,384 [ERROR] chatbot: Prompt: hey, what types of insurance are there | Settings: model='gpt-4o-mini' temperature=0.7 top_p=1.0 max_tokens=250 presence_penalty=1.0 frequency_penalty=1.0 api_key=SecretStr('**********') | Error: APIConnectionError: Connection error.
+Traceback (most recent call last):
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_transports\default.py", line 101, in map_httpcore_exceptions
+    yield
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_transports\default.py", line 250, in handle_request
+    resp = self._pool.handle_request(req)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpcore\_sync\connection_pool.py", line 256, in handle_request
+    raise exc from None
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpcore\_sync\connection_pool.py", line 236, in handle_request
+    response = connection.handle_request(
+        pool_request.request
+    )
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpcore\_sync\connection.py", line 101, in handle_request
+    raise exc
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpcore\_sync\connection.py", line 78, in handle_request
+    stream = self._connect(request)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpcore\_sync\connection.py", line 124, in _connect
+    stream = self._network_backend.connect_tcp(**kwargs)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpcore\_backends\sync.py", line 207, in connect_tcp
+    with map_exceptions(exc_map):
+         ~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Program Files\Python313\Lib\contextlib.py", line 162, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpcore\_exceptions.py", line 14, in map_exceptions
+    raise to_exc(exc) from exc
+httpcore.ConnectError: [Errno 11001] getaddrinfo failed
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_base_client.py", line 982, in request
+    response = self._client.send(
+        request,
+        stream=stream or self._should_stream_response_body(request=request),
+        **kwargs,
+    )
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_client.py", line 914, in send
+    response = self._send_handling_auth(
+        request,
+    ...<2 lines>...
+        history=[],
+    )
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_client.py", line 942, in _send_handling_auth
+    response = self._send_handling_redirects(
+        request,
+        follow_redirects=follow_redirects,
+        history=history,
+    )
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_client.py", line 979, in _send_handling_redirects
+    response = self._send_single_request(request)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_client.py", line 1014, in _send_single_request
+    response = transport.handle_request(request)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_transports\default.py", line 249, in handle_request
+    with map_httpcore_exceptions():
+         ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Program Files\Python313\Lib\contextlib.py", line 162, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\httpx\_transports\default.py", line 118, in map_httpcore_exceptions
+    raise mapped_exc(message) from exc
+httpx.ConnectError: [Errno 11001] getaddrinfo failed
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\scripts\langchain_chatbot_script\chat_service.py", line 42, in chat_with_chatbot
+    output = pipeline.invoke({"user_input": user_input,
+                              "chat_history": trimmed})
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\runnables\base.py", line 3082, in invoke
+    input_ = context.run(step.invoke, input_, config)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 393, in invoke
+    self.generate_prompt(
+    ~~~~~~~~~~~~~~~~~~~~^
+        [self._convert_input(input)],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    ).generations[0][0],
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 1019, in generate_prompt
+    return self.generate(prompt_messages, stop=stop, callbacks=callbacks, **kwargs)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 837, in generate
+    self._generate_with_cache(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        m,
+        ^^
+    ...<2 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_core\language_models\chat_models.py", line 1085, in _generate_with_cache
+    result = self._generate(
+        messages, stop=stop, run_manager=run_manager, **kwargs
+    )
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1183, in _generate
+    raise e
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\langchain_openai\chat_models\base.py", line 1178, in _generate
+    raw_response = self.client.with_raw_response.create(**payload)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_legacy_response.py", line 364, in wrapped
+    return cast(LegacyAPIResponse[R], func(*args, **kwargs))
+                                      ~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_utils\_utils.py", line 287, in wrapper
+    return func(*args, **kwargs)
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\resources\chat\completions\completions.py", line 1147, in create
+    return self._post(
+           ~~~~~~~~~~^
+        "/chat/completions",
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<46 lines>...
+        stream_cls=Stream[ChatCompletionChunk],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_base_client.py", line 1259, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\caciobanu\OneDrive - ENDAVA\Desktop\Learning\New folder\ai-development-and-evaluation\.venv\Lib\site-packages\openai\_base_client.py", line 1014, in request
+    raise APIConnectionError(request=request) from err
+openai.APIConnectionError: Connection error.
