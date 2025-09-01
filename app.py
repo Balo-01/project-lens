@@ -49,13 +49,11 @@ if len(st.session_state.messages) == 0:
     st.session_state.messages.append({
         "role": "assistant",
         "content": (
-            "👋 Welcome to ProjectLens!\n\n"
-            "To provide you with the best experience, please let me know your role. "
-            "Are you a **Policyholder** looking for step-by-step guidance, a **New Prospect** seeking quick and friendly answers, or a **Broker** in need of professional, detailed support?\n\n"
+            "Welcome to ProjectLens!\n\n"
+            "Are you a **Policyholder**, **Prospect**, or **Broker**?\n\n"
             "You can select your role using the buttons below. This helps me tailor my responses to your needs!"
         )
     })
-
 
 
 ############################################################
