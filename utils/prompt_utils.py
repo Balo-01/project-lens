@@ -36,6 +36,10 @@ class Domain(Enum):
     If the query is not related to insurance, politely inform the user that you can only assist with insurance-related questions."""
     GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
     """
+    GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
+    """
+
+
 
 
 
