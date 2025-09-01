@@ -8,3 +8,5 @@ pydantic~=2.11.7
 pydantic-settings~=2.10.1
 openai
 dotenv
+pypdf
+requests
