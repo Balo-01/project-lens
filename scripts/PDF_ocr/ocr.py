@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-pdf_to_text_pypdf.py — Extract and clean text from PDFs (local path or URL).
+ocr.py — Extract and clean text from PDFs (local path or URL).
 
 Python: 3.12+
 Deps:   pypdf, requests
 License friendliness: pypdf is BSD-3-Clause (commercial use allowed).
 
 Usage:
-    python pdf_to_text_pypdf.py SOURCE [-o OUTPUT] [--max-pages N] [--size-cap-mb 80] [--no-clean]
+    python ocr.py SOURCE [-o OUTPUT] [--max-pages N] [--size-cap-mb 80] [--no-clean]
 
 Examples:
-    python pdf_to_text_pypdf.py ./docs/spec.pdf -o spec.txt
-    python pdf_to_text_pypdf.py "https://example.com/report.pdf"
+    python ocr.py ./docs/spec.pdf -o spec.txt
+    python ocr.py "https://example.com/report.pdf"
 """
 
 from __future__ import annotations
