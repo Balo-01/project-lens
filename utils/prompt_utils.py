@@ -3,26 +3,34 @@ from enum import Enum
 
 # Define enums for persona, tone, and domain instructions
 class Persona(Enum):
-    GENERAL = """
+    GENERAL_PERSONA_PROMPT = """
     """
-
+    GENERAL_INSURANCE_PERSONA_PROMPT = """      
+    """
 
 class Tone(Enum):
-    GENERAL = """
+    GENERAL_TONE_PROMPT = """
     """
+    EMPTY_TONE_PROMPT = """
+"""
+
 
 
 class Domain(Enum):
-    INSURANCE = """
+    INSURANCE_DOMAIN_PROMPT = """
     You should respond only to insurance-related queries. 
     If the query is not related to insurance, politely inform the user that you can only assist with insurance-related questions.
     """
+    GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
+    """
+
+
 
 
 # Combined system prompt
-def generate_system_prompt(persona: Persona = Persona.GENERAL,
-                           tone: Tone = Tone.GENERAL,
-                           domain: Domain = Domain.INSURANCE) -> str:
+def generate_system_prompt(persona: Persona = Persona.GENERAL_PERSONA_PROMPT,
+                           tone: Tone = Tone.GENERAL_TONE_PROMPT,
+                           domain: Domain = Domain.INSURANCE_DOMAIN_PROMPT) -> str:
     """
     Generate a combined system prompt from persona, tone, and domain instructions.
     
@@ -34,6 +42,7 @@ def generate_system_prompt(persona: Persona = Persona.GENERAL,
         str: The combined system prompt.
     """
     return f"""
+Your name is ProjectLens.
 {persona.value}
 
 {tone.value}
