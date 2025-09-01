@@ -150,15 +150,18 @@ with st.sidebar:
     if st.sidebar.button("🔄 Start new conversation"):
         # Creates new session id and resets messages
         st.session_state.session_id = str(uuid.uuid4())
-        st.session_state.messages = [{
-            "role": "assistant",
-            "content": "Hi there! How can I help you today?"
-        }]
+        st.session_state.messages = [{"role": "assistant",
+        "content": (
+            "Welcome to ProjectLens!\n\n"
+            "Are you a **Policyholder**, **Prospect**, or **Broker**?\n\n"
+            "You can select your role using the buttons below. This helps me tailor my responses to your needs!")
+            }]
         save_message(st.session_state.session_id, "assistant", st.session_state.messages[0]["content"])
 
         st.session_state.messages_loaded = True
         st.session_state.disabled = False
         st.session_state.last_user_message = None
         st.session_state.new_session_started = True
+        st.session_state.persona = None
         st.rerun()
 

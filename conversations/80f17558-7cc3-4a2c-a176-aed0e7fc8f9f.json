@@ -1,0 +1,11 @@
+{
+  "session_id": "80f17558-7cc3-4a2c-a176-aed0e7fc8f9f",
+  "user_id": "anonymous",
+  "messages": [
+    {
+      "role": "assistant",
+      "message": "Welcome to ProjectLens!\n\nAre you a **Policyholder**, **Prospect**, or **Broker**?\n\nYou can select your role using the buttons below. This helps me tailor my responses to your needs!",
+      "timestamp": "2025-09-01T14:24:56.112088+00:00"
+    }
+  ]
+}
