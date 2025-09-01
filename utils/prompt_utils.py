@@ -26,6 +26,10 @@ class Tone(Enum):
 """
 
 
+# Define enums for persona, tone, and domain instructions
+class Persona(Enum):
+    GENERAL = """
+    """
 
 class Domain(Enum):
     INSURANCE_DOMAIN_PROMPT = """You should respond only to insurance-related queries. 
