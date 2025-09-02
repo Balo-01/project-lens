@@ -29,6 +29,8 @@ class LoggerConfig:
           LOG_FILE (str): Path to the log file.
           LOG_LEVEL (int): Logging level (e.g., 40 for ERROR, 20 for INFO).
   """
-  LOG_NAME = "chatbot"
-  LOG_FILE = "chat_errors.log"
-  LOG_LEVEL = 40  # Default to ERROR level, turn to 20 for INFO (happy cases)
+  LOG_NAME_INFO = "chatbot-info"
+  LOG_NAME_ERROR = "chatbot-error"
+
+  LOG_FILE_INFO = 'chatbot_info.log'
+  LOG_FILE_ERROR = "chat_errors.log"
