@@ -29,8 +29,6 @@ def get_logger_cfg() -> LoggerConfig:
         """
     return LoggerConfig()
 
-# ------------------------------------------------------
-
 def process_question(question: str, model, system_prompt, messages) -> str:
     """
         Processes a user question using the selected model and system prompt, returning the chatbot's reply.
@@ -39,10 +37,11 @@ def process_question(question: str, model, system_prompt, messages) -> str:
             question (str): The user's input question.
             model: The model instance to use for generating a response.
             system_prompt (str): The system prompt to guide the model's behavior.
+            messages (list): The chat history messages.
 
         Returns:
             str: The chatbot's reply to the question.
-        """
+    """
     try:
         logger = get_logger(get_logger_cfg())
 
@@ -91,7 +90,6 @@ def init_chatbot(mcnf = ModelConfig, place="basic"):
     else:
         st.session_state.models[place] = model
 
-# ---
 
 def run_chat_langchain(config, question: str, logger, model, system_prompt: str = "", chat_history: list[BaseMessage] = []):
     """
@@ -143,13 +141,14 @@ def run_chat(client, logger, request, user_input, system_prompt, messages) -> di
         logger: The logger instance for logging events.
         request: The model configuration or request object.
         user_input: The user's input message.
+        system_prompt: The system prompt to guide the model's behavior.
+        messages: The chat history messages.
 
     Returns:
         dict: A dictionary with keys 'reply' (str) and 'error' (str or None).
     """
     try:
         logger.info("Sending request: %s", request)
-        print("Request data:", request)
         # Call the OpenAI API with the request parameters
         response = client.responses.create(
             model = request.MODEL,
