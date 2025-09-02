@@ -4,7 +4,6 @@ import os
 import streamlit as st
 
 from logging import Logger
-from functools import lru_cache
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
@@ -89,8 +88,8 @@ def init_chatbot(mcnf: ModelConfig = ModelConfig, place: str ="basic"):
 def run_chat_langchain(
         config: ModelConfig, 
         question: str, 
-        logger_info,
-        logger_error,
+        logger_info: Logger,
+        logger_error: Logger,
         model: Union[BaseChatModel, OpenAI], 
         system_prompt: str = "", 
         chat_history: list[BaseMessage] = []) -> any:
@@ -136,7 +135,13 @@ def run_chat_langchain(
 
 
 def run_chat(
-        client, logger_info, logger_error, request, user_input:str, system_prompt:str = "", messages: list[BaseMessage] = []) -> dict:
+        client: OpenAI, 
+        logger_info: Logger, 
+        logger_error: Logger, 
+        config: ModelConfig, 
+        user_input: str, 
+        system_prompt: str = "", 
+        messages: list[BaseMessage] = []) -> dict:
     """ 
     Sends a chat completion request using the OpenAI client and returns the reply and error (if any).
 
@@ -152,7 +157,7 @@ def run_chat(
         dict: A dictionary with keys 'reply' (str) and 'error' (str or None).
     """
     try:
-        logger_info.info("Sending request: %s", request)
+        logger_info.info("Sending config: %s", config)
         # Call the OpenAI API with the request parameters
         response = client.responses.create(
             model = config.MODEL,

@@ -13,7 +13,7 @@ class ModelConfig:
   """
   MODEL = "gpt-4o-mini"
   MODEL_PROVIDER = "openai"
-  OPTION = "LANGCHAIN"  # VANILLA OR LANGCHAIN
+  OPTION = "VANILLA"  # VANILLA OR LANGCHAIN
 
   # Model specific info
   TEMPERATURE = 0.7
@@ -25,9 +25,11 @@ class LoggerConfig:
       Configuration settings for application logging.
 
       Attributes:
-          LOG_NAME (str): Name of the logger.
-          LOG_FILE (str): Path to the log file.
-          LOG_LEVEL (int): Logging level (e.g., 40 for ERROR, 20 for INFO).
+          LOG_NAME_INFO (str): Name of the info logger.
+          LOG_NAME_ERROR (str): Name of the error logger.
+          LOG_FILE_INFO (str): Path to the info log file.
+          LOG_FILE_ERROR (str): Path to the error log file.
+
   """
   LOG_NAME_INFO = "chatbot-info"
   LOG_NAME_ERROR = "chatbot-error"
