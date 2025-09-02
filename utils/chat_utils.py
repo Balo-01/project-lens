@@ -9,9 +9,13 @@ from openai import OpenAI, OpenAIError
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
+from langchain_core.language_models.chat_models import BaseChatModel
+from typing import Union
+
 
 from utils.logging_setup import get_logger
 from config.config import ModelConfig, LoggerConfig
+
 
 load_dotenv()
 
@@ -29,7 +33,7 @@ def get_logger_cfg() -> LoggerConfig:
         """
     return LoggerConfig()
 
-def process_question(question: str, model, system_prompt, messages) -> str:
+def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_prompt: str="", messages: list[BaseMessage] = []) -> str:
     """
         Processes a user question using the selected model and system prompt, returning the chatbot's reply.
 
@@ -91,7 +95,13 @@ def init_chatbot(mcnf = ModelConfig, place="basic"):
         st.session_state.models[place] = model
 
 
-def run_chat_langchain(config, question: str, logger, model, system_prompt: str = "", chat_history: list[BaseMessage] = []):
+def run_chat_langchain(
+        config: ModelConfig, 
+        question: str, 
+        logger, 
+        model: Union[BaseChatModel, OpenAI], 
+        system_prompt: str = "", 
+        chat_history: list[BaseMessage] = []):
     """
         Runs a chat interaction using LangChain, returning the model's output.
 
@@ -132,8 +142,9 @@ def run_chat_langchain(config, question: str, logger, model, system_prompt: str 
         return {"content":"Something went wrong in the conversation."}
 
 
-def run_chat(client, logger, request, user_input, system_prompt, messages) -> dict:
-    """
+def run_chat(
+        client, logger, request, user_input:str, system_prompt:str = "", messages: list[BaseMessage] = []) -> dict:
+    """ 
     Sends a chat completion request using the OpenAI client and returns the reply and error (if any).
 
     Args:
