@@ -8,7 +8,7 @@ class HistoryStore(Protocol):
     Defines the required methods for storing and retrieving chat messages.
     """
     def append(self, user_id: Optional[str], session_id: str, message: Dict) -> None:
-    """
+     """
             Appends a message to the conversation history for the given session.
 
             Args:
@@ -19,7 +19,7 @@ class HistoryStore(Protocol):
             Returns:
                 None
             """
-        ...
+    ...
 
     def list_messages(self, user_id: Optional[str], session_id: str) -> List[Dict]:
         """

@@ -13,7 +13,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from typing import Union
 
 
-from utils.logging_setup import get_logger
+from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
 
 
@@ -21,17 +21,6 @@ load_dotenv()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
-# ---- cached singletons (instead of global variables) ----
-
-@lru_cache(maxsize=1)
-def get_logger_cfg() -> LoggerConfig:
-    """
-        Returns a cached instance of LoggerConfig for logger setup.
-
-        Returns:
-            LoggerConfig: The logger configuration object.
-        """
-    return LoggerConfig()
 
 def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_prompt: str="", messages: list[BaseMessage] = []) -> str:
     """
@@ -46,19 +35,20 @@ def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_
         Returns:
             str: The chatbot's reply to the question.
     """
+    logger_info, logger_error = get_loggers(LoggerConfig())
+
     try:
-        logger = get_logger(get_logger_cfg())
 
         if ModelConfig.OPTION == "VANILLA":
-            result = run_chat(model, logger, ModelConfig, question, system_prompt, messages)
+            result = run_chat(model, logger_info, logger_error, ModelConfig, question, system_prompt, messages)
             return result["reply"]
 
         # LANGCHAIN path
-        result = run_chat_langchain(ModelConfig, question, logger, model, system_prompt, messages)
+        result = run_chat_langchain(ModelConfig, question, logger_info, logger_error, model, system_prompt, messages)
         return result.content
     
     except Exception as e:
-        logger.error("Error processing question: %s", str(e), exc_info=True)
+        logger_error.error("Error processing question: %s", str(e), exc_info=True)
         return "An error occurred while processing your question."
 
 def init_chatbot(mcnf = ModelConfig, place="basic"):
@@ -98,7 +88,8 @@ def init_chatbot(mcnf = ModelConfig, place="basic"):
 def run_chat_langchain(
         config: ModelConfig, 
         question: str, 
-        logger, 
+        logger_info,
+        logger_error,
         model: Union[BaseChatModel, OpenAI], 
         system_prompt: str = "", 
         chat_history: list[BaseMessage] = []):
@@ -117,6 +108,7 @@ def run_chat_langchain(
             Any: The model's output or an error message.
         """
     try:
+        logger_info.info('Made chabot call using Langchain')
 
         prompt_template = ChatPromptTemplate.from_messages([
             ("system", system_prompt),
@@ -134,7 +126,7 @@ def run_chat_langchain(
         return output
 
     except Exception as chatError:
-        logger.error("Prompt: %s | Settings: %s | Error: %s: %s",
+        logger_error.error("Prompt: %s | Settings: %s | Error: %s: %s",
                      question,
                      config,
                      chatError.__class__.__name__,
@@ -143,7 +135,7 @@ def run_chat_langchain(
 
 
 def run_chat(
-        client, logger, request, user_input:str, system_prompt:str = "", messages: list[BaseMessage] = []) -> dict:
+        client, logger_info, logger_error, request, user_input:str, system_prompt:str = "", messages: list[BaseMessage] = []) -> dict:
     """ 
     Sends a chat completion request using the OpenAI client and returns the reply and error (if any).
 
@@ -159,7 +151,7 @@ def run_chat(
         dict: A dictionary with keys 'reply' (str) and 'error' (str or None).
     """
     try:
-        logger.info("Sending request: %s", request)
+        logger_info.info("Sending request: %s", request)
         # Call the OpenAI API with the request parameters
         response = client.responses.create(
             model = request.MODEL,
@@ -173,7 +165,7 @@ def run_chat(
         reply = response.output_text
 
         # Log successful interaction
-        logger.info(
+        logger_info.info(
             "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | "
             "Frequency penalty: %s | Presence penalty: %s | Reply: %s",
             user_input, request.MODEL, request.TEMPERATURE, request.MAX_TOKENS,
@@ -184,10 +176,10 @@ def run_chat(
 
     except OpenAIError as e:
         # API-specific error (like invalid key or wrong model)
-        logger.error("OpenAIError - Prompt: %s | Error: %s", user_input, str(e))
+        logger_error.error("OpenAIError - Prompt: %s | Error: %s", user_input, str(e))
         return {"reply": " Sorry, an OpenAI error occurred.", "error": str(e)}
 
     except Exception as e:
         # Catch any other errors (network, runtime, etc.)
-        logger.exception("Unexpected error during request: %s", user_input)
+        logger_error.exception("Unexpected error during request: %s", user_input)
         return {"reply": " An unexpected error occurred.", "error": str(e)}
