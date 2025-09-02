@@ -1,7 +1,7 @@
 class ModelConfig:
   MODEL = "gpt-4o-mini"
   MODEL_PROVIDER = "openai"
-  OPTION = "VANILLA"  # VANILLA OR LANGCHAIN
+  OPTION = "LANGCHAIN"  # VANILLA OR LANGCHAIN
 
   # Model specific info
   TEMPERATURE = 0.7

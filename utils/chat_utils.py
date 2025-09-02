@@ -1,15 +1,16 @@
 from __future__ import annotations
 
+import os
+import streamlit as st
+
 from functools import lru_cache
 from dotenv import load_dotenv
-from openai import OpenAI
-import streamlit as st
-import os
-
-from scripts.chat_ai.chat_service import run_chat
-from utils.logging_setup import get_logger
-from scripts.langchain_chatbot_script.chat_service import run_chat_langchain
+from openai import OpenAI, OpenAIError
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
+
+from utils.logging_setup import get_logger
 from config.config import ModelConfig, LoggerConfig
 
 load_dotenv()
@@ -24,17 +25,22 @@ def get_logger_cfg() -> LoggerConfig:
 
 # ------------------------------------------------------
 
-def process_question(question: str, model) -> str:
+def process_question(question: str, model, system_prompt) -> str:
 
-    logger = get_logger(get_logger_cfg())
+    try:
+        logger = get_logger(get_logger_cfg())
 
-    if ModelConfig.OPTION == "VANILLA":
-        result = run_chat(model, logger, ModelConfig, question)
-        return result["reply"]
+        if ModelConfig.OPTION == "VANILLA":
+            result = run_chat(model, logger, ModelConfig, question)
+            return result["reply"]
 
-    # LANGCHAIN path
-    bot = run_chat_langchain(ModelConfig, question, logger, model)
-    return bot.content
+        # LANGCHAIN path
+        result = run_chat_langchain(ModelConfig, question, logger, model)
+        return result.content
+    
+    except Exception as e:
+        logger.error("Error processing question: %s", str(e), exc_info=True)
+        return "An error occurred while processing your question."
 
 def init_chatbot(mcnf = ModelConfig, place="basic"):
     
@@ -49,7 +55,7 @@ def init_chatbot(mcnf = ModelConfig, place="basic"):
             model_provider=mcnf.MODEL_PROVIDER,
             api_key=OPENAI_API_KEY,
             temperature=mcnf.TEMPERATURE,
-            max_output_tokens=mcnf.MAX_TOKENS,
+            max_tokens=mcnf.MAX_TOKENS,
             top_p=mcnf.TOP_P,  
         )
 
@@ -59,3 +65,72 @@ def init_chatbot(mcnf = ModelConfig, place="basic"):
         }
     else:
         st.session_state.models[place] = model
+
+# ---
+
+def run_chat_langchain(config, question: str, logger, model, system_prompt: str = "", chat_history: list[BaseMessage] = []):
+    try:
+
+        prompt_template = ChatPromptTemplate.from_messages([
+            ("system", system_prompt),
+            MessagesPlaceholder("chat_history"),
+            ("user", "{user_input}")
+        ])
+
+        chain = prompt_template | model
+
+        output = chain.invoke({
+            "user_input": question,
+            "chat_history": chat_history
+        })
+
+        return output
+
+    except Exception as chatError:
+        logger.error("Prompt: %s | Settings: %s | Error: %s: %s",
+                     question,
+                     config,
+                     chatError.__class__.__name__,
+                     str(chatError), exc_info=True)
+        return {"content":"Something went wrong in the conversation."}
+
+
+def run_chat(client, logger, request, user_input) -> dict:
+    """
+    Send a chat completion request using data.
+    Returns: {"reply": reply_text or None, "error": error_message or None}
+    """
+    try:
+        logger.info("Sending request: %s", request)
+        print("Request data:", request)
+        # Call the OpenAI API with the request parameters
+        response = client.responses.create(
+            model = request.MODEL,
+            input = [{"role": "user", "content": user_input}],
+            temperature = request.TEMPERATURE,
+            max_output_tokens = request.MAX_TOKENS,
+            top_p = request.TOP_P,
+        )
+
+        # Extract the model's reply text
+        reply = response.output_text
+
+        # Log successful interaction
+        logger.info(
+            "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | "
+            "Frequency penalty: %s | Presence penalty: %s | Reply: %s",
+            user_input, request.MODEL, request.TEMPERATURE, request.MAX_TOKENS,
+            request.TOP_P, reply
+        )
+
+        return {"reply": reply, "error": None}
+
+    except OpenAIError as e:
+        # API-specific error (like invalid key or wrong model)
+        logger.error("OpenAIError - Prompt: %s | Error: %s", user_input, str(e))
+        return {"reply": " Sorry, an OpenAI error occurred.", "error": str(e)}
+
+    except Exception as e:
+        # Catch any other errors (network, runtime, etc.)
+        logger.exception("Unexpected error during request: %s", user_input)
+        return {"reply": " An unexpected error occurred.", "error": str(e)}
