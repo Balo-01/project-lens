@@ -1,8 +1,7 @@
-
 class ModelConfig:
-
   MODEL = "gpt-4o-mini"
-  OPTION = "LANGCHAIN"  # sau "LANGCHAIN"
+  MODEL_PROVIDER = "openai"
+  OPTION = "LANGCHAIN"  # VANILLA OR LANGCHAIN
 
   # Model specific info
   TEMPERATURE = 0.7
@@ -11,6 +10,7 @@ class ModelConfig:
   PRESENCE_PENALTY = 1.0
   FREQUENCY_PENALTY = 1.0
 
-  # Files
-  CHAT_SUCCESS_LOG = "file1.log"
-  CHAT_ERROR_LOG = "file2.log"
+class LoggerConfig:
+  LOG_NAME = "chatbot"
+  LOG_FILE = "logs/chat_errors.log"
+  LOG_LEVEL = 40  # Default to ERROR level, turn to 20 for INFO (happy cases)

@@ -1,13 +1,12 @@
 import logging
-from scripts.langchain_chatbot_script.config import LoggerConfig
-
+from config.config import LoggerConfig
 
 def get_logger(logger_config: LoggerConfig) -> logging.Logger:
 
-    logger = logging.getLogger(logger_config.log_name)
+    logger = logging.getLogger(logger_config.LOG_NAME)
     if not logger.handlers:
-        logger.setLevel(logger_config.log_level)
-        fh = logging.FileHandler(logger_config.log_file, encoding="utf-8")
+        logger.setLevel(logger_config.LOG_LEVEL)
+        fh = logging.FileHandler(logger_config.LOG_FILE, encoding="utf-8")
         fmt = logging.Formatter(
             "%(asctime)s [%(levelname)s] %(name)s: %(message)s")
         fh.setFormatter(fmt)
