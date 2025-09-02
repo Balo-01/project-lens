@@ -21,12 +21,28 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 @lru_cache(maxsize=1)
 def get_logger_cfg() -> LoggerConfig:
+    """
+        Returns a cached instance of LoggerConfig for logger setup.
+
+        Returns:
+            LoggerConfig: The logger configuration object.
+        """
     return LoggerConfig()
 
 # ------------------------------------------------------
 
 def process_question(question: str, model, system_prompt) -> str:
+    """
+        Processes a user question using the selected model and system prompt, returning the chatbot's reply.
 
+        Args:
+            question (str): The user's input question.
+            model: The model instance to use for generating a response.
+            system_prompt (str): The system prompt to guide the model's behavior.
+
+        Returns:
+            str: The chatbot's reply to the question.
+        """
     try:
         logger = get_logger(get_logger_cfg())
 
@@ -43,7 +59,16 @@ def process_question(question: str, model, system_prompt) -> str:
         return "An error occurred while processing your question."
 
 def init_chatbot(mcnf = ModelConfig, place="basic"):
-    
+    """
+        Initializes and stores a chatbot model in the Streamlit session state.
+
+        Args:
+            mcnf (ModelConfig, optional): The model configuration to use.
+            place (str, optional): The key under which to store the model.
+
+        Returns:
+            None
+        """
     print("Initializing chatbot with option:", mcnf.OPTION)
 
     if mcnf.OPTION == "VANILLA":
@@ -69,6 +94,20 @@ def init_chatbot(mcnf = ModelConfig, place="basic"):
 # ---
 
 def run_chat_langchain(config, question: str, logger, model, system_prompt: str = "", chat_history: list[BaseMessage] = []):
+    """
+        Runs a chat interaction using LangChain, returning the model's output.
+
+        Args:
+            config: The model configuration object.
+            question (str): The user's input question.
+            logger: The logger instance for logging events.
+            model: The LangChain model instance.
+            system_prompt (str, optional): The system prompt for the model.
+            chat_history (list[BaseMessage], optional): The chat history messages.
+
+        Returns:
+            Any: The model's output or an error message.
+        """
     try:
 
         prompt_template = ChatPromptTemplate.from_messages([
@@ -97,8 +136,16 @@ def run_chat_langchain(config, question: str, logger, model, system_prompt: str 
 
 def run_chat(client, logger, request, user_input) -> dict:
     """
-    Send a chat completion request using data.
-    Returns: {"reply": reply_text or None, "error": error_message or None}
+    Sends a chat completion request using the OpenAI client and returns the reply and error (if any).
+
+    Args:
+        client: The OpenAI client instance.
+        logger: The logger instance for logging events.
+        request: The model configuration or request object.
+        user_input: The user's input message.
+
+    Returns:
+        dict: A dictionary with keys 'reply' (str) and 'error' (str or None).
     """
     try:
         logger.info("Sending request: %s", request)
