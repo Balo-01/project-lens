@@ -1,0 +1,13 @@
+model: gpt-4o-mini
+option: VANILLA # LANGCHAIN other option
+
+# Model specific info
+temperature: 0.7
+top_p: 1.0
+max_tokens: 200
+presence_penalty: 1.0
+frequency_penalty: 1.0
+
+# Files
+chat_success_log: 'file1.log'
+chat_error_log: 'file2.log'
