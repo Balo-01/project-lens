@@ -7,6 +7,6 @@ langchain-core~=0.3.74
 pydantic~=2.11.7
 pydantic-settings~=2.10.1
 openai
-dotenv
+python-dotenv~=1.1.1
 pypdf
 requests

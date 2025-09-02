@@ -8,31 +8,44 @@ The chatbot processes user input and generates responses using a custom function
                 # Imports #
 ############################################################
 
-# Import required libraries
+
 import streamlit as st
-
-# Custom function to process user input and return response
-from utils.chat_utils import process_question
-
+import uuid
+from scripts.backend import save_message, load_history
+from utils.chat_utils import process_question, init_chatbot
 
 ############################################################
                 # Page Configuration #
 ############################################################
 
-# Set the page title in browser tab
-st.set_page_config(page_title="Chatbot")
-
-# Display the main title on the page
-st.title("ProjectLens Chatbot")
+st.set_page_config(page_title="ProjectLens Chatbot", layout="centered")
+st.title("🧠 ProjectLens Chatbot")
 
 
 ############################################################
         # Session State for message history #
 ############################################################
 
-# Initialize session state to keep chat history persistent across interactions
-if "messages" not in st.session_state:
-    st.session_state.messages = []  # Create a messages list if not already in session state
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
+
+if "system_prompt" not in st.session_state:
+    st.session_state.system_prompt = (
+        "Your name is ProjectLens. "
+        "You are a friendly and helpful insurance assistant. "
+        "Respond in a friendly, clear and concise manner. "
+        "Behavior: Only answer when you're confident. "
+        "Do not make up facts or invent information. "
+        "If not sure, admit that you don't know and ask more questions."
+    )
+
+if "messages_loaded" not in st.session_state:
+    history = load_history(st.session_state.session_id)
+    st.session_state.messages = history or []
+    st.session_state.messages_loaded = True
+
+if "models" not in st.session_state:
+    init_chatbot(place='basic')
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -42,59 +55,80 @@ if "last_user_message" not in st.session_state:
 
 # Add a default assistant welcome message (only once at the beginning)
 if len(st.session_state.messages) == 0:
-    st.session_state.messages.append({
-        "role": "assistant",
-        "content": "Hi there! How can I help you today?"
-    })
-
+    welcome = {"role": "assistant", "content": "Hi there! How can I help you today?"}
+    st.session_state.messages.append(welcome)
+    save_message(st.session_state.session_id, "assistant", welcome["content"])
 
 ############################################################
             # Chat Loop & Display #
 ############################################################
 
-# Display all previous messages (user and assistant) using a loop
 for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):  # Chat bubbles depending on role
-        st.markdown(msg["content"])  # Display the content of the message
-
+    with st.chat_message(msg["role"]): # Chat bubbles depending on role
+        st.markdown(msg["content"]) # Display the content of the message
 
 ############################################################
     # Handling new user input & response processing #
 ############################################################
 
+if st.session_state.get("new_session_started"):
+    st.success("✅ New conversation started.")
+    del st.session_state["new_session_started"]
+
 # When the app is not currently processing, show an enabled chat input.
 if not st.session_state.disabled:
-    prompt = st.chat_input("Type your message...", disabled=False)  # Prompt for user input
+    prompt = st.chat_input("Type your message here...", disabled=False) # Prompt for user input
 
     if prompt:
         # Save user's message to the session state
         st.session_state.messages.append({"role": "user", "content": prompt})
-
-        # Show user's message immediately in the chat
-        with st.chat_message("user"):
-            st.markdown(prompt)
+        save_message(st.session_state.session_id, "user", prompt)
         
         # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
-        st.session_state.disabled = True  # Disable input to prevent multiple submissions
-        st.rerun()  # Rerun the app to update the chat display
-
+        st.session_state.disabled = True # Disable input to prevent multiple submissions
+        st.rerun() # Rerun the app to update the chat display
 else:
-    # Show the chat input box but disable it when processing
     st.chat_input("Processing your message, please wait...", disabled=True)
 
     # Assistant reply area
     # Process the last user message if input is disabled
 if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
-        container = st.empty()  # Reserve a container to stream the reply
-        # Process the user input using your custom function
+        container = st.empty() # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
-            response = process_question(st.session_state.last_user_message)
-        container.markdown(response)  # Display the assistant’s response
-        st.session_state.disabled = False  # Re-enable input after processing
-    # Store the assistant's reply in the chat history
-    st.session_state.messages.append({"role": "assistant", "content": response})
-    st.session_state.last_user_message = None
-    st.rerun()  # Rerun the app to update the chat display
+            reply = process_question(
+                st.session_state.last_user_message, 
+                st.session_state.models["basic"], 
+                st.session_state.system_prompt, 
+                st.session_state.messages
+            )
+        container.markdown(reply) # Display the assistant’s response
+
+    st.session_state.messages.append({"role": "assistant", "content": reply})
+    save_message(st.session_state.session_id, "assistant", reply)
+
+    st.session_state.disabled = False # Re-enable input after processing
+    st.session_state.last_user_message = None 
+    st.rerun()
+
+# 🔹 8. Sidebar: Reset session
+with st.sidebar:
+    st.subheader("🧹 Session Controls")
+    st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
+
+    if st.sidebar.button("🔄 Start new conversation"):
+        # Creates new session id and resets messages
+        st.session_state.session_id = str(uuid.uuid4())
+        st.session_state.messages = [{
+            "role": "assistant",
+            "content": "Hi there! How can I help you today?"
+        }]
+        save_message(st.session_state.session_id, "assistant", st.session_state.messages[0]["content"])
+
+        st.session_state.messages_loaded = True
+        st.session_state.disabled = False
+        st.session_state.last_user_message = None
+        st.session_state.new_session_started = True
+        st.rerun()
 
