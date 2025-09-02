@@ -4,7 +4,7 @@ from datetime import datetime
 import random
 
 
-def generate_filename():
+def generate_filename() -> str:
     """
     Generate a unique filename for a JSON file using the current timestamp and a random ID.
     Returns:
@@ -16,7 +16,7 @@ def generate_filename():
     return filename
 
 
-def initialize_conversation_file(filepath, session_id, user_id):
+def initialize_conversation_file(filepath: str, session_id: str, user_id: str) -> None:
     """
     Initialize a JSON file for a conversation session with session and user identifiers.
     Args:
@@ -36,7 +36,7 @@ def initialize_conversation_file(filepath, session_id, user_id):
             json.dump(data, f, indent=2)  # Write the initial structure to the file
 
 
-def save_message_to_json(filepath, role, message):
+def save_message_to_json(filepath: str, role: str, message: str) -> None:
     """
     Save a message to a JSON file, appending it to the 'messages' list with a timestamp and role.
     Args:
@@ -70,7 +70,7 @@ def save_message_to_json(filepath, role, message):
         f.truncate()  # Remove any leftover data after the new end of file
 
 
-def load_conversation_from_json(filepath):
+def load_conversation_from_json(filepath: str) -> dict:
     """
     Load a conversation from a JSON file, returning its contents as a dictionary.
     If the file does not exist, returns a default empty conversation structure.

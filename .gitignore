@@ -13,3 +13,7 @@ venv/
 .vscode/
 .idea/
 *.swp
+
+conversations/
+
+*.log
