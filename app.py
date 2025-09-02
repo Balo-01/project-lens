@@ -13,6 +13,7 @@ import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history, reset_session
 from utils.chat_utils import process_question
+from utils.persona_greetings import PERSONA_MESSAGES,PERSONA_WELCOME
 
 ############################################################
                 # Page Configuration #
@@ -50,12 +51,7 @@ if "persona" not in st.session_state:
 
 # Add a default assistant welcome message (only once at the beginning)
 if len(st.session_state.messages) == 0:
-    welcome = {"role": "assistant",
-        "content": (
-            "Welcome to ProjectLens!\n\n"
-            "Are you a **Policyholder**, **Prospect**, or **Broker**?\n\n"
-            "You can select your role using the buttons below. This helps me tailor my responses to your needs!")
-            }
+    welcome = {"role": "assistant", "content": PERSONA_WELCOME}
     st.session_state.messages.append(welcome)
     save_message(st.session_state.session_id, "assistant", welcome["content"])
 
@@ -78,7 +74,7 @@ if st.session_state.persona is None:
             st.session_state.persona = "policyholder"
             st.session_state.messages.append({
                 "role": "assistant",
-                "content": "Hello, Policyholder! 👋 I'm here to help you step-by-step. Please tell me your situation or question, and I'll guide you in simple terms."
+                "content": PERSONA_MESSAGES["policyholder"]
             })
             st.rerun()
     with col2:
@@ -86,7 +82,7 @@ if st.session_state.persona is None:
             st.session_state.persona = "prospect"
             st.session_state.messages.append({
                 "role": "assistant",
-                "content": "Hi, Prospect! 🚀 Ask me anything—I'll keep it short and sweet, with emojis if you like!"
+                "content": PERSONA_MESSAGES["prospect"]
             })
             st.rerun()
     with col3:
@@ -94,7 +90,7 @@ if st.session_state.persona is None:
             st.session_state.persona = "broker"
             st.session_state.messages.append({
                 "role": "assistant",
-                "content": "Welcome, Broker. Please provide your inquiry or policy details. I'll respond with a professional and structured answer."
+                "content": PERSONA_MESSAGES["broker"]
             })
             st.rerun()
 else:
@@ -150,13 +146,8 @@ with st.sidebar:
     if st.sidebar.button("🔄 Start new conversation"):
         # Creates new session id and resets messages
         st.session_state.session_id = str(uuid.uuid4())
-        st.session_state.messages = [{"role": "assistant",
-        "content": (
-            "Welcome to ProjectLens!\n\n"
-            "Are you a **Policyholder**, **Prospect**, or **Broker**?\n\n"
-            "You can select your role using the buttons below. This helps me tailor my responses to your needs!")
-            }]
-        save_message(st.session_state.session_id, "assistant", st.session_state.messages[0]["content"])
+        st.session_state.messages = [{"role": "assistant", "content": PERSONA_WELCOME}]
+        save_message(st.session_state.session_id, "assistant", PERSONA_WELCOME)
 
         st.session_state.messages_loaded = True
         st.session_state.disabled = False
