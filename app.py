@@ -30,7 +30,14 @@ if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
 if "system_prompt" not in st.session_state:
-    st.session_state.system_prompt = ""
+    st.session_state.system_prompt = (
+        "Your name is ProjectLens. "
+        "You are a friendly and helpful insurance assistant. "
+        "Respond in a friendly, clear and concise manner. "
+        "Behavior: Only answer when you're confident. "
+        "Do not make up facts or invent information. "
+        "If not sure, admit that you don't know and ask more questions."
+    )
 
 if "messages_loaded" not in st.session_state:
     history = load_history(st.session_state.session_id)
@@ -90,7 +97,12 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty() # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
-            reply = process_question(st.session_state.last_user_message, st.session_state.models["basic"], st.session_state.system_prompt)
+            reply = process_question(
+                st.session_state.last_user_message, 
+                st.session_state.models["basic"], 
+                st.session_state.system_prompt, 
+                st.session_state.messages
+            )
         container.markdown(reply) # Display the assistant’s response
 
     st.session_state.messages.append({"role": "assistant", "content": reply})

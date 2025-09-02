@@ -25,17 +25,21 @@ def get_logger_cfg() -> LoggerConfig:
 
 # ------------------------------------------------------
 
-def process_question(question: str, model, system_prompt) -> str:
+def process_question(question: str, model, system_prompt, messages) -> str:
+
+    print("MESSAGES")
+    print(messages)
+    print(" ")
 
     try:
         logger = get_logger(get_logger_cfg())
 
         if ModelConfig.OPTION == "VANILLA":
-            result = run_chat(model, logger, ModelConfig, question)
+            result = run_chat(model, logger, ModelConfig, question, system_prompt, messages)
             return result["reply"]
 
         # LANGCHAIN path
-        result = run_chat_langchain(ModelConfig, question, logger, model)
+        result = run_chat_langchain(ModelConfig, question, logger, model, system_prompt, messages)
         return result.content
     
     except Exception as e:
@@ -95,7 +99,7 @@ def run_chat_langchain(config, question: str, logger, model, system_prompt: str 
         return {"content":"Something went wrong in the conversation."}
 
 
-def run_chat(client, logger, request, user_input) -> dict:
+def run_chat(client, logger, request, user_input, system_prompt, messages) -> dict:
     """
     Send a chat completion request using data.
     Returns: {"reply": reply_text or None, "error": error_message or None}
@@ -106,7 +110,7 @@ def run_chat(client, logger, request, user_input) -> dict:
         # Call the OpenAI API with the request parameters
         response = client.responses.create(
             model = request.MODEL,
-            input = [{"role": "user", "content": user_input}],
+            input = [{"role": "system", "content": system_prompt}] + messages + [{"role": "user", "content": user_input}],
             temperature = request.TEMPERATURE,
             max_output_tokens = request.MAX_TOKENS,
             top_p = request.TOP_P,
