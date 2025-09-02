@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import streamlit as st
 
+from logging import Logger
 from functools import lru_cache
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
@@ -46,9 +47,9 @@ def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_
         Returns:
             str: The chatbot's reply to the question.
     """
-    try:
-        logger = get_logger(get_logger_cfg())
+    logger = get_logger(get_logger_cfg())
 
+    try:
         if ModelConfig.OPTION == "VANILLA":
             result = run_chat(model, logger, ModelConfig, question, system_prompt, messages)
             return result["reply"]
@@ -61,7 +62,7 @@ def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_
         logger.error("Error processing question: %s", str(e), exc_info=True)
         return "An error occurred while processing your question."
 
-def init_chatbot(mcnf = ModelConfig, place="basic"):
+def init_chatbot(mcnf: ModelConfig = ModelConfig, place: str ="basic"):
     """
         Initializes and stores a chatbot model in the Streamlit session state.
 
@@ -98,10 +99,10 @@ def init_chatbot(mcnf = ModelConfig, place="basic"):
 def run_chat_langchain(
         config: ModelConfig, 
         question: str, 
-        logger, 
-        model: Union[BaseChatModel, OpenAI], 
+        logger: Logger, 
+        model: BaseChatModel, 
         system_prompt: str = "", 
-        chat_history: list[BaseMessage] = []):
+        chat_history: list[BaseMessage] = []) -> any:
     """
         Runs a chat interaction using LangChain, returning the model's output.
 
@@ -143,14 +144,19 @@ def run_chat_langchain(
 
 
 def run_chat(
-        client, logger, request, user_input:str, system_prompt:str = "", messages: list[BaseMessage] = []) -> dict:
+        client: OpenAI, 
+        logger: Logger, 
+        config: ModelConfig, 
+        user_input: str, 
+        system_prompt: str = "", 
+        messages: list[BaseMessage] = []) -> dict:
     """ 
     Sends a chat completion request using the OpenAI client and returns the reply and error (if any).
 
     Args:
         client: The OpenAI client instance.
         logger: The logger instance for logging events.
-        request: The model configuration or request object.
+        config: The model configuration or config object.
         user_input: The user's input message.
         system_prompt: The system prompt to guide the model's behavior.
         messages: The chat history messages.
@@ -159,14 +165,14 @@ def run_chat(
         dict: A dictionary with keys 'reply' (str) and 'error' (str or None).
     """
     try:
-        logger.info("Sending request: %s", request)
-        # Call the OpenAI API with the request parameters
+        logger.info("Sending config: %s", config)
+        # Call the OpenAI API with the config parameters
         response = client.responses.create(
-            model = request.MODEL,
+            model = config.MODEL,
             input = [{"role": "system", "content": system_prompt}] + messages + [{"role": "user", "content": user_input}],
-            temperature = request.TEMPERATURE,
-            max_output_tokens = request.MAX_TOKENS,
-            top_p = request.TOP_P,
+            temperature = config.TEMPERATURE,
+            max_output_tokens = config.MAX_TOKENS,
+            top_p = config.TOP_P,
         )
 
         # Extract the model's reply text
@@ -176,8 +182,8 @@ def run_chat(
         logger.info(
             "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | "
             "Frequency penalty: %s | Presence penalty: %s | Reply: %s",
-            user_input, request.MODEL, request.TEMPERATURE, request.MAX_TOKENS,
-            request.TOP_P, reply
+            user_input, config.MODEL, config.TEMPERATURE, config.MAX_TOKENS,
+            config.TOP_P, reply
         )
 
         return {"reply": reply, "error": None}
