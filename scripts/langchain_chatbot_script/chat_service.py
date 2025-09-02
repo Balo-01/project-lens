@@ -6,20 +6,42 @@ from scripts.langchain_chatbot_script.config import (ModelConfig,
 from scripts.langchain_chatbot_script.logging_setup import get_logger
 from scripts.langchain_chatbot_script.openai_client import (build_prompt,
                                                             build_llm)
+from langchain_core.runnables import RunnableLambda
+from langchain_core.prompt_values import ChatPromptValue
+from langchain.schema import (AIMessage,
+                              BaseMessage)
 
 
+def _lc_to_oai(m: BaseMessage):
+    role = {"human": "user", "ai": "assistant", "system": "system", "tool": "tool"}[m.type]
+    return {"role": role, "content": m.content}
+ 
 def create_chatbot(
     model: ModelConfig,
     prompt: PromptConfig,
-    logger: LoggerConfig
+    logger: LoggerConfig,
+    oai: any
 ):
-
+ 
     logger = get_logger(logger)
-
+ 
+    def openai_call(prompt_val: ChatPromptValue) -> AIMessage:
+ 
+        msgs = [_lc_to_oai(m) for m in prompt_val.to_messages()]
+        resp = oai.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=msgs,
+            temperature=0.2,
+        )
+        content = resp.choices[0].message.content or ""
+        return AIMessage(content=content)
+ 
     try:
+ 
+        client = RunnableLambda(openai_call)
+ 
         prompt_template = build_prompt(prompt)
-        llm = build_llm(model)
-        pipeline = prompt_template | llm
+        pipeline = prompt_template | client
         history = ChatMessageHistory()
 
         logger.info(

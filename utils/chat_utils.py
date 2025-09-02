@@ -52,7 +52,7 @@ def get_openai_client():
 @lru_cache(maxsize=1)
 def get_langchain_chatbot():
     model_cfg = ModelConfig()
-    return create_chatbot(model_cfg, get_prompt_cfg(), get_logger_cfg())
+    return create_chatbot(model_cfg, get_prompt_cfg(), get_logger_cfg(), get_openai_client())
 
 # ------------------------------------------------------
 
