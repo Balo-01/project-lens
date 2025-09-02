@@ -1,0 +1,11 @@
+questions:
+  - id: Q1
+    prompt: "What is inflation and how does it affect consumers?"
+  - id: Q2
+    prompt: "How do interest rates affect bond prices?"
+  - id: Q3
+    prompt: "What is GDP and why does it matter?"
+  - id: Q4
+    prompt: "Who is Lionel Messi and what are two career highlights?"
+  - id: Q5
+    prompt: "Explain the theory of relativity in simple terms."

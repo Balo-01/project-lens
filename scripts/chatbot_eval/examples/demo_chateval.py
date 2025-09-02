@@ -1,7 +1,7 @@
 from chatbot_eval.runner import ChatbotEval
 
-prompt = "What color is the sky?"
-response = "The sky is blue."
+prompt = "What is credit score?"
+response = "A credit score is a numerical representation of a person's creditworthiness, based on their credit history."
 
 result = ChatbotEval().evaluate(prompt, response)
 

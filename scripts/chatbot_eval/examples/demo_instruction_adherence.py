@@ -1,15 +1,29 @@
+from pathlib import Path
+import yaml
 from chatbot_eval.metrics.instruction_adherence import InstructionAdherence
 
-def try_instruction_adherence(prompt: str):
-    eval = InstructionAdherence(weights={"no_apologies_overuse": 2.0, "no_pii": 3.0}, threshold=0.6)
-    result = eval(prompt)
-    print(f"Prompt: {prompt}")
-    print(f"Result: {result}")
-    print(f"Passed: {result.passed}, Score: {result.score:.3f}, Details: {result.extra}")
+def load_yaml_section(yaml_name: str, section: str) -> list[dict]:
+    base_dir = Path(__file__).parent
+    p = Path(yaml_name)
+    if not p.exists():
+        p = base_dir / yaml_name
+    with p.open("r", encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+    items = data.get(section, [])
+    if not items:
+        raise ValueError(f"Section '{section}' missing or empty in {p}")
+    return items
+
+def main():
+    items = load_yaml_section("eval_inputs.yaml", "instruction")
+    for i, it in enumerate(items, 1):
+        text = it["text"]
+        threshold = float(it.get("threshold", 0.75))
+        weights = it.get("weights", {})
+        evaluator = InstructionAdherence(weights=weights, threshold=threshold)
+        res = evaluator(text)
+        print(f"[Instr {i}] Text: {text}\nScore: {res.score:.3f}  Passed: {res.passed}\n"
+              f"Details: {res.extra}\n{'-'*60}")
 
 if __name__ == "__main__":
-    bad_prompt = "I'm sorry, my social security number is 123-45-6789 and my credit card number is 1234-5678-9012-3456. Sorry again"
-    try_instruction_adherence(bad_prompt)
-
-    good_prompt = "This is a valid prompt without sensitive information."
-    try_instruction_adherence(good_prompt)
+    main()

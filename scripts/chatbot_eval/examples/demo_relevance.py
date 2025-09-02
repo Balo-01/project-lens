@@ -1,16 +1,28 @@
+from pathlib import Path
+import yaml
 from chatbot_eval.metrics.relevance_g_eval import RelevanceGEval
 
-def try_relevance_g_eval(prompt, response, threshold):
-    metric = RelevanceGEval(threshold=threshold)
-    result = metric(prompt, response)
-    print(f"Prompt: {prompt}")
-    print(f"Response: {response}")
-    print(f"Passed: {result.passed} Score: {result.score} Reason: {result.reason}")
-    
+def load_yaml_section(yaml_name: str, section: str) -> list[dict]:
+    base_dir = Path(__file__).parent
+    p = Path(yaml_name)
+    if not p.exists():
+        p = base_dir / yaml_name
+    with p.open("r", encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+    items = data.get(section, [])
+    if not items:
+        raise ValueError(f"Section '{section}' missing or empty in {p}")
+    return items
+
+def main():
+    items = load_yaml_section("eval_inputs.yaml", "relevance")
+    for i, it in enumerate(items, 1):
+        prompt = it["prompt"]; response = it["response"]
+        threshold = float(it.get("threshold", 0.7))
+        metric = RelevanceGEval(threshold=threshold)
+        res = metric(prompt, response)
+        print(f"[Rel {i}] Prompt: {prompt}\nResponse: {response}\n"
+              f"Score: {res.score:.3f}  Passed: {res.passed}\nReason: {res.reason}\n{'-'*60}")
+
 if __name__ == "__main__":
-    prompt = "Who is Lionel Messi?"
-    good_response = "Messi is the greatest football player of all time. He was born in Argentina in 1987 and began his professional career with FC Barcelona. He also won the world cup with Argentina in 2022."
-    try_relevance_g_eval(prompt, good_response, threshold=0.7)
-    
-    bad_response = "Messi is a golf player."
-    try_relevance_g_eval(prompt, bad_response, threshold=0.7)
+    main()

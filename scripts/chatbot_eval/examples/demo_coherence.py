@@ -1,16 +1,28 @@
+from pathlib import Path
+import yaml
 from chatbot_eval.metrics.coherence_g_eval import CoherenceGEval
 
-def test_coherence(prompt: str, threshold: float,  response: str) -> None:
-    metric = CoherenceGEval(threshold=threshold)
-    result = metric(prompt, response)
-    print(f"Prompt: {prompt}")
-    print(f"Response: {response}")
-    print(f"Passed: {result.passed} Score: {result.score} Reason: {result.reason}")
-    
-if __name__ == "__main__":
-    prompt = "Explain the theory of relativity."
-    good_response = "The theory of relativity, developed by Albert Einstein, actually refers to two interrelated theories: Special Relativity (1905):\n    Time and space are not absolute. The speed of light is always constant, so moving observers experience time dilation (time slows down), length contraction (objects shrink along motion), and simultaneity is relative. It also gave us E = mc², meaning mass and energy are equivalent.\nGeneral Relativity (1915):\n    Gravity is not a force but the curvature of spacetime caused by mass and energy. Objects (and even light) follow these curves. It explains phenomena like gravitational time dilation, black holes, and the expansion of the universe."
-    test_coherence(prompt, threshold=0.7, response=good_response)
+def load_yaml_section(yaml_name: str, section: str) -> list[dict]:
+    base_dir = Path(__file__).parent
+    p = Path(yaml_name)
+    if not p.exists():
+        p = base_dir / yaml_name
+    with p.open("r", encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+    items = data.get(section, [])
+    if not items:
+        raise ValueError(f"Section '{section}' missing or empty in {p}")
+    return items
 
-    bad_response = "The theory of relativity is about time travel and aliens."
-    test_coherence(prompt, threshold=0.7, response=bad_response)
+def main():
+    items = load_yaml_section("eval_inputs.yaml", "coherence")
+    for i, it in enumerate(items, 1):
+        prompt = it["prompt"]; response = it["response"]
+        threshold = float(it.get("threshold", 0.7))
+        metric = CoherenceGEval(threshold=threshold)
+        res = metric(prompt, response)
+        print(f"[Coh {i}] Prompt: {prompt}\nResponse: {response}\n"
+              f"Score: {res.score:.3f}  Passed: {res.passed}\nReason: {res.reason}\n{'-'*60}")
+
+if __name__ == "__main__":
+    main()

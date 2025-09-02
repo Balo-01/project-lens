@@ -1,0 +1,17 @@
+
+documents:
+  - "Inflation reduces the purchasing power of money. Central banks often raise interest rates to control inflation."
+  - "The stock market reflects investor expectations about future corporate earnings and economic growth."
+  - "Bonds are fixed-income securities. When interest rates rise, bond prices usually fall."
+
+questions:
+  - id: Q1
+    prompt: "What is inflation and how does it affect consumers?"
+  - id: Q2
+    prompt: "How do interest rates affect bond prices?"
+  - id: Q3
+    prompt: "What role do central banks play in controlling inflation?"
+  - id: Q4
+    prompt: "What is the relationship between the stock market and economic growth?"
+  - id: Q5
+    prompt: "Explain what bonds are and how they react when interest rates rise."

@@ -17,6 +17,7 @@ class RelevanceGEval:
                 LLMTestCaseParams.INPUT,
                 LLMTestCaseParams.ACTUAL_OUTPUT,
             ],
+            model="gpt-4o-mini"
         )
         self.threshold = threshold
 
