@@ -1,5 +1,5 @@
-from .chat_service import create_chatbot
+from .chat_service import run_chat_langchain
 
 __all__ = [
-    "create_chatbot",
+    "run_chat_langchain",
 ]

@@ -11,8 +11,8 @@ The chatbot processes user input and generates responses using a custom function
 
 import streamlit as st
 import uuid
-from scripts.backend import save_message, load_history, reset_session
-from utils.chat_utils import process_question
+from scripts.backend import save_message, load_history
+from utils.chat_utils import process_question, init_chatbot
 
 ############################################################
                 # Page Configuration #
@@ -29,11 +29,16 @@ st.title("🧠 ProjectLens Chatbot")
 if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
+if "system_prompt" not in st.session_state:
+    st.session_state.system_prompt = ""
+
 if "messages_loaded" not in st.session_state:
     history = load_history(st.session_state.session_id)
     st.session_state.messages = history or []
     st.session_state.messages_loaded = True
 
+if "models" not in st.session_state:
+    init_chatbot(place='basic')
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -85,7 +90,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty() # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
-            reply = process_question(st.session_state.last_user_message)
+            reply = process_question(st.session_state.last_user_message, st.session_state.models["basic"], st.session_state.system_prompt)
         container.markdown(reply) # Display the assistant’s response
 
     st.session_state.messages.append({"role": "assistant", "content": reply})

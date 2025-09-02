@@ -15,8 +15,6 @@ def run_chat(client, logger, request, user_input) -> dict:
             temperature = request.TEMPERATURE,
             max_output_tokens = request.MAX_TOKENS,
             top_p = request.TOP_P,
-            #frequency_penalty = request.frequency_penalty,
-            #presence_penalty = request.presence_penalty,
         )
 
         # Extract the model's reply text

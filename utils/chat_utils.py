@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from functools import lru_cache
 from dotenv import load_dotenv
+from openai import OpenAI
+import streamlit as st
 import os
 
 from scripts.chat_ai.chat_service import run_chat
-from scripts.chat_ai.openai_client import create_client
 from utils.logging_setup import get_logger
-from scripts.langchain_chatbot_script.chat_service import create_chatbot
-
-
+from scripts.langchain_chatbot_script.chat_service import run_chat_langchain
+from langchain.chat_models import init_chat_model
 from config.config import ModelConfig, LoggerConfig
 
 load_dotenv()
@@ -22,27 +22,40 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 def get_logger_cfg() -> LoggerConfig:
     return LoggerConfig()
 
-@lru_cache(maxsize=1)
-def get_openai_client():
-    return create_client(OPENAI_API_KEY)
-
-@lru_cache(maxsize=1)
-def get_langchain_chatbot():
-    return create_chatbot(ModelConfig, get_logger_cfg(), get_openai_client())
-
 # ------------------------------------------------------
 
-def process_question(question: str) -> str:
+def process_question(question: str, model) -> str:
+
+    logger = get_logger(get_logger_cfg())
 
     if ModelConfig.OPTION == "VANILLA":
-        print("Using VANILLA OpenAI")
-        client = get_openai_client()
-        logger = get_logger(get_logger_cfg())
-        result = run_chat(client, logger, ModelConfig, question)
+        result = run_chat(model, logger, ModelConfig, question)
         return result["reply"]
 
     # LANGCHAIN path
-    print("Using Langchain")
-    logger = get_logger(get_logger_cfg())
-    bot = create_chatbot(OPENAI_API_KEY, ModelConfig, question, logger)
+    bot = run_chat_langchain(ModelConfig, question, logger, model)
     return bot.content
+
+def init_chatbot(mcnf = ModelConfig, place="basic"):
+    
+    print("Initializing chatbot with option:", mcnf.OPTION)
+
+    if mcnf.OPTION == "VANILLA":
+        model = OpenAI(api_key=OPENAI_API_KEY)
+
+    else:
+        model = init_chat_model(
+            model=mcnf.MODEL,
+            model_provider=mcnf.MODEL_PROVIDER,
+            api_key=OPENAI_API_KEY,
+            temperature=mcnf.TEMPERATURE,
+            max_output_tokens=mcnf.MAX_TOKENS,
+            top_p=mcnf.TOP_P,  
+        )
+
+    if "models" not in st.session_state:
+        st.session_state.models= {
+            place: model
+        }
+    else:
+        st.session_state.models[place] = model
