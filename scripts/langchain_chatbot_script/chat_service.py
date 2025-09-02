@@ -16,7 +16,7 @@ def _lc_to_oai(m: BaseMessage):
     return {"role": role, "content": m.content}
  
 def create_chatbot(
-    model: ModelConfig,
+    model,
     prompt: PromptConfig,
     logger: LoggerConfig,
     oai: any
@@ -46,7 +46,7 @@ def create_chatbot(
         logger.info(
             "Chatbot created successfully with: "
             "model=%s, max_tokens=%s, temperature=%s, top_p=%s",
-            model.model, model.max_tokens, model.temperature, model.top_p)
+            model.MODEL, model.MAX_TOKENS, model.TEMPERATURE, model.TOP_P)
 
         def chat_with_chatbot(user_input: str):
             try:

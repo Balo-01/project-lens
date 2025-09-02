@@ -5,12 +5,13 @@ from dotenv import load_dotenv, find_dotenv, dotenv_values
 from pathlib import Path
 import os
 
-from scripts.chat_ai.chat_service import ChatRequest, run_chat
+from scripts.chat_ai.chat_service import run_chat
 from scripts.chat_ai.openai_client import create_client
 from scripts.langchain_chatbot_script.logging_setup import get_logger
-from scripts.langchain_chatbot_script.chat_service import create_chatbot, ModelConfig, PromptConfig
+from scripts.langchain_chatbot_script.chat_service import create_chatbot, PromptConfig
 from scripts.langchain_chatbot_script.config import LoggerConfig
 
+from config.config import ModelConfig
 # 1) Try to find .env starting from the current working dir
 dotenv_path = find_dotenv(usecwd=True)
 
@@ -51,17 +52,20 @@ def get_openai_client():
 
 @lru_cache(maxsize=1)
 def get_langchain_chatbot():
-    model_cfg = ModelConfig()
-    return create_chatbot(model_cfg, get_prompt_cfg(), get_logger_cfg(), get_openai_client())
+    return create_chatbot(ModelConfig, get_prompt_cfg(), get_logger_cfg(), get_openai_client())
 
 # ------------------------------------------------------
 
 def process_question(question: str) -> str:
-    if MODEL_OPTION == "VANILLA":
+
+    print(ModelConfig.__dict__)
+
+
+    if ModelConfig.OPTION == "VANILLA":
         print("Using VANILLA OpenAI")
         client = get_openai_client()
         lg = get_logger(get_logger_cfg())
-        result = run_chat(client, lg, ChatRequest(user_input=question))
+        result = run_chat(client, lg, ModelConfig, question)
         return result["reply"]
 
     # LANGCHAIN path

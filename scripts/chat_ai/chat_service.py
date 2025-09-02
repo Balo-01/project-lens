@@ -1,31 +1,20 @@
-from dataclasses import dataclass
 from openai import OpenAIError   # exception type from OpenAI client
-
-# Define a structured "request" for the API using a dataclass
-@dataclass
-class ChatRequest:
-    user_input: str                 # the prompt text from the user
-    model: str = "gpt-4.1-nano"     # which OpenAI model to use
-    temperature: float = 0.7        # creativity of output (0 = deterministic, higher = more random)
-    max_tokens: int = 250           # maximum length of response
-    top_p: float = 0.5              # nucleus sampling (probability cutoff)
-    frequency_penalty: float = 1.0  # discourage repeating words
-    presence_penalty: float = 1.0   # encourage introducing new topics
-
 # Function to actually send the chat request
-def send_chat_message(client, logger, request: ChatRequest) -> dict:
+def run_chat(client, logger, request, user_input) -> dict:
     """
-    Send a chat completion request using ChatRequest data.
+    Send a chat completion request using data.
     Returns: {"reply": reply_text or None, "error": error_message or None}
     """
     try:
+        logger.info("Sending request: %s", request)
+        print("Request data:", request)
         # Call the OpenAI API with the request parameters
         response = client.responses.create(
-            model = request.model,
-            input = [{"role": "user", "content": request.user_input}],
-            temperature = request.temperature,
-            max_output_tokens = request.max_tokens,
-            top_p = request.top_p,
+            model = request.MODEL,
+            input = [{"role": "user", "content": user_input}],
+            temperature = request.TEMPERATURE,
+            max_output_tokens = request.MAX_TOKENS,
+            top_p = request.TOP_P,
             #frequency_penalty = request.frequency_penalty,
             #presence_penalty = request.presence_penalty,
         )
@@ -37,22 +26,18 @@ def send_chat_message(client, logger, request: ChatRequest) -> dict:
         logger.info(
             "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | "
             "Frequency penalty: %s | Presence penalty: %s | Reply: %s",
-            request.user_input, request.model, request.temperature, request.max_tokens,
-            request.top_p, request.frequency_penalty, request.presence_penalty, reply
+            user_input, request.MODEL, request.TEMPERATURE, request.MAX_TOKENS,
+            request.TOP_P, request.FREQUENCY_PENALTY, request.PRESENCE_PENALTY, reply
         )
 
         return {"reply": reply, "error": None}
 
     except OpenAIError as e:
         # API-specific error (like invalid key or wrong model)
-        logger.error("OpenAIError - Prompt: %s | Error: %s", request.user_input, str(e))
+        logger.error("OpenAIError - Prompt: %s | Error: %s", user_input, str(e))
         return {"reply": " Sorry, an OpenAI error occurred.", "error": str(e)}
 
     except Exception as e:
         # Catch any other errors (network, runtime, etc.)
-        logger.exception("Unexpected error during request: %s", request.user_input)
+        logger.exception("Unexpected error during request: %s", user_input)
         return {"reply": " An unexpected error occurred.", "error": str(e)}
-
-# Small wrapper so other code can call `run_chat` instead of `send_chat_message`
-def run_chat(client, logger, request: ChatRequest) -> dict:
-    return send_chat_message(client, logger, request)
