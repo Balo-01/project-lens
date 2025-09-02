@@ -1,4 +1,16 @@
 class ModelConfig:
+  """
+      Configuration settings for the language model.
+
+      Attributes:
+          MODEL (str): The model name to use.
+          MODEL_PROVIDER (str): The provider of the model.
+          OPTION (str): The mode of operation, e.g., 'VANILLA' or 'LANGCHAIN'.
+
+          TEMPERATURE (float): Sampling temperature for model output.
+          TOP_P (float): Nucleus sampling parameter.
+          MAX_TOKENS (int): Maximum number of tokens in the response.
+  """
   MODEL = "gpt-4o-mini"
   MODEL_PROVIDER = "openai"
   OPTION = "LANGCHAIN"  # VANILLA OR LANGCHAIN
@@ -9,6 +21,14 @@ class ModelConfig:
   MAX_TOKENS = 1000
 
 class LoggerConfig:
+  """
+      Configuration settings for application logging.
+
+      Attributes:
+          LOG_NAME (str): Name of the logger.
+          LOG_FILE (str): Path to the log file.
+          LOG_LEVEL (int): Logging level (e.g., 40 for ERROR, 20 for INFO).
+  """
   LOG_NAME = "chatbot"
   LOG_FILE = "chat_errors.log"
   LOG_LEVEL = 40  # Default to ERROR level, turn to 20 for INFO (happy cases)
