@@ -4,8 +4,7 @@ from scripts.langchain_chatbot_script.config import (ModelConfig,
                                                      PromptConfig,
                                                      LoggerConfig)
 from scripts.langchain_chatbot_script.logging_setup import get_logger
-from scripts.langchain_chatbot_script.openai_client import (build_prompt,
-                                                            build_llm)
+from scripts.langchain_chatbot_script.openai_client import build_prompt
 from langchain_core.runnables import RunnableLambda
 from langchain_core.prompt_values import ChatPromptValue
 from langchain.schema import (AIMessage,

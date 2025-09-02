@@ -13,7 +13,7 @@ class ChatRequest:
     presence_penalty: float = 1.0   # encourage introducing new topics
 
 # Function to actually send the chat request
-def send_chat_message(client, request: ChatRequest, success_logger, error_logger) -> dict:
+def send_chat_message(client, logger, request: ChatRequest) -> dict:
     """
     Send a chat completion request using ChatRequest data.
     Returns: {"reply": reply_text or None, "error": error_message or None}
@@ -34,7 +34,7 @@ def send_chat_message(client, request: ChatRequest, success_logger, error_logger
         reply = response.output_text
 
         # Log successful interaction
-        success_logger.info(
+        logger.info(
             "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | "
             "Frequency penalty: %s | Presence penalty: %s | Reply: %s",
             request.user_input, request.model, request.temperature, request.max_tokens,
@@ -45,14 +45,14 @@ def send_chat_message(client, request: ChatRequest, success_logger, error_logger
 
     except OpenAIError as e:
         # API-specific error (like invalid key or wrong model)
-        error_logger.error("OpenAIError - Prompt: %s | Error: %s", request.user_input, str(e))
+        logger.error("OpenAIError - Prompt: %s | Error: %s", request.user_input, str(e))
         return {"reply": " Sorry, an OpenAI error occurred.", "error": str(e)}
 
     except Exception as e:
         # Catch any other errors (network, runtime, etc.)
-        error_logger.exception("Unexpected error during request: %s", request.user_input)
+        logger.exception("Unexpected error during request: %s", request.user_input)
         return {"reply": " An unexpected error occurred.", "error": str(e)}
 
 # Small wrapper so other code can call `run_chat` instead of `send_chat_message`
-def run_chat(client, success_logger, error_logger, request: ChatRequest) -> dict:
-    return send_chat_message(client, request, success_logger, error_logger)
+def run_chat(client, logger, request: ChatRequest) -> dict:
+    return send_chat_message(client, logger, request)
