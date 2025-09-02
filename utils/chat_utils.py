@@ -61,7 +61,7 @@ def process_question(question: str) -> str:
         print("Using VANILLA OpenAI")
         client = get_openai_client()
         lg = get_logger(get_logger_cfg())
-        result = run_chat(client, lg, lg, ChatRequest(user_input=question))
+        result = run_chat(client, lg, ChatRequest(user_input=question))
         return result["reply"]
 
     # LANGCHAIN path
