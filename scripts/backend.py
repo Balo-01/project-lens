@@ -26,13 +26,30 @@ class JsonFileHistoryStore(HistoryStore):
     """
 
     def __init__(self, base_dir: str = "conversations") -> None:
+        """
+            Initializes the history store with a base directory for conversation files.
+        """
         self.base = Path(base_dir)
         self.base.mkdir(parents=True, exist_ok=True)
 
     def _file(self, session_id: str) -> Path:
+        """
+            Returns the file path for the given session_id.
+        """
         return self.base / f"{session_id}.json"
 
     def append(self, user_id: Optional[str], session_id: str, message: Dict) -> None:
+        """
+            Appends a message to the conversation history for the given session.
+
+            Args:
+                user_id (Optional[str]): The ID of the user sending the message.
+                session_id (str): The session identifier.
+                message (Dict): The message dictionary containing role, message, and timestamp.
+
+            Returns:
+                None
+            """
         fp = self._file(session_id)
         if not fp.exists():
             initialize_conversation_file(str(fp), session_id, user_id or "anonymous")
@@ -52,6 +69,16 @@ class JsonFileHistoryStore(HistoryStore):
         fp.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     def list_messages(self, user_id: Optional[str], session_id: str) -> List[Dict]:
+        """
+            Retrieves the list of messages for a given session, formatted for UI or model input.
+
+            Args:
+                user_id (Optional[str]): The ID of the user.
+                session_id (str): The session identifier.
+
+            Returns:
+                List[Dict]: A list of message dictionaries with 'role' and 'content' keys.
+            """
         fp = self._file(session_id)
         data = load_conversation_from_json(str(fp))
         msgs = data.get("messages", [])
@@ -63,6 +90,15 @@ class JsonFileHistoryStore(HistoryStore):
 
     # extra helper for resetting a conversation
     def clear(self, session_id: str) -> int:
+        """
+            Clears all messages for the given session and returns the number of deleted messages.
+
+            Args:
+                session_id (str): The session identifier.
+
+            Returns:
+                int: The number of messages that were deleted.
+            """
         fp = self._file(session_id)
         if not fp.exists():
             return 0

@@ -3,7 +3,15 @@ from pathlib import Path
 from config.config import LoggerConfig
 
 def get_logger(logger_config: LoggerConfig) -> logging.Logger:
+    """
+        Creates and configures a logger instance based on the provided LoggerConfig.
 
+        Args:
+            logger_config (LoggerConfig): Configuration settings for the logger.
+
+        Returns:
+            logging.Logger: The configured logger instance.
+    """
     logger = logging.getLogger(logger_config.LOG_NAME)
     if not logger.handlers:
         logger.setLevel(logger_config.LOG_LEVEL)
