@@ -12,5 +12,5 @@ class ModelConfig:
 
 class LoggerConfig:
   LOG_NAME = "chatbot"
-  LOG_FILE = "logs/chat_errors.log"
+  LOG_FILE = "chat_errors.log"
   LOG_LEVEL = 40  # Default to ERROR level, turn to 20 for INFO (happy cases)
