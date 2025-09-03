@@ -13,6 +13,7 @@ import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
 from utils.chat_utils import process_question, init_chatbot
+from utils.policy_setup import policy_prompt_builder
 
 ############################################################
                 # Page Configuration #
@@ -37,6 +38,19 @@ if "system_prompt" not in st.session_state:
         "Behavior: Only answer when you're confident. "
         "Do not make up facts or invent information. "
         "If not sure, admit that you don't know and ask more questions."
+    )
+    policy_prompt = policy_prompt_builder(
+        pdf_paths=[
+            "projectlens_master_expanded.pdf",
+            # add more PDFs here if you want
+        ],
+        max_pages=None,
+        size_cap_mb=80,
+        clean=True,
+        band_lines=3,
+    )
+    st.session_state.system_prompt = (
+            st.session_state.system_prompt + "\n\n" + policy_prompt
     )
 
 if "messages_loaded" not in st.session_state:
