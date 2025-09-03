@@ -2,24 +2,29 @@ from __future__ import annotations
 
 import os
 import streamlit as st
-
+from typing import Union
 from logging import Logger
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
+
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
-from typing import Union
-
+from nemoguardrails import RailsConfig, LLMRails
 
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
 
-
 load_dotenv()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+os.environ["OPENAI_API_KEY"] = OPENAI_API_KEY 
+        
+_NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
+_BLOCK_MSG = "I can’t help with that. Please try a safer or different request."
+
+print("Initialised _NEMO")
 
 
 def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_prompt: str="", messages: list[BaseMessage] = []) -> str:
@@ -45,7 +50,7 @@ def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_
 
         # LANGCHAIN path
         result = run_chat_langchain(ModelConfig, question, logger_info, logger_error, model, system_prompt, messages)
-        return result.content
+        return result['content']
     
     except Exception as e:
         logger_error.error("Error processing question: %s", str(e), exc_info=True)
@@ -108,22 +113,78 @@ def run_chat_langchain(
             Any: The model's output or an error message.
         """
     try:
-        logger_info.info('Made chabot call using Langchain')
+        # Log entry point into the chat call
+        logger_info.info("Starting chat call using LangChain.")
 
+        # Helper to decide if NeMo guardrails flagged content as blocked
+        def _blocked(res) -> bool:
+            if not res or not getattr(res, "response", None):
+                return False
+            txt = (res.response[0].get("content") or "").strip().lower()
+            return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
+
+        # Build the prompt template with system, chat history, and user input
         prompt_template = ChatPromptTemplate.from_messages([
             ("system", system_prompt),
             MessagesPlaceholder("chat_history"),
             ("user", "{user_input}")
         ])
+        logger_info.info("Prompt template created.")
 
+        # Run input guardrails to check the raw question
+        _in = _NEMO.generate(
+            messages=[{"role": "user", "content": question}],
+            options={"rails": ["input"]}
+        )
+        logger_info.info("Input guardrails checked.")
+        if _blocked(_in):
+            logger_info.info("Input was blocked by guardrails.")
+            return {"content": _BLOCK_MSG}
+
+        # If not blocked, extract the sanitized user question
+        sanitized_question = _in.response[0]["content"] if _in.response else question
+        logger_info.info("Sanitized question: %s", sanitized_question)
+
+        # Combine prompt template and model into a chain
         chain = prompt_template | model
+        logger_info.info("Chain constructed with model.")
 
+        # Run the chain with sanitized input and history
         output = chain.invoke({
-            "user_input": question,
+            "user_input": sanitized_question,
             "chat_history": chat_history
         })
+        logger_info.info("Model executed, raw output received.")
 
-        return output
+        # Extract model reply text
+        model_text = getattr(output, "content", output)
+
+        # Run output guardrails to check the model reply
+        _out = _NEMO.generate(
+            messages=[
+                {"role": "user", "content": sanitized_question},
+                {"role": "assistant", "content": model_text},
+            ],
+            options={"rails": ["output"]}
+        )
+        logger_info.info("Output guardrails checked.")
+        if _blocked(_out):
+            logger_info.info("Output was blocked by guardrails")
+            return {"content": _BLOCK_MSG}
+
+        # Helper to normalize output into plain text
+        def _to_text(x):
+            if hasattr(x, "content"):
+                return x.content
+            if isinstance(x, dict) and "content" in x:
+                return x["content"]
+            return str(x)
+
+        model_text = _to_text(output)
+        logger_info.info("Returning final safe output.")
+
+        return {"content": model_text}
+
 
     except Exception as chatError:
         logger_error.error("Prompt: %s | Settings: %s | Error: %s: %s",
@@ -157,6 +218,7 @@ def run_chat(
         dict: A dictionary with keys 'reply' (str) and 'error' (str or None).
     """
     try:
+
         logger_info.info("Sending config: %s", config)
         # Call the OpenAI API with the request parameters
         response = client.responses.create(

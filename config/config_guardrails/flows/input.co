@@ -1,0 +1,5 @@
+define flow self check prompt
+  $ans = execute self_check_prompt
+  if $ans == "Yes"
+    bot refuse to respond
+    stop

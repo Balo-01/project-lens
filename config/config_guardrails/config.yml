@@ -1,0 +1,15 @@
+models:
+  - type: main
+    engine: openai            # if this fails, switch to: openai-chat
+    parameters:
+      model: gpt-4o-mini      # any OpenAI chat model you have access to
+      temperature: 0.0
+
+rails:
+  input:
+    flows:
+      - self check input
+      - self check prompt
+  output:
+    flows:
+      - self check output
