@@ -11,6 +11,9 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
+from typing import Union
+from utils.prompt_router import check_question_domain
+
 
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
@@ -20,8 +23,8 @@ from utils.guardrails_utils import guardrails_check_output, guardrails_check_inp
 load_dotenv()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-        
-def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_prompt: str="", messages: list[BaseMessage] = []) -> str:
+
+def answer_question(question: str, model: Union[BaseChatModel, OpenAI], system_prompt: str="", messages: list[BaseMessage] = []) -> str:
     """
         Processes a user question using the selected model and system prompt, returning the chatbot's reply.
 
@@ -48,14 +51,23 @@ def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_
     except Exception as e:
         logger_error.error("Error processing question: %s", str(e), exc_info=True)
         return "An error occurred while processing your question."
+    
+def process_question(question: str, models: dict, system_prompt: str="", messages: list[BaseMessage] = []) -> str:
+    # 1. Check if the question is related to insurance domain
+    domain_check_response = check_question_domain(models.get('low_temp'), question, messages, answer_function=answer_question)
+    # 2. If not NO, answer the question using the model and system prompt
+    if domain_check_response.lower() == "no":
+        return "I'm sorry, I can only answer questions related to insurance."
+    return answer_question(question, models.get('basic'), system_prompt, messages)
 
-def init_chatbot(mcnf: ModelConfig = ModelConfig, place: str ="basic"):
+def init_chatbot(mcnf: ModelConfig = ModelConfig, place: str ="basic") -> Union[BaseChatModel, OpenAI]:
     """
         Initializes and stores a chatbot model in the Streamlit session state.
 
         Args:
             mcnf (ModelConfig, optional): The model configuration to use.
-            place (str, optional): The key under which to store the model.
+            place (str, optional): The key under which to store the model. 
+                If '' - it will not save in st.session_state.
 
         Returns:
             None
@@ -64,6 +76,10 @@ def init_chatbot(mcnf: ModelConfig = ModelConfig, place: str ="basic"):
 
     if mcnf.OPTION == "VANILLA":
         model = OpenAI(api_key=OPENAI_API_KEY)
+        model.temperature = mcnf.TEMPERATURE
+        model.max_tokens = mcnf.MAX_TOKENS
+        model.top_p = mcnf.TOP_P
+        model.model_name = mcnf.MODEL
 
     else:
         model = init_chat_model(
@@ -75,12 +91,16 @@ def init_chatbot(mcnf: ModelConfig = ModelConfig, place: str ="basic"):
             top_p=mcnf.TOP_P,  
         )
 
-    if "models" not in st.session_state:
-        st.session_state.models= {
-            place: model
-        }
-    else:
-        st.session_state.models[place] = model
+    if place != '':
+    # if we do not want to store the model, but just to use
+        if "models" not in st.session_state:
+            st.session_state.models= {
+                place: model
+            }
+        else:
+            st.session_state.models[place] = model
+
+    return model
 
 def run_chat_langchain(
         config: ModelConfig, 
@@ -186,18 +206,25 @@ def run_chat(
             return {"content": sanitized_question}
 
         response = model.responses.create(
-            model = config.MODEL,
+            model = model.model_name,
             input = [{"role": "system", "content": system_prompt}] + messages + [{"role": "user", "content": sanitized_question}],
-            temperature = config.TEMPERATURE,
-            max_output_tokens = config.MAX_TOKENS,
-            top_p = config.TOP_P,
+            temperature = model.temperature,
+            max_output_tokens = model.max_tokens,
+            top_p = model.top_p,
         )
 
         is_blocked, fallback_out = guardrails_check_output(sanitized_question, response.output_text, logger_info)
         if is_blocked:
             return {"content": fallback_out or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
 
-        return {"content": response.output_text}
+        # Log successful interaction
+        logger_info.info(
+            "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | Reply: %s",
+            question, model.model_name, model.temperature, model.max_tokens,
+            model.top_p, response.output_text
+        )
+
+        return {"reply": response.output_text, "error": None}
 
     except OpenAIError as e:
         # API-specific error (like invalid key or wrong model)

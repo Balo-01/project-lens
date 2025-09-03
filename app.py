@@ -13,6 +13,7 @@ import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
 from utils.chat_utils import process_question, init_chatbot
+from config.config import LowTempModelConfig
 
 ############################################################
                 # Page Configuration #
@@ -46,6 +47,7 @@ if "messages_loaded" not in st.session_state:
 
 if "models" not in st.session_state:
     init_chatbot(place='basic')
+    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -99,7 +101,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
         with st.spinner("Thinking..."):
             reply = process_question(
                 st.session_state.last_user_message, 
-                st.session_state.models["basic"], 
+                st.session_state.models, 
                 st.session_state.system_prompt, 
                 st.session_state.messages
             )
