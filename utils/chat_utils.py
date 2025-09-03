@@ -36,8 +36,9 @@ def _blocked(res) -> bool:
     Returns:
         bool: True if the guardrail decided the content should be blocked, False otherwise.
     """
-    txt = ((getattr(res, "response", None) or [{}])[0].get("content") or "").strip().casefold()
-    return txt == "yes"
+    if not res or not getattr(res, "response", None): return False 
+    txt = (res.response[0].get("content") or "").strip().lower()
+    return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
 
 def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str]:
     """
