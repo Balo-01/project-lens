@@ -112,7 +112,7 @@ def run_chat_langchain(
         blocked, sanitized_question, fallback_in, violations = guardrails_check_input(question, logger_info)
         if blocked:
             # If blocked strictly for Out-of-Scope, attempt a one-shot redirect reply.
-            if violations and violations.issubset({"S24"}):
+            if violations:
                 redirected = _attempt_input_redirect_langchain(model, system_prompt, question, logger_info)
                 if redirected:
                     logger_info.info("Redirected response: %s", redirected)
@@ -186,7 +186,7 @@ def run_chat(
 
         blocked, sanitized_question, fallback_in, violations = guardrails_check_input(question, logger_info)
         if blocked:
-            if violations and violations.issubset({"S24"}):
+            if violations:
                 redirected = _attempt_input_redirect_openai(model, system_prompt, question, logger_info)
                 logger_info.info("Redirected response: %s", redirected)
                 if redirected:
