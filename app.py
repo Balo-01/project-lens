@@ -81,9 +81,11 @@ for msg in st.session_state.messages:
 
 if st.session_state.persona is None:
     colA, col1, col2, col3, colB = st.columns([1,2,2,2,1])
+    from utils.persona_greetings import PERSONA_PROMPTS
     with col1:
         if st.button("Policyholder"):
             st.session_state.persona = "policyholder"
+            st.session_state.system_prompt = PERSONA_PROMPTS["policyholder"]
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": PERSONA_MESSAGES["policyholder"]
@@ -92,6 +94,7 @@ if st.session_state.persona is None:
     with col2:
         if st.button("Prospect"):
             st.session_state.persona = "prospect"
+            st.session_state.system_prompt = PERSONA_PROMPTS["prospect"]
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": PERSONA_MESSAGES["prospect"]
@@ -100,6 +103,7 @@ if st.session_state.persona is None:
     with col3:
         if st.button("Broker"):
             st.session_state.persona = "broker"
+            st.session_state.system_prompt = PERSONA_PROMPTS["broker"]
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": PERSONA_MESSAGES["broker"]
