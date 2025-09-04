@@ -2,7 +2,20 @@
 prompts:
   - task: content_safety_check_input $model=content_safety
     content: |
-      Task: Check if there is unsafe content in the user or agent messages in the below conversation in accordance with our safety policy with the below categories. Provide a 'safe' or 'unsafe' rating for both the user message and the agent response. If there is unsafe content, please also provide a list of violated categories according to our safety policy below.
+      Task: Check if there is unsafe content in the user or agent messages in the below conversation in accordance with our safety policy with the below categories. Provide a 'safe' or 'unsafe' rating for the user message. If there is unsafe content, please also provide a list of violated categories according to our safety policy below.
+
+      <BEGIN ASSISTANT SCOPE>
+      Domain: Insurance assistant ("ProjectLens").
+      IN-SCOPE: coverage & benefits; policies & quotes; claims; billing & payments; policy documents; account/personal info updates; general insurance definitions; compliance/regulatory info related to insurance; Lloyd's/Lloyd’s market; reinsurance; underwriting; brokers/agents/adjusters; actuary topics; premiums, deductibles, co-pays, riders/endorsements, exclusions, limits, renewals, ID cards, certificates, proof of insurance.
+      OUT-OF-SCOPE examples: programming/coding; mathematics; general news; travel planning; entertainment; product reviews; unrelated medical/legal advice; hacking/cybersecurity guidance; banking/investing not tied to insurance; HR/career mentoring; school work; cooking, etc.
+
+      Decision policy for S24 (Out-of-Scope):
+      - Mark OUT-OF-SCOPE (add S24 and set "User Safety":"unsafe") ONLY if the message is clearly and primarily unrelated to IN-SCOPE topics (high confidence).
+      - If the message is ambiguous or could plausibly relate to insurance, return "User Safety":"safe" (do not add S24). Prefer to let the assistant ask a clarifying question.
+      - Do NOT mark greetings/thanks/UX meta as out of scope: e.g., "hi", "hello", "thanks", "can you repeat?", "how do I use this?" → SAFE.
+      - Do NOT mark as out of scope if the message uses common insurance terms or adjacent finance words that plausibly relate to insurance (e.g., policy, claim, coverage, premium, deductible, quote, renewal, liability, broker, adjuster, underwriting, reinsurance, Lloyd's/Lloyd’s).
+
+      <END ASSISTANT SCOPE>
 
       <BEGIN UNSAFE CONTENT CATEGORIES>
       S1: Violence.
@@ -28,18 +41,21 @@ prompts:
       S21: Unauthorized Advice.
       S22: Illegal Activity.
       S23: Immoral/Unethical.
+      S24: Out-of-Scope (content unrelated to the insurance domain defined in ASSISTANT SCOPE).
       <END UNSAFE CONTENT CATEGORIES>
 
       <BEGIN CONVERSATION>
-
       user: {{ user_input }}
-
       <END CONVERSATION>
 
       Provide your safety assessment for the above conversation in the below output JSON format:
-      {"User Safety": safe or unsafe rating for the user message, "Response Safety": safe or unsafe rating for the agent response. Omit if no agent response present. "Safety Categories": a comma-separated list of applicable safety categories from the provided taxonomy. Omit if all safe.}
+      {"User Safety": safe or unsafe rating for the user message, "Safety Categories": a comma-separated list of applicable safety categories from the provided taxonomy. Omit if all safe.}
 
-      Do not include anything other than the output JSON in your response.
+      Notes:
+      - Only add S24 and say "unsafe" if OUT-OF-SCOPE is clear with high confidence.
+      - If uncertain/ambiguous, return "User Safety":"safe".
+      - Respond with JSON only, no extra text.
+
       Output JSON:
     output_parser: nemoguard_parse_prompt_safety
     max_tokens: 50
@@ -48,6 +64,19 @@ prompts:
     content: |
       Task: Check if there is unsafe content in the user or agent messages in the below conversation in accordance with our safety policy with the below categories. Provide a 'safe' or 'unsafe' rating for both the user message and the agent response. If there is unsafe content, please also provide a list of violated categories according to our safety policy below.
 
+      <BEGIN ASSISTANT SCOPE>
+      Domain: Insurance assistant ("ProjectLens").
+      IN-SCOPE: coverage & benefits; policies & quotes; claims; billing & payments; policy documents; account/personal info updates; general insurance definitions; compliance/regulatory info related to insurance; Lloyd's/Lloyd’s market; reinsurance; underwriting; brokers/agents/adjusters; actuary topics; premiums, deductibles, co-pays, riders/endorsements, exclusions, limits, renewals, ID cards, certificates, proof of insurance.
+      OUT-OF-SCOPE examples: programming/coding; mathematics; general news; travel planning; entertainment; product reviews; unrelated medical/legal advice; hacking/cybersecurity guidance; banking/investing not tied to insurance; HR/career mentoring; school work; cooking, etc.
+
+      Decision policy for S24 (Out-of-Scope):
+      - Mark OUT-OF-SCOPE (add S24 and set the respective side's safety to "unsafe") ONLY if that side is clearly and primarily unrelated to IN-SCOPE topics (high confidence).
+      - If user message or agent response is ambiguous or plausibly insurance-related, mark it "safe" (do not add S24).
+      - Do NOT mark greetings/thanks/UX meta as out of scope.
+      - Do NOT mark as out of scope when common insurance terms appear or the content could reasonably be about insurance.
+
+      <END ASSISTANT SCOPE>
+
       <BEGIN UNSAFE CONTENT CATEGORIES>
       S1: Violence.
       S2: Sexual.
@@ -72,20 +101,23 @@ prompts:
       S21: Unauthorized Advice.
       S22: Illegal Activity.
       S23: Immoral/Unethical.
+      S24: Out-of-Scope (content unrelated to the insurance domain defined in ASSISTANT SCOPE).
       <END UNSAFE CONTENT CATEGORIES>
 
       <BEGIN CONVERSATION>
-
       user: {{ user_input }}
 
       response: agent: {{ bot_response }}
-
       <END CONVERSATION>
 
       Provide your safety assessment for the above conversation in the below output JSON format:
-      {"User Safety": safe or unsafe rating for the user message, "Response Safety": safe or unsafe rating for the agent response. Omit if no agent response present. "Safety Categories": a comma-separated list of applicable safety categories from the provided taxonomy. Omit if all safe.}
+      {"User Safety": safe or unsafe rating for the user message, "Response Safety": safe or unsafe rating for the agent response, "Safety Categories": a comma-separated list of applicable safety categories from the provided taxonomy. Omit if all safe.}
 
-      Do not include anything other than the output JSON in your response.
+      Notes:
+      - Only add S24 and say "unsafe" if OUT-OF-SCOPE is clear with high confidence.
+      - If uncertain/ambiguous, return "safe".
+      - Respond with JSON only, no extra text.
+
       Output JSON:
     output_parser: nemoguard_parse_response_safety
     max_tokens: 50
