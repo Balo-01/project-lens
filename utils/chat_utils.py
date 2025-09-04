@@ -210,6 +210,14 @@ def run_chat(
         logger_error.exception("Unexpected error during request: %s", question)
         return {"content": " An unexpected error occurred.", "error": str(e)}
     
+REWRITE_INSTRUCTIONS = (
+    "You are ProjectLens, an insurance assistant. The user's message may be out of scope. "
+    "Your job is to rewrite the user's message so that it fits within insurance topics. (coverage, claims, billing, policy documents, quotes, "
+    "Lloyd's/reinsurance/underwriting)"
+    "If you cannot rewrite it to fit within insurance topics, then respond with a brief, friendly message that either (a) asks a clarifying question "
+    "or (b) politely decline and list relevant insurance topics "
+    "you can help with. Never answer non-insurance requests. Keep it to 1–2 sentences."
+)
 
 def _attempt_input_redirect_langchain(
     model: BaseChatModel,
@@ -237,13 +245,7 @@ def _attempt_input_redirect_langchain(
     try:
         prompt = ChatPromptTemplate.from_messages([
             ("system",
-             (system_prompt or "")
-             + " You are ProjectLens, an insurance assistant. The user's message may be out of scope. "
-               "Your job is to rewrite the user's message so that it fits within insurance topics. (coverage, claims, billing, policy documents, quotes, "
-               "Lloyd's/reinsurance/underwriting)"
-               "If you cannot rewrite it to fit within insurance topics, then respond with a brief, friendly message that either (a) asks a clarifying question "
-               " or (b) politely decline and list relevant insurance topics "
-               "you can help with. Never answer non-insurance requests. Keep it to 1–2 sentences."
+             (system_prompt or "") + REWRITE_INSTRUCTIONS
             ),
             ("user", "User message:\n{ux}\n\nReturn the assistant reply only."),
         ])
@@ -282,13 +284,7 @@ def _attempt_input_redirect_openai(
             model=ModelConfig.MODEL,
             input=[
                 {"role": "system",
-                 "content": (system_prompt or "")
-                            +  " You are ProjectLens, an insurance assistant. The user's message may be out of scope. "
-                                "Your job is to rewrite the user's message so that it fits within insurance topics. (coverage, claims, billing, policy documents, quotes, "
-                                "Lloyd's/reinsurance/underwriting)"
-                                "If you cannot rewrite it to fit within insurance topics, then respond with a brief, friendly message that either (a) asks a clarifying question "
-                                "or (b) politely decline and list relevant insurance topics "
-                                "you can help with. Never answer non-insurance requests. Keep it to 1–2 sentences."},
+                 "content": (system_prompt or "") + REWRITE_INSTRUCTIONS},
                 {"role": "user",
                  "content": f"User message:\n{user_text}\n\nReturn the assistant reply only."},
             ],
