@@ -2,96 +2,26 @@ from __future__ import annotations
 
 import os
 import streamlit as st
-from typing import Union, Tuple
 from logging import Logger
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
+from typing import Union
 
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
-from nemoguardrails import RailsConfig, LLMRails
 
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
+
+from utils.guardrails_utils import guardrails_check_output, guardrails_check_input
 
 load_dotenv()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 os.environ["OPENAI_API_KEY"] = OPENAI_API_KEY 
         
-_NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
-
-print("Initialised _NEMO")
-
-def _blocked(res) -> bool:
-    """
-    Determines whether a NeMo Guardrails check flagged the content as blocked.
-
-    Args:
-        res: Result object returned by `_NEMO.generate(...)`. Expected to have a
-            `response` attribute that is an iterable of dicts with a "content" field.
-
-    Returns:
-        bool: True if the guardrail decided the content should be blocked, False otherwise.
-    """
-    if not res or not getattr(res, "response", None): return False 
-    txt = (res.response[0].get("content") or "").strip().lower()
-    return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
-
-def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str]:
-    """
-    Runs NeMo input rails against a raw user question.
-
-    Args:
-        question (str): The user's raw input question.
-        logger (Logger): Logger for audit/debug messages.
-
-    Returns:
-        Tuple[bool, str]: A pair `(is_blocked, sanitized_question)` where
-            `is_blocked` is True if the input should be blocked, and
-            `sanitized_question` is the question to forward to the model (currently
-            identical to `question`).
-    """
-    res = _NEMO.generate(
-        messages=[{"role": "user", "content": question}],
-        options={"rails": ["input"]}
-    )
-    is_blocked = _blocked(res)
-    logger.info("Input guardrails checked. Blocked: %s", is_blocked)
-
-    sanitized = question
-
-    if not is_blocked:
-        logger.info("Sanitized question: %s", sanitized)
-
-    return is_blocked, sanitized
-
-def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> bool:
-    """
-    Runs NeMo output rails to validate a model reply.
-
-    Args:
-        user_text (str): The (sanitized) user message that prompted the reply.
-        reply (str): The assistant's candidate reply to validate.
-        logger (Logger): Logger for audit/debug messages.
-
-    Returns:
-        bool: True if the reply should be blocked, False otherwise.
-    """
-    res = _NEMO.generate(
-        messages=[
-            {"role": "user", "content": user_text},
-            {"role": "assistant", "content": reply},
-        ],
-        options={"rails": ["output"]}
-    )
-    is_blocked = _blocked(res)
-    logger.info("Output guardrails checked. Blocked: %s", is_blocked)
-
-    return is_blocked
-
 def process_question(question: str, model: Union[BaseChatModel, OpenAI], system_prompt: str="", messages: list[BaseMessage] = []) -> str:
     """
         Processes a user question using the selected model and system prompt, returning the chatbot's reply.
