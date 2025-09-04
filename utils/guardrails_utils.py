@@ -133,7 +133,6 @@ def _blocked(res: Any) -> bool:
         return False
     txt = (res.response[0].get("content") or "").strip().lower()
     return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
-from typing import Tuple, Any, Optional, Set  # add Set
 
 def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Optional[str], Set[str]]:
     """

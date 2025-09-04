@@ -111,7 +111,6 @@ def run_chat_langchain(
 
         blocked, sanitized_question, fallback_in, violations = guardrails_check_input(question, logger_info)
         if blocked:
-            # If blocked strictly for Out-of-Scope, attempt a one-shot redirect reply.
             if violations:
                 redirected = _attempt_input_redirect_langchain(model, system_prompt, question, logger_info)
                 if redirected:
@@ -122,7 +121,7 @@ def run_chat_langchain(
                         return {"content": redirected}
                     # If still blocked, show guardrails' fallback or your default
                     return {"content": rb_fallback or fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
-            # Non-S24 or redirect failed → use guardrails fallback or default
+            # Redirect failed → use guardrails fallback or default
             return {"content": fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
 
         prompt_template = ChatPromptTemplate.from_messages([
@@ -145,7 +144,6 @@ def run_chat_langchain(
 
         is_blocked, fallback_out = guardrails_check_output(sanitized_question, output, logger_info)
         if is_blocked:
-            # No output rewrite here; input stage handles most OOS. Fall back gracefully.
             return {"content": fallback_out or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
 
         return {"content": output}
@@ -207,9 +205,7 @@ def run_chat(
 
         is_blocked, fallback_out = guardrails_check_output(sanitized_question, response.output_text, logger_info)
         if is_blocked:
-            # No output rewrite; rely on input stage guard + graceful fallback.
             return {"content": fallback_out or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
-
 
         return {"content": response.output_text}
 
