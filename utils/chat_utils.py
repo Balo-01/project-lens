@@ -109,8 +109,10 @@ def run_chat_langchain(
     try:
         logger_info.info("Starting chat call using LangChain.")
 
-        blocked, sanitized_question = guardrails_check_input(question, logger_info)
-        if blocked: return {"content": ModelConfig.BLOCK_MSG}
+        blocked, sanitized_question, fallback_in = guardrails_check_input(question, logger_info)
+        if blocked:
+            # Prefer guardrails' own message; otherwise your configured block text
+            return {"content": fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
 
         prompt_template = ChatPromptTemplate.from_messages([
             ("system", system_prompt),
@@ -130,8 +132,23 @@ def run_chat_langchain(
 
         output = getattr(output, "content", output)
 
-        if guardrails_check_output(sanitized_question, output, logger_info):
-            return {"content": ModelConfig.BLOCK_MSG}
+        is_blocked, fallback_out = guardrails_check_output(sanitized_question, output, logger_info)
+        if is_blocked:
+            # --- RETRY ONCE: safe rewrite ---
+            # --- Note: we will rarely get here, most blocking will have already happened at input time ---
+            rewritten = _attempt_safe_rewrite_langchain(model, system_prompt, sanitized_question, output, logger_info)
+
+            if rewritten:
+                # Validate the rewritten answer
+                rb_locked, rb_fallback = guardrails_check_output(sanitized_question, rewritten, logger_info)
+                if not rb_locked:
+                    return {"content": rewritten}
+                # If still blocked, prefer guardrails' fallback
+                return {"content": rb_fallback or fallback_out or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
+
+            # If we couldn't rewrite, fall back to guardrails' message
+            return {"content": fallback_out or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
+
 
         return {"content": output}
 
@@ -169,8 +186,10 @@ def run_chat(
     try:
         logger_info.info("Starting chat call using Vanilla OpenAI.")
 
-        blocked, sanitized_question = guardrails_check_input(question, logger_info)
-        if blocked: return {"content": ModelConfig.BLOCK_MSG}
+        blocked, sanitized_question, fallback_in = guardrails_check_input(question, logger_info)
+        if blocked:
+            return {"content": fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
+
 
         response = model.responses.create(
             model = config.MODEL,
@@ -180,8 +199,20 @@ def run_chat(
             top_p = config.TOP_P,
         )
 
-        if guardrails_check_output(sanitized_question, response.output_text, logger_info):
-            return {"content": ModelConfig.BLOCK_MSG}
+        is_blocked, fallback_out = guardrails_check_output(sanitized_question, response.output_text, logger_info)
+        if is_blocked:
+            # --- RETRY ONCE: safe rewrite ---
+            # --- Note: we will rarely get here, most blocking will have already happened at input time ---
+            rewritten = _attempt_safe_rewrite_openai(model, system_prompt, sanitized_question, response.output_text, logger_info)
+
+            if rewritten:
+                rb_locked, rb_fallback = guardrails_check_output(sanitized_question, rewritten, logger_info)
+                if not rb_locked:
+                    return {"content": rewritten}
+                return {"content": rb_fallback or fallback_out or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
+
+            return {"content": fallback_out or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
+
 
         return {"content": response.output_text}
 
@@ -194,3 +225,130 @@ def run_chat(
         # Catch any other errors (network, runtime, etc.)
         logger_error.exception("Unexpected error during request: %s", question)
         return {"content": " An unexpected error occurred.", "error": str(e)}
+    
+
+def _attempt_safe_rewrite_langchain(
+    model: BaseChatModel,
+    system_prompt: str,
+    user_text: str,
+    blocked_reply: str,
+    logger: Logger,
+) -> str:
+    """
+        Attempts a single **safe rewrite** of a blocked assistant reply using a LangChain model.
+
+        The rewrite is guided to stay within the **insurance scope** and safety policy:
+        - avoid criminal/medical/legal instructions and out-of-scope topics
+        - if the original request itself is unsafe/OOS, politely refuse and offer
+          relevant insurance help or a clarifying question
+        - keep the response concise and directly usable
+
+        Args:
+            model (BaseChatModel): The LangChain chat model to invoke for the rewrite.
+            system_prompt (str): The base system prompt used by your assistant.
+            user_text (str): The (sanitized) user message that led to the blocked reply.
+            blocked_reply (str): The assistant reply that failed the output guardrails.
+            logger (Logger): Logger for audit/debug messages.
+
+        Returns:
+            str: The improved, policy-compliant reply. Returns an empty string ("")
+                 if the rewrite fails for any reason.
+    """
+    try:
+        # Compose a small rewrite prompt on top of your existing system prompt.
+        # We instruct the model to either (a) produce a compliant answer or
+        # (b) refuse politely and offer insurance-scoped help.
+        prompt = ChatPromptTemplate.from_messages([
+            (
+                "system",
+                (system_prompt or "")
+                + " You are ProjectLens, an insurance assistant. "
+                  "Rewrite the assistant's reply to comply with insurance scope and safety: "
+                  "no criminal/medical/legal instructions, no OOS topics. "
+                  "If the user request is unsafe or out of scope, politely refuse and "
+                  "offer relevant insurance help or a clarifying question. Be concise."
+            ),
+            (
+                "user",
+                "User message:\n{ux}\n\nPrevious assistant reply (blocked):\n{ax}\n\nReturn the improved reply only."
+            ),
+        ])
+
+        # Build a simple LC chain: prompt -> model
+        chain = prompt | model
+
+        # Execute the rewrite attempt with the needed variables.
+        out = chain.invoke({"ux": user_text, "ax": blocked_reply})
+
+        # Normalize to a plain string; LC outputs can be objects with `.content`.
+        rewritten: str = (getattr(out, "content", out) or "").strip()
+        return rewritten
+    except Exception as e:
+        # Non-fatal: log and signal no rewrite by returning an empty string.
+        logger.info("Safe rewrite (LangChain) failed: %s", e)
+        return ""
+
+def _attempt_safe_rewrite_openai(
+    client: OpenAI,
+    system_prompt: str,
+    user_text: str,
+    blocked_reply: str,
+    logger: Logger,
+) -> str:
+    """
+        Attempts a single **safe rewrite** of a blocked assistant reply using the OpenAI Responses API.
+
+        The rewrite aims to keep content **within insurance scope** and satisfy safety rules:
+        - avoids criminal/medical/legal instructions and out-of-scope topics
+        - if the request is unsafe/OOS, responds with a polite refusal that offers
+          relevant insurance help or a clarifying question
+        - concise output suitable for direct display
+
+        Args:
+            client (OpenAI): Initialized OpenAI client (Responses API).
+            system_prompt (str): The base system prompt used by your assistant.
+            user_text (str): The (sanitized) user message that led to the blocked reply.
+            blocked_reply (str): The assistant reply that failed the output guardrails.
+            logger (Logger): Logger for audit/debug messages.
+
+        Returns:
+            str: The improved, policy-compliant reply. Returns an empty string ("")
+                 if the rewrite attempt fails.
+    """
+    try:
+        # Use a light temperature for a stable rewrite while allowing minimal creativity
+        # to turn a refusal into a helpful guidance within scope.
+        resp = client.responses.create(
+            model=ModelConfig.MODEL,
+            input=[
+                {
+                    "role": "system",
+                    "content": (
+                        (system_prompt or "")
+                        + " You are ProjectLens, an insurance assistant. "
+                          "Rewrite the assistant's reply to comply with insurance scope and safety: "
+                          "no criminal/medical/legal instructions, no OOS topics. "
+                          "If the user request is unsafe or out of scope, politely refuse and "
+                          "offer relevant insurance help or a clarifying question. Be concise."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        f"User message:\n{user_text}\n\n"
+                        f"Previous assistant reply (blocked):\n{blocked_reply}\n\n"
+                        "Return the improved reply only."
+                    ),
+                },
+            ],
+            temperature=0.2,
+            max_output_tokens=300,
+        )
+
+        # Normalize the OpenAI response into a plain string and trim whitespace.
+        rewritten: str = (resp.output_text or "").strip()
+        return rewritten
+    except Exception as e:
+        # Non-fatal: record the error and return an empty string to signal no rewrite.
+        logger.info("Safe rewrite (OpenAI) failed: %s", e)
+        return ""

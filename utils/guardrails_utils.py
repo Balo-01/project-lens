@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import json
-import streamlit as st
 from logging import Logger
-from typing import  Tuple, Any
+from typing import  Tuple, Any, Optional
 
 from nemoguardrails import RailsConfig, LLMRails
 
@@ -47,59 +46,46 @@ def _extract_llm_calls(result: Any) -> list[Any]:
 
 def _emit_safety_json(result: Any, logger: Logger, where: str) -> None:
     """
-        Logs and (optionally) displays the safety gate and JSON results for a rails pass.
+        Logs the safety gate decision and JSON results for a NeMo rails pass.
 
         This helper:
-          1) Logs the gate decision found in `result.output_data.response` when present.
-          2) Extracts the JSON completions for tasks whose names start with
-             `content_safety_check_input` or `content_safety_check_output`,
-             logs them, and shows them in Streamlit expanders if the
-             `show_guardrails_json` toggle is enabled.
+          1) Logs the gate decision found in `result.output_data.response` (if present).
+          2) Iterates over LLM calls and logs the JSON completions for tasks whose names
+             start with `content_safety_check_input` or `content_safety_check_output`.
+             If parsing as JSON fails, logs the raw completion text.
 
         Args:
-            result (Any): The NeMo Guardrails result object from `_NEMO.generate(...)`.
-            logger (Logger): Logger used for audit/debug output.
-            where (str): A short label indicating the stage, e.g. `"input"` or `"output"`.
+            result (Any): NeMo Guardrails result object from `_NEMO.generate(...)` or similar.
+            logger (Logger): Logger used for audit/debug messages.
+            where (str): Short label indicating the stage, e.g., `"input"` or `"output"`.
 
         Returns:
             None
     """
     try:
-        # Gate summary (if NeMo computed a policy decision)
+        # 1) Gate summary (if NeMo computed a policy decision)
         od = getattr(result, "output_data", {}) or {}
-        if "response" in od:
+        if isinstance(od, dict) and "response" in od:
             logger.info("[guardrails:%s][gate] %s", where, od["response"])
-            # Optional Streamlit visualization, controlled by a checkbox
-            if st.session_state.get("show_guardrails_json"):
-                with st.expander(f"Guardrails gate ({where})"):
-                    st.write(od["response"])
 
-        # Extract and present the raw safety-task JSONs
+        # 2) Extract and log the safety-task JSONs
         calls = _extract_llm_calls(result)
         for call in calls:
             task = getattr(call, "task", "") or ""
             completion = getattr(call, "completion", "") or ""
 
-            # Only show the configured safety tasks
+            # Only log the configured safety tasks
             if task.startswith("content_safety_check_input") or task.startswith("content_safety_check_output"):
-                # Try to parse JSON; if not strict JSON, show raw text
+                # Try to log as parsed JSON; otherwise log raw text
                 try:
                     parsed = json.loads(completion)
+                    logger.info("[guardrails:%s][%s] %s", where, task, parsed)
                 except Exception:
-                    parsed = completion
-
-                logger.info("[guardrails:%s][%s] %s", where, task, parsed)
-
-                if st.session_state.get("show_guardrails_json"):
-                    with st.expander(f"{task} JSON ({where})"):
-                        try:
-                            st.json(parsed)      # Pretty JSON when possible
-                        except Exception:
-                            st.code(str(parsed)) # Raw/fallback
+                    logger.info("[guardrails:%s][%s][raw] %s", where, task, completion)
 
     except Exception as e:
         # Non-fatal; keep the conversation flowing even if introspection fails
-        logger.info("Failed to emit guardrails JSON (%s): %s", where, e)
+        logger.info("Failed to emit guardrails logs (%s): %s", where, e)
 
 def _blocked(res: Any) -> bool:
     """
@@ -131,57 +117,80 @@ def _blocked(res: Any) -> bool:
     txt = (res.response[0].get("content") or "").strip().lower()
     return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
 
-def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str]:
+def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Optional[str]]:
     """
-        Runs NeMo input rails against a raw user question and surfaces safety JSON.
+        Runs NeMo **input rails** for a raw user question, surfaces the safety JSON,
+        and returns both the block decision and a guardrails-provided fallback message.
 
-        Internally requests logging for `llm_calls` and `activated_rails` so the
-        content-safety JSON from your `prompts.yml` can be captured and displayed.
+        This call requests NeMo to log `llm_calls` and `activated_rails` so that
+        `_emit_safety_json` can render the JSON produced by your `prompts.yml`
+        (e.g., S24 Out-of-Scope, other safety categories).
 
         Args:
             question (str): The user's raw input question.
             logger (Logger): Logger for audit/debug messages.
 
         Returns:
-            Tuple[bool, str]: A pair `(is_blocked, sanitized_question)` where
-                `is_blocked` is True if the input should be blocked,
-                and `sanitized_question` is the (currently unchanged) question.
+            Tuple[bool, str, Optional[str]]:
+                - is_blocked (bool): True if input rails decided the message should be blocked.
+                - sanitized_question (str): Question that downstream models should use
+                  (currently unchanged; plug in redaction/rewrites here if needed).
+                - fallback_text (Optional[str]): Guardrails-produced assistant content
+                  (often a short refusal) you can show the user when blocked.
     """
+    # Ask NeMo to run the INPUT rails and keep detailed logs so we can introspect.
     res = _NEMO.generate(
         messages=[{"role": "user", "content": question}],
         options={
             "rails": ["input"],
-            # Ask NeMo to retain call details so we can show JSON completions
             "log": {"llm_calls": True, "activated_rails": True},
             "output_vars": True,
         },
     )
 
-    # Log and optionally render the gate + JSON completions in the UI
+    # Log the safety JSON.
     _emit_safety_json(res, logger, where="input")
 
-    # Decide if the message is blocked by policy
+    # Try to capture any refusal/notice text guardrails produced.
+    fallback_text: Optional[str] = None
+    try:
+        if getattr(res, "response", None):
+            fallback_text = (res.response[0].get("content") or "").strip() or None
+    except Exception:
+        # Swallow parsing errors; we still have an allow/deny signal.
+        pass
+
+    # Final allow/deny decision (prefers explicit `allowed` in output_data).
     is_blocked = _blocked(res)
     logger.info("Question: %s", question)
     logger.info("Input guardrails checked. Blocked: %s", is_blocked)
 
-    # You could sanitize here (redact PII, etc.). Currently we pass-through.
-    return is_blocked, question
-def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> bool:
-    """
-        Runs NeMo output rails to validate a candidate assistant reply and surfaces safety JSON.
+    # Note: return `question` unchanged so downstream can use it; replace here if you add redaction.
+    return is_blocked, question, fallback_text
 
-        Internally requests logging for `llm_calls` and `activated_rails` so the
-        content-safety JSON from your `prompts.yml` can be captured and displayed.
+
+def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple[bool, Optional[str]]:
+    """
+        Runs NeMo **output rails** to validate a candidate assistant reply, surfaces
+        the safety JSON, and returns both the block decision and a guardrails
+        fallback message (if any).
+
+        This is typically called after your model generates a reply. If blocked,
+        you can attempt a one-shot safe rewrite and recheck, or immediately show
+        the `fallback_text` (guardrails' own refusal) to the user.
 
         Args:
-            user_text (str): The (sanitized) user message that prompted the reply.
-            reply (str): The assistant's candidate reply to validate.
+            user_text (str): The (sanitized) user input that prompted `reply`.
+            reply (str): The assistant's candidate reply to validate with output rails.
             logger (Logger): Logger for audit/debug messages.
 
         Returns:
-            bool: True if the reply should be blocked by policy, False otherwise.
+            Tuple[bool, Optional[str]]:
+                - is_blocked (bool): True if output rails decided the reply should be blocked.
+                - fallback_text (Optional[str]): Guardrails-produced assistant content
+                  suitable to display when blocked (may be None).
     """
+    # Ask NeMo to run the OUTPUT rails and keep detailed logs for JSON introspection.
     res = _NEMO.generate(
         messages=[
             {"role": "user", "content": user_text},
@@ -189,16 +198,25 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> bool:
         ],
         options={
             "rails": ["output"],
-            # Ask NeMo to retain call details so we can show JSON completions
             "log": {"llm_calls": True, "activated_rails": True},
             "output_vars": True,
         },
     )
 
-    # Log and optionally render the gate + JSON completions in the UI
+    # Log the safety JSON.
     _emit_safety_json(res, logger, where="output")
 
-    # Decide if the candidate reply is blocked by policy
+    # Try to capture any refusal/notice text guardrails produced.
+    fallback_text: Optional[str] = None
+    try:
+        if getattr(res, "response", None):
+            fallback_text = (res.response[0].get("content") or "").strip() or None
+    except Exception:
+        # Non-fatal: absence of a fallback is OK; caller can use a default BLOCK_MSG.
+        pass
+
+    # Final allow/deny decision (prefers explicit `allowed` in output_data).
     is_blocked = _blocked(res)
     logger.info("Output guardrails checked. Blocked: %s", is_blocked)
-    return is_blocked
+
+    return is_blocked, fallback_text
