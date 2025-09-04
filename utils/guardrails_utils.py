@@ -201,6 +201,7 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
                   suitable to display when blocked (may be None).
     """
     # Ask NeMo to run the OUTPUT rails and keep detailed logs for JSON introspection.
+    logger.info("Checking output guardrails for reply: %s", reply)
     res = _NEMO.generate(
         messages=[
             {"role": "user", "content": user_text},
