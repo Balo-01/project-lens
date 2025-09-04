@@ -2,13 +2,30 @@ from __future__ import annotations
 
 import json
 from logging import Logger
-from typing import  Tuple, Any, Optional
+from typing import  Tuple, Any, Optional, Set
 
 from nemoguardrails import RailsConfig, LLMRails
 
 _NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
 
 print("Initialised _NEMO")
+
+def _get_policy_violations(result: Any) -> set[str]:
+    """
+        Extracts the policy violation codes from a NeMo result.
+
+        Args:
+            result (Any): NeMo result object from `_NEMO.generate(...)`.
+
+        Returns:
+            set[str]: Violation codes like {"S24", "S3"}; empty if none.
+    """
+    try:
+        od = getattr(result, "output_data", {}) or {}
+        pv = od.get("policy_violations") or []
+        return {str(x) for x in pv if x}
+    except Exception:
+        return set()
 
 def _extract_llm_calls(result: Any) -> list[Any]:
     """
@@ -116,29 +133,24 @@ def _blocked(res: Any) -> bool:
         return False
     txt = (res.response[0].get("content") or "").strip().lower()
     return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
+from typing import Tuple, Any, Optional, Set  # add Set
 
-def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Optional[str]]:
+def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Optional[str], Set[str]]:
     """
         Runs NeMo **input rails** for a raw user question, surfaces the safety JSON,
-        and returns both the block decision and a guardrails-provided fallback message.
-
-        This call requests NeMo to log `llm_calls` and `activated_rails` so that
-        `_emit_safety_json` can render the JSON produced by your `prompts.yml`
-        (e.g., S24 Out-of-Scope, other safety categories).
+        and returns both the block decision, a guardrails fallback message, and violations.
 
         Args:
             question (str): The user's raw input question.
             logger (Logger): Logger for audit/debug messages.
 
         Returns:
-            Tuple[bool, str, Optional[str]]:
+            Tuple[bool, str, Optional[str], Set[str]]:
                 - is_blocked (bool): True if input rails decided the message should be blocked.
-                - sanitized_question (str): Question that downstream models should use
-                  (currently unchanged; plug in redaction/rewrites here if needed).
-                - fallback_text (Optional[str]): Guardrails-produced assistant content
-                  (often a short refusal) you can show the user when blocked.
+                - sanitized_question (str): Question downstream models should use (currently unchanged).
+                - fallback_text (Optional[str]): Guardrails-produced assistant content (refusal) if any.
+                - violations (Set[str]): Policy violation codes (e.g., {"S24"}).
     """
-    # Ask NeMo to run the INPUT rails and keep detailed logs so we can introspect.
     res = _NEMO.generate(
         messages=[{"role": "user", "content": question}],
         options={
@@ -148,25 +160,23 @@ def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Op
         },
     )
 
-    # Log the safety JSON.
     _emit_safety_json(res, logger, where="input")
 
-    # Try to capture any refusal/notice text guardrails produced.
+    # Guardrails-produced message (often a short, friendly refusal)
     fallback_text: Optional[str] = None
     try:
         if getattr(res, "response", None):
             fallback_text = (res.response[0].get("content") or "").strip() or None
     except Exception:
-        # Swallow parsing errors; we still have an allow/deny signal.
         pass
 
-    # Final allow/deny decision (prefers explicit `allowed` in output_data).
     is_blocked = _blocked(res)
-    logger.info("Question: %s", question)
-    logger.info("Input guardrails checked. Blocked: %s", is_blocked)
+    violations = _get_policy_violations(res)
 
-    # Note: return `question` unchanged so downstream can use it; replace here if you add redaction.
-    return is_blocked, question, fallback_text
+    logger.info("Question: %s", question)
+    logger.info("Input guardrails checked. Blocked: %s | Violations: %s", is_blocked, violations)
+
+    return is_blocked, question, fallback_text, violations
 
 
 def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple[bool, Optional[str]]:
