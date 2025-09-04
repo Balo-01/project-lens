@@ -6,6 +6,8 @@ from typing import  Tuple, Any, Optional, Set
 
 from nemoguardrails import RailsConfig, LLMRails
 
+from config.config import ModelConfig
+
 _NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
 
 print("Initialised _NEMO")
@@ -134,7 +136,7 @@ def _blocked(res: Any) -> bool:
     txt = (res.response[0].get("content") or "").strip().lower()
     return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
 
-def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Optional[str], Set[str]]:
+def guardrails_check_input(question: str, logger: Logger, retry_function, config: ModelConfig) -> Tuple[bool, str, Optional[str], Set[str]]:
     """
         Runs NeMo **input rails** for a raw user question, surfaces the safety JSON,
         and returns both the block decision, a guardrails fallback message, and violations.
@@ -142,13 +144,13 @@ def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Op
         Args:
             question (str): The user's raw input question.
             logger (Logger): Logger for audit/debug messages.
+            retry_function (Lambda): Function to call for rewrite.
+            config (ModelConfig): Model config
 
         Returns:
-            Tuple[bool, str, Optional[str], Set[str]]:
+            Tuple[bool, str]:
                 - is_blocked (bool): True if input rails decided the message should be blocked.
-                - sanitized_question (str): Question downstream models should use (currently unchanged).
-                - fallback_text (Optional[str]): Guardrails-produced assistant content (refusal) if any.
-                - violations (Set[str]): Policy violation codes (e.g., {"S24"}).
+                - sanitized_question (str): Question after attempting rewrite.
     """
     res = _NEMO.generate(
         messages=[{"role": "user", "content": question}],
@@ -175,7 +177,28 @@ def guardrails_check_input(question: str, logger: Logger) -> Tuple[bool, str, Op
     logger.info("Question: %s", question)
     logger.info("Input guardrails checked. Blocked: %s | Violations: %s", is_blocked, violations)
 
-    return is_blocked, question, fallback_text, violations
+    if is_blocked:
+        if violations:
+            # Try a simple input redirect to bring the user back on topic
+            redirected = retry_function()
+            logger.info("Redirected response: %s", redirected)
+
+            if redirected:
+                logger.info("Redirected response: %s", redirected)
+
+                # Validate the redirected reply via OUTPUT rails
+                rb_locked, rb_fallback = guardrails_check_output(question, redirected, logger)
+                
+                if not rb_locked:
+                    return is_blocked, redirected
+                
+                # If still blocked, show guardrails' fallback or your default
+                return is_blocked, rb_fallback or fallback_text or getattr(config, "BLOCK_MSG", "Sorry, I can’t help with that.")
+        
+        # Redirect failed → use guardrails fallback or default
+        return is_blocked, fallback_text or getattr(config, "BLOCK_MSG", "Sorry, I can’t help with that.")
+
+    return is_blocked, fallback_text
 
 
 def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple[bool, Optional[str]]:

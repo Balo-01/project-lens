@@ -109,20 +109,14 @@ def run_chat_langchain(
     try:
         logger_info.info("Starting chat call using LangChain.")
 
-        blocked, sanitized_question, fallback_in, violations = guardrails_check_input(question, logger_info)
+        blocked, sanitized_question = guardrails_check_input(
+            question, 
+            logger_info, 
+            lambda: _attempt_input_redirect_langchain(model, system_prompt, question, logger_info),
+            config
+        )
         if blocked:
-            if violations:
-                redirected = _attempt_input_redirect_langchain(model, system_prompt, question, logger_info)
-                if redirected:
-                    logger_info.info("Redirected response: %s", redirected)
-                    # Validate the redirected reply via OUTPUT rails
-                    rb_locked, rb_fallback = guardrails_check_output(sanitized_question, redirected, logger_info)
-                    if not rb_locked:
-                        return {"content": redirected}
-                    # If still blocked, show guardrails' fallback or your default
-                    return {"content": rb_fallback or fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
-            # Redirect failed → use guardrails fallback or default
-            return {"content": fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
+            return {"content": sanitized_question}
 
         prompt_template = ChatPromptTemplate.from_messages([
             ("system", system_prompt),
@@ -182,18 +176,15 @@ def run_chat(
     try:
         logger_info.info("Starting chat call using Vanilla OpenAI.")
 
-        blocked, sanitized_question, fallback_in, violations = guardrails_check_input(question, logger_info)
-        if blocked:
-            if violations:
-                redirected = _attempt_input_redirect_openai(model, system_prompt, question, logger_info)
-                logger_info.info("Redirected response: %s", redirected)
-                if redirected:
-                    rb_locked, rb_fallback = guardrails_check_output(sanitized_question, redirected, logger_info)
-                    if not rb_locked:
-                        return {"content": redirected}
-                    return {"content": rb_fallback or fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
-            return {"content": fallback_in or getattr(ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that.")}
+        blocked, sanitized_question = guardrails_check_input(
+            question, 
+            logger_info, 
+            lambda: _attempt_input_redirect_openai(model, system_prompt, question, logger_info),
+            config
+        )
 
+        if blocked:
+            return {"content": sanitized_question}
 
         response = model.responses.create(
             model = config.MODEL,
