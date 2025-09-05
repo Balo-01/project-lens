@@ -171,13 +171,17 @@ def run_chat(
         reply = response.output_text
 
         # Log successful interaction
+        # logger_info.info(
+        #     "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | "
+        #     "Frequency penalty: %s | Presence penalty: %s | Reply: %s",
+        #     user_input, config.MODEL, config.TEMPERATURE, config.MAX_TOKENS,
+        #     config.TOP_P, reply
+        # )
         logger_info.info(
-            "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | "
-            "Frequency penalty: %s | Presence penalty: %s | Reply: %s",
+            "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s |  Reply: %s",
             user_input, config.MODEL, config.TEMPERATURE, config.MAX_TOKENS,
             config.TOP_P, reply
         )
-
         return {"reply": reply, "error": None}
 
     except OpenAIError as e:

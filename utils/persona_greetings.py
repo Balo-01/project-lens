@@ -29,3 +29,8 @@ PERSONA_MESSAGES = {
     "prospect": "Hi, Prospect! 🚀 Ask me anything—I'll keep it short and sweet, with emojis if you like!",
     "broker": "Welcome, Broker. Please provide your inquiry or policy details. I'll respond with a professional and structured answer."
 }
+PERSONA_CHANGING_MESSAGES = {
+    "policyholder": "Persona changed! You are now chatting as a Policyholder. I'll guide you step-by-step. Please describe your situation or question.",
+    "prospect": "Persona changed! You are now chatting as a Prospect. 🚀🙂 I'll keep my answers short and friendly. What would you like to know?",
+    "broker": "Persona changed! You are now chatting as a Broker. Please provide your inquiry or policy details for a professional response."
+}

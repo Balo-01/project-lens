@@ -13,7 +13,7 @@ import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
 from utils.chat_utils import process_question, init_chatbot
-from utils.persona_greetings import PERSONA_MESSAGES,PERSONA_WELCOME
+from utils.persona_greetings import PERSONA_MESSAGES,PERSONA_WELCOME,PERSONA_PROMPTS,PERSONA_CHANGING_MESSAGES
 
 ############################################################
                 # Page Configuration #
@@ -81,7 +81,6 @@ for msg in st.session_state.messages:
 
 if st.session_state.persona is None:
     colA, col1, col2, col3, colB = st.columns([1,2,2,2,1])
-    from utils.persona_greetings import PERSONA_PROMPTS
     with col1:
         if st.button("Policyholder"):
             st.session_state.persona = "policyholder"
@@ -159,7 +158,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
     st.session_state.last_user_message = None 
     st.rerun()
 
-# 🔹 8. Sidebar: Reset session
+#  Sidebar: Reset session
 with st.sidebar:
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
@@ -176,4 +175,36 @@ with st.sidebar:
         st.session_state.new_session_started = True
         st.session_state.persona = None
         st.rerun()
+
+    # Change persona buttons (visible only after a persona is selected)
+    if st.session_state.persona is not None:
+        st.subheader("Change persona")
+        persona = st.session_state.persona
+        if st.button("Policyholder", disabled=(persona == "policyholder")):
+            if persona != "policyholder":
+                st.session_state.persona = "policyholder"
+                st.session_state.system_prompt = PERSONA_PROMPTS["policyholder"]
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": PERSONA_CHANGING_MESSAGES["policyholder"]
+                })
+                st.rerun()
+        if st.button("Prospect", disabled=(persona == "prospect")):
+            if persona != "prospect":
+                st.session_state.persona = "prospect"
+                st.session_state.system_prompt = PERSONA_PROMPTS["prospect"]
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": PERSONA_CHANGING_MESSAGES["prospect"]
+                })
+                st.rerun()
+        if st.button("Broker", disabled=(persona == "broker")):
+            if persona != "broker":
+                st.session_state.persona = "broker"
+                st.session_state.system_prompt = PERSONA_PROMPTS["broker"]
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": PERSONA_CHANGING_MESSAGES["broker"]
+                })
+                st.rerun()
 
