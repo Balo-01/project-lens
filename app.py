@@ -14,6 +14,7 @@ import uuid
 from scripts.backend import save_message, load_history
 from utils.chat_utils import process_question, init_chatbot
 from config.config import LowTempModelConfig
+from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
 
 ############################################################
                 # Page Configuration #
@@ -31,13 +32,10 @@ if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
 if "system_prompt" not in st.session_state:
-    st.session_state.system_prompt = (
-        "Your name is ProjectLens. "
-        "You are a friendly and helpful insurance assistant. "
-        "Respond in a friendly, clear and concise manner. "
-        "Behavior: Only answer when you're confident. "
-        "Do not make up facts or invent information. "
-        "If not sure, admit that you don't know and ask more questions."
+    st.session_state.system_prompt = generate_system_prompt(
+        persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
+        tone=Tone.GENERAL_TONE_PROMPT,
+        domain=Domain.INSURANCE_DOMAIN_PROMPT
     )
 
 if "messages_loaded" not in st.session_state:
