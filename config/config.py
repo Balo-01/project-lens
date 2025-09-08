@@ -20,6 +20,8 @@ class ModelConfig:
   TOP_P = 1.0
   MAX_TOKENS = 1000
 
+  BLOCK_MSG = "I can’t help with that. Please try a safer or different request."
+
 class LoggerConfig:
   """
       Configuration settings for application logging.
