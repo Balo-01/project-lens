@@ -2,10 +2,12 @@ models:
   - type: main
     engine: openai
     model: gpt-4o-mini
+    api_key: ${OPENAI_API_KEY}
 
   - type: content_safety
     engine: openai
     model: gpt-4o-mini
+    api_key: ${OPENAI_API_KEY}
 
 rails:
   input:
