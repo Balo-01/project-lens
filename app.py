@@ -13,8 +13,8 @@ import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
 from utils.chat_utils import process_question, init_chatbot
-from utils.persona_greetings import PERSONA_MESSAGES,PERSONA_WELCOME,PERSONA_PROMPTS,PERSONA_CHANGING_MESSAGES
-
+from utils.prompt_utils import Persona, GREETING_MESSAGES, generate_system_prompt, Tone, Domain, PERSONA_PROMPTS, PERSONA_WELCOME, PERSONA_CHANGING_MESSAGES
+from config.config import LowTempModelConfig
 ############################################################
                 # Page Configuration #
 ############################################################
@@ -81,29 +81,29 @@ if st.session_state.persona is None:
     colA, col1, col2, col3, colB = st.columns([1,2,2,2,1])
     with col1:
         if st.button("Policyholder"):
-            st.session_state.persona = "policyholder"
-            st.session_state.system_prompt = PERSONA_PROMPTS["policyholder"]
+            st.session_state.persona = Persona.POLICYHOLDER.value
+            st.session_state.system_prompt = PERSONA_PROMPTS[Persona.POLICYHOLDER]
             st.session_state.messages.append({
                 "role": "assistant",
-                "content": PERSONA_MESSAGES["policyholder"]
+                "content": GREETING_MESSAGES[Persona.POLICYHOLDER]
             })
             st.rerun()
     with col2:
         if st.button("Prospect"):
-            st.session_state.persona = "prospect"
-            st.session_state.system_prompt = PERSONA_PROMPTS["prospect"]
+            st.session_state.persona = Persona.PROSPECT.value
+            st.session_state.system_prompt = PERSONA_PROMPTS[Persona.PROSPECT]
             st.session_state.messages.append({
                 "role": "assistant",
-                "content": PERSONA_MESSAGES["prospect"]
+                "content": GREETING_MESSAGES[Persona.PROSPECT]
             })
             st.rerun()
     with col3:
         if st.button("Broker"):
-            st.session_state.persona = "broker"
-            st.session_state.system_prompt = PERSONA_PROMPTS["broker"]
+            st.session_state.persona = Persona.BROKER.value
+            st.session_state.system_prompt = PERSONA_PROMPTS[Persona.BROKER]
             st.session_state.messages.append({
                 "role": "assistant",
-                "content": PERSONA_MESSAGES["broker"]
+                "content": GREETING_MESSAGES[Persona.BROKER]
             })
             st.rerun()
 else:
@@ -138,13 +138,23 @@ else:
     # Assistant reply area
     # Process the last user message if input is disabled
 if st.session_state.disabled and st.session_state.last_user_message:
+    # Determina promptul in functie de persona selectata
+    if st.session_state.persona == Persona.POLICYHOLDER.value:
+        current_prompt = PERSONA_PROMPTS[Persona.POLICYHOLDER]
+    elif st.session_state.persona == Persona.PROSPECT.value:
+        current_prompt = PERSONA_PROMPTS[Persona.PROSPECT]
+    elif st.session_state.persona == Persona.BROKER.value:
+        current_prompt = PERSONA_PROMPTS[Persona.BROKER]
+    else:
+        current_prompt = st.session_state.system_prompt
+
     with st.chat_message("assistant"):
         container = st.empty() # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
             reply = process_question(
                 st.session_state.last_user_message, 
                 st.session_state.models, 
-                st.session_state.system_prompt, 
+                current_prompt, 
                 st.session_state.messages
             )
         container.markdown(reply) # Display the assistant’s response
@@ -178,31 +188,31 @@ with st.sidebar:
     if st.session_state.persona is not None:
         st.subheader("Change persona")
         persona = st.session_state.persona
-        if st.button("Policyholder", disabled=(persona == "policyholder")):
-            if persona != "policyholder":
-                st.session_state.persona = "policyholder"
-                st.session_state.system_prompt = PERSONA_PROMPTS["policyholder"]
+        if st.button("Policyholder", disabled=(persona == Persona.POLICYHOLDER.value)):
+            if persona != Persona.POLICYHOLDER.value:
+                st.session_state.persona = Persona.POLICYHOLDER.value
+                st.session_state.system_prompt = PERSONA_PROMPTS[Persona.POLICYHOLDER]
                 st.session_state.messages.append({
                     "role": "assistant",
-                    "content": PERSONA_CHANGING_MESSAGES["policyholder"]
+                    "content": PERSONA_CHANGING_MESSAGES[Persona.POLICYHOLDER]
                 })
                 st.rerun()
-        if st.button("Prospect", disabled=(persona == "prospect")):
-            if persona != "prospect":
-                st.session_state.persona = "prospect"
-                st.session_state.system_prompt = PERSONA_PROMPTS["prospect"]
+        if st.button("Prospect", disabled=(persona == Persona.PROSPECT.value)):
+            if persona != Persona.PROSPECT.value:
+                st.session_state.persona = Persona.PROSPECT.value
+                st.session_state.system_prompt = PERSONA_PROMPTS[Persona.PROSPECT]
                 st.session_state.messages.append({
                     "role": "assistant",
-                    "content": PERSONA_CHANGING_MESSAGES["prospect"]
+                    "content": PERSONA_CHANGING_MESSAGES[Persona.PROSPECT]
                 })
                 st.rerun()
-        if st.button("Broker", disabled=(persona == "broker")):
-            if persona != "broker":
-                st.session_state.persona = "broker"
-                st.session_state.system_prompt = PERSONA_PROMPTS["broker"]
+        if st.button("Broker", disabled=(persona == Persona.BROKER.value)):
+            if persona != Persona.BROKER.value:
+                st.session_state.persona = Persona.BROKER.value
+                st.session_state.system_prompt = PERSONA_PROMPTS[Persona.BROKER]
                 st.session_state.messages.append({
                     "role": "assistant",
-                    "content": PERSONA_CHANGING_MESSAGES["broker"]
+                    "content": PERSONA_CHANGING_MESSAGES[Persona.BROKER]
                 })
                 st.rerun()
 
