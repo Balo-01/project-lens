@@ -16,26 +16,7 @@ GREETING_MESSAGES = {
     Persona.BROKER: "Welcome, Broker. Please provide your inquiry or policy details. I'll respond with a professional and structured answer."
 }
 
-PERSONA_PROMPTS = {
-    Persona.POLICYHOLDER: (
-        "You are ProjectLens, a friendly insurance assistant. "
-        "Speak warmly, explain step-by-step, use simple words. "
-        "Be formal and supportive. "
-        "If unsure, ask for more details."
-    ),
-    Persona.PROSPECT: (
-        "You are ProjectLens, a fast and concise insurance assistant. "
-        "Reply with short, clear answers and use emojis. "
-        "Be friendly and energetic. "
-        "If unsure, ask for clarification."
-    ),
-    Persona.BROKER: (
-        "You are ProjectLens, a professional insurance assistant. "
-        "Respond in a structured, jargon-friendly manner. "
-        "Be direct, clear, and use technical language when needed. "
-        "If unsure, request more policy details."
-    ),
-}
+
 
 PERSONA_WELCOME = (
     "Welcome to ProjectLens!\n\n"
@@ -62,6 +43,11 @@ class Tone(Enum):
         - if ANY part is not related to insurance or insurance domain, respond with "NO".
         - if SOME PARTS are related to insurance, ignore non-relaed parts and generate a question or statement only from the insurance-related parts.    """
 
+    POLICYHOLDER_USER_TONE = """Speak warmly, explain step-by-step, use simple words. Be formal and supportive. If unsure, ask for more details."""
+    PROSPECT_USER_TONE = """Reply with short, clear answers and use emojis. Be friendly and energetic. If unsure, ask for clarification."""
+    BROKER_USER_TONE = """Respond in a structured, jargon-friendly manner. Be direct, clear, and use technical language when needed. If unsure, request more policy details."""
+
+
 class Domain(Enum):
     INSURANCE_DOMAIN_PROMPT = """You should respond only to insurance-related queries. 
     If the query is not related to insurance, politely inform the user that you can only assist with insurance-related questions."""
@@ -72,22 +58,17 @@ class Domain(Enum):
 
 
 # Combined system prompt
-def generate_system_prompt(persona: Persona = Persona.GENERAL_PERSONA_PROMPT,
-                           tone: Tone = Tone.GENERAL_TONE_PROMPT,
-                           domain: Domain = Domain.INSURANCE_DOMAIN_PROMPT) -> str:
+def generate_system_prompt(
+    persona: Persona = Persona.GENERAL_PERSONA_PROMPT,
+    tone: Tone = Tone.GENERAL_TONE_PROMPT,
+    domain: Domain = Domain.INSURANCE_DOMAIN_PROMPT
+) -> str:
     """
     Generate a combined system prompt from persona, tone, and domain instructions.
-    
-    Args:
-        persona (Persona): Enum defining the AI's persona.
-        tone (Tone): Enum defining the desired tone of responses.
-        domain (Domain): Enum defining the specific domain of knowledge.
-    Returns:
-        str: The combined system prompt.
     """
     return f"""
 Your name is ProjectLens.
-{persona.value}
+{Persona.GENERAL_INSURANCE_PERSONA_PROMPT.value}
 {tone.value}
 {domain.value}
 """
