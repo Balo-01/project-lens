@@ -35,13 +35,10 @@ if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
 if "system_prompt" not in st.session_state:
-    st.session_state.system_prompt = (
-        "Your name is ProjectLens. "
-        "You are a friendly and helpful insurance assistant. "
-        "Respond in a friendly, clear and concise manner. "
-        "Behavior: Only answer when you're confident. "
-        "Do not make up facts or invent information. "
-        "If not sure, admit that you don't know and ask more questions."
+    st.session_state.system_prompt = generate_system_prompt(
+        persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
+        tone=Tone.GENERAL_TONE_PROMPT,
+        domain=Domain.INSURANCE_DOMAIN_PROMPT
     )
 
 if "messages_loaded" not in st.session_state:
@@ -51,6 +48,7 @@ if "messages_loaded" not in st.session_state:
 
 if "models" not in st.session_state:
     init_chatbot(place='basic')
+    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -145,7 +143,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
         with st.spinner("Thinking..."):
             reply = process_question(
                 st.session_state.last_user_message, 
-                st.session_state.models["basic"], 
+                st.session_state.models, 
                 st.session_state.system_prompt, 
                 st.session_state.messages
             )

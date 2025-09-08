@@ -21,6 +21,12 @@ class ModelConfig:
   MAX_TOKENS = 1000
 
   BLOCK_MSG = "I can’t help with that. Please try a safer or different request."
+  
+class LowTempModelConfig(ModelConfig):
+    """
+    A custom model configuration that sets zero temp on ModelConfig.
+    """
+    TEMPERATURE = 0  # Override the temperature value
 
 class LoggerConfig:
   """
