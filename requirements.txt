@@ -8,4 +8,6 @@ pydantic-settings~=2.10.1
 openai
 python-dotenv~=1.1.1
 tiktoken~=0.11.0
-nemoguardrails 
+nemoguardrails
+pypdf
+requests
