@@ -224,7 +224,7 @@ def run_chat(
             model.top_p, response.output_text
         )
 
-        return {"reply": response.output_text, "error": None}
+        return {"content": response.output_text}
 
     except OpenAIError as e:
         # API-specific error (like invalid key or wrong model)

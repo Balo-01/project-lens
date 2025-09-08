@@ -19,17 +19,9 @@ class Tone(Enum):
         - if ANY part is not related to insurance or insurance domain, respond with "NO".
         - if SOME PARTS are related to insurance, ignore non-relaed parts and generate a question or statement only from the insurance-related parts.    """
 
-
-# Define enums for persona, tone, and domain instructions
-class Persona(Enum):
-    GENERAL = """
-    """
-
 class Domain(Enum):
     INSURANCE_DOMAIN_PROMPT = """You should respond only to insurance-related queries. 
     If the query is not related to insurance, politely inform the user that you can only assist with insurance-related questions."""
-    GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
-    """
     GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
     """
 
