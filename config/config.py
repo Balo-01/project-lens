@@ -35,6 +35,14 @@ class ModelConfig:
   TOKENS_PER_NAME = 1
   REPLY_LEADING = 3
 
+  BLOCK_MSG = "I can’t help with that. Please try a safer or different request."
+  
+class LowTempModelConfig(ModelConfig):
+    """
+    A custom model configuration that sets zero temp on ModelConfig.
+    """
+    TEMPERATURE = 0  # Override the temperature value
+
 class LoggerConfig:
   """
       Configuration settings for application logging.
