@@ -110,9 +110,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
         container = st.empty()  # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
             reply = process_question(
-                st.session_state.last_user_message,
-                st.session_state.models,
-                st.session_state.system_prompt,
+                st.session_state.last_user_message, 
+                st.session_state.models, 
+                st.session_state.system_prompt, 
                 st.session_state.messages
             )
         container.markdown(reply)  # Display the assistant’s response
