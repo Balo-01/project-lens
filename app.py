@@ -5,7 +5,7 @@ The chatbot processes user input and generates responses using a custom function
 """
 
 ############################################################
-                # Imports #
+# Imports #
 ############################################################
 
 
@@ -13,36 +13,33 @@ import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
 from utils.chat_utils import process_question, init_chatbot
+from config.config import LowTempModelConfig
+from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
 from utils.policy_setup import policy_prompt_builder
 
 ############################################################
-                # Page Configuration #
+# Page Configuration #
 ############################################################
 
 st.set_page_config(page_title="ProjectLens Chatbot", layout="centered")
 st.title("🧠 ProjectLens Chatbot")
 
-
 ############################################################
-        # Session State for message history #
+# Session State for message history #
 ############################################################
 
 if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
 if "system_prompt" not in st.session_state:
-    st.session_state.system_prompt = (
-        "Your name is ProjectLens. "
-        "You are a friendly and helpful insurance assistant. "
-        "Respond in a friendly, clear and concise manner. "
-        "Behavior: Only answer when you're confident. "
-        "Do not make up facts or invent information. "
-        "If not sure, admit that you don't know and ask more questions."
+    st.session_state.system_prompt = generate_system_prompt(
+        persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
+        tone=Tone.GENERAL_TONE_PROMPT,
+        domain=Domain.INSURANCE_DOMAIN_PROMPT
     )
     policy_prompt = policy_prompt_builder(
         pdf_paths=[
-            "projectlens_master_expanded.pdf",
-            # add more PDFs here if you want
+            "./data/projectlens_master_expanded.pdf"
         ],
         max_pages=None,
         size_cap_mb=80,
@@ -60,6 +57,7 @@ if "messages_loaded" not in st.session_state:
 
 if "models" not in st.session_state:
     init_chatbot(place='basic')
+    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -74,15 +72,15 @@ if len(st.session_state.messages) == 0:
     save_message(st.session_state.session_id, "assistant", welcome["content"])
 
 ############################################################
-            # Chat Loop & Display #
+# Chat Loop & Display #
 ############################################################
 
 for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]): # Chat bubbles depending on role
-        st.markdown(msg["content"]) # Display the content of the message
+    with st.chat_message(msg["role"]):  # Chat bubbles depending on role
+        st.markdown(msg["content"])  # Display the content of the message
 
 ############################################################
-    # Handling new user input & response processing #
+# Handling new user input & response processing #
 ############################################################
 
 if st.session_state.get("new_session_started"):
@@ -91,17 +89,17 @@ if st.session_state.get("new_session_started"):
 
 # When the app is not currently processing, show an enabled chat input.
 if not st.session_state.disabled:
-    prompt = st.chat_input("Type your message here...", disabled=False) # Prompt for user input
+    prompt = st.chat_input("Type your message here...", disabled=False)  # Prompt for user input
 
     if prompt:
         # Save user's message to the session state
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
-        
+
         # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
-        st.session_state.disabled = True # Disable input to prevent multiple submissions
-        st.rerun() # Rerun the app to update the chat display
+        st.session_state.disabled = True  # Disable input to prevent multiple submissions
+        st.rerun()  # Rerun the app to update the chat display
 else:
     st.chat_input("Processing your message, please wait...", disabled=True)
 
@@ -109,21 +107,21 @@ else:
     # Process the last user message if input is disabled
 if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
-        container = st.empty() # Reserve a container to stream the reply
+        container = st.empty()  # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
             reply = process_question(
-                st.session_state.last_user_message, 
-                st.session_state.models["basic"], 
-                st.session_state.system_prompt, 
+                st.session_state.last_user_message,
+                st.session_state.models,
+                st.session_state.system_prompt,
                 st.session_state.messages
             )
-        container.markdown(reply) # Display the assistant’s response
+        container.markdown(reply)  # Display the assistant’s response
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     save_message(st.session_state.session_id, "assistant", reply)
 
-    st.session_state.disabled = False # Re-enable input after processing
-    st.session_state.last_user_message = None 
+    st.session_state.disabled = False  # Re-enable input after processing
+    st.session_state.last_user_message = None
     st.rerun()
 
 # 🔹 8. Sidebar: Reset session
