@@ -32,7 +32,7 @@ if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
 if "system_prompt" not in st.session_state:
-    st.session_state.system_prompt = generate_system_prompt(
+    main_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
         tone=Tone.GENERAL_TONE_PROMPT,
         domain=Domain.INSURANCE_DOMAIN_PROMPT
@@ -47,7 +47,7 @@ if "system_prompt" not in st.session_state:
         band_lines=3,
     )
     st.session_state.system_prompt = (
-            st.session_state.system_prompt + "\n\n" + policy_prompt
+            main_prompt + "\n\n" + policy_prompt
     )
 
 if "messages_loaded" not in st.session_state:
