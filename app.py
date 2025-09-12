@@ -70,7 +70,7 @@ if "disabled" not in st.session_state:
 if "last_user_message" not in st.session_state:
     st.session_state.last_user_message = None
 
-if "persona" not in st.session_state:
+if "persona" not in st.session_state: 
     st.session_state.persona = None
 
 # Add a default assistant welcome message (only once at the beginning)
@@ -88,7 +88,7 @@ for msg in st.session_state.messages:
         st.markdown(msg["content"])  # Display the content of the message
 
 ############################################################
-            # Persona Option
+            # Persona Option 
 ############################################################
 
 # Helper: persona config mapping
@@ -180,9 +180,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
         container = st.empty() # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
             reply = process_question(
-                st.session_state.last_user_message,
-                st.session_state.models,
-                current_prompt,
+                st.session_state.last_user_message, 
+                st.session_state.models, 
+                current_prompt, 
                 st.session_state.messages
             )
         container.markdown(reply) # Display the assistant’s response
@@ -227,3 +227,4 @@ with st.sidebar:
                         "content": config["changing"]
                     })
                     st.rerun()
+
