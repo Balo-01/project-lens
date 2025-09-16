@@ -59,14 +59,16 @@ if "system_prompt" not in st.session_state:
     )
     policy_prompt = policy_prompt_builder(
         pdf_paths=[
-            "./data/projectlens_master_expanded.pdf",
+            "./data/projectlens_master_expanded.pdf"
         ],
         max_pages=None,
         size_cap_mb=80,
         clean=True,
         band_lines=3,
     )
-    st.session_state.system_prompt = main_prompt + "\n\n" + policy_prompt
+    st.session_state.system_prompt = (
+            main_prompt + "\n\n" + policy_prompt
+    )
 
 if "messages_loaded" not in st.session_state:
     history = load_history(st.session_state.session_id)
@@ -283,8 +285,10 @@ if st.session_state.disabled and st.session_state.last_user_message:
     st.session_state.messages.append({"role": "assistant", "content": final_output})
     save_message(st.session_state.session_id, "assistant", final_output)
 
-    # Re-enable input after processing (avoid duplicate assistant messages)
-    st.session_state.disabled = False
+    st.session_state.messages.append({"role": "assistant", "content": reply})
+    save_message(st.session_state.session_id, "assistant", reply)
+
+    st.session_state.disabled = False # Re-enable input after processing
     st.session_state.last_user_message = None
     st.rerun()
 
