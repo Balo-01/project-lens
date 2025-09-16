@@ -10,6 +10,12 @@ class ModelConfig:
           TEMPERATURE (float): Sampling temperature for model output.
           TOP_P (float): Nucleus sampling parameter.
           MAX_TOKENS (int): Maximum number of tokens in the response.
+
+          INPUT_USD_PER_1K (float): Cost per 1k input tokens in USD.
+          OUTPUT_USD_PER_1K (float): Cost per 1k output tokens in USD.
+          TOKENS_PER_MESSAGE (int): Fixed overhead tokens per message.
+          TOKENS_PER_NAME (int): Extra token cost if `name` field is used.
+          REPLY_LEADING (int): Overhead tokens for assistant reply start.
   """
   MODEL = "gpt-4o-mini"
   MODEL_PROVIDER = "openai"
@@ -19,6 +25,23 @@ class ModelConfig:
   TEMPERATURE = 0.7
   TOP_P = 1.0
   MAX_TOKENS = 1000
+
+  # Pricing information
+  INPUT_USD_PER_1K = 0.15
+  OUTPUT_USD_PER_1K = 0.60 
+
+  # Token overhead estimates
+  TOKENS_PER_MESSAGE = 4
+  TOKENS_PER_NAME = 1
+  REPLY_LEADING = 3
+
+  BLOCK_MSG = "I can’t help with that. Please try a safer or different request."
+  
+class LowTempModelConfig(ModelConfig):
+    """
+    A custom model configuration that sets zero temp on ModelConfig.
+    """
+    TEMPERATURE = 0  # Override the temperature value
 
 class LoggerConfig:
   """
