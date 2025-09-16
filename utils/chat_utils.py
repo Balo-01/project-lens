@@ -11,8 +11,10 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
-from typing import Union
+
 from utils.prompt_router import check_question_domain
+from utils.tone_checker import check_answer_tone
+from utils.prompt_utils import Persona
 
 
 from utils.logging_setup import get_loggers
@@ -321,4 +323,38 @@ def _attempt_input_redirect_openai(
     except Exception as e:
         logger.info("Input redirect (OpenAI) failed: %s", e)
         return ""
+
+def check_tone(
+        reply: str,
+        models: dict,
+        persona: Persona | None,
+        messages: list[BaseMessage] = [],
+    )-> str:
+    """
+    LLM-based tone check of assistan's reply
+
+    -verify if the reply respects the rules of current voice
+    -logs tone fails
+    -return the "YES" or "NO" and the rules that weren't respected
+
+    """
+    active_persona = persona
+    verdict = check_answer_tone(
+        model=models.get("low_temp"),
+        persona=active_persona,
+        answer_text=reply,
+        messages=messages,
+        answer_function=answer_question,
+    )
+
+    try:
+        logger_info, _ = get_loggers(LoggerConfig())
+        if str(verdict).upper().startswith("NO"):
+            logger_info.info("tone_fail | persona=%s | verdict=%s", active_persona.value, str(verdict)[:300])
+        else:
+            logger_info.info("tone_pass | persona=%s", active_persona.value)
+    except Exception:
+        pass
+    
+    return verdict
 

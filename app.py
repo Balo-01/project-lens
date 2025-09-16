@@ -12,7 +12,7 @@ The chatbot processes user input and generates responses using a custom function
 import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
-from utils.chat_utils import process_question, init_chatbot
+from utils.chat_utils import process_question, init_chatbot, check_tone
 from utils.prompt_utils import Persona, GREETING_MESSAGES, generate_system_prompt, Tone, Domain, PERSONA_WELCOME, PERSONA_CHANGING_MESSAGES
 from config.config import LowTempModelConfig
 ############################################################
@@ -172,6 +172,13 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 st.session_state.messages
             )
         container.markdown(reply) # Display the assistant’s response
+
+        verdict = check_tone(
+            reply=reply,
+            models=st.session_state.models,
+            persona=persona_obj,
+            messages=st.session_state.messages,
+        )
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
     save_message(st.session_state.session_id, "assistant", reply)
