@@ -4,20 +4,19 @@ from datetime import datetime
 import random
 
 
-def generate_filename():
+def generate_filename() -> str:
     """
     Generate a unique filename for a JSON file using the current timestamp and a random ID.
     Returns:
         str: The generated filename in the format 'YYYY-MM-DD_HH-MM-SS_randomid.json'.
     """
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")  # Current date and time
-    random_id = str(random.randint(1000, 9999))               # Random ID for uniqueness
-    filename = f"{timestamp}_{random_id}.json"                # Final filename
+    random_id = str(random.randint(1000, 9999))  # Random ID for uniqueness
+    filename = f"{timestamp}_{random_id}.json"  # Final filename
     return filename
 
 
-
-def initialize_conversation_file(filepath, session_id, user_id):
+def initialize_conversation_file(filepath: str, session_id: str, user_id: str) -> None:
     """
     Initialize a JSON file for a conversation session with session and user identifiers.
     Args:
@@ -30,14 +29,14 @@ def initialize_conversation_file(filepath, session_id, user_id):
     if not os.path.exists(filepath):
         data = {
             "session_id": session_id,  # Unique session identifier
-            "user_id": user_id,        # Unique user identifier
-            "messages": []             # List to store conversation messages
+            "user_id": user_id,  # Unique user identifier
+            "messages": [],  # List to store conversation messages
         }
-        with open(filepath, 'w') as f:
+        with open(filepath, "w") as f:
             json.dump(data, f, indent=2)  # Write the initial structure to the file
 
 
-def save_message_to_json(filepath, role, message):
+def save_message_to_json(filepath: str, role: str, message: str) -> None:
     """
     Save a message to a JSON file, appending it to the 'messages' list with a timestamp and role.
     Args:
@@ -49,11 +48,13 @@ def save_message_to_json(filepath, role, message):
     Returns:
         None: This function does not return anything.
     """
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")  # Current timestamp for the message
+    timestamp = datetime.now().strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )  # Current timestamp for the message
     new_entry = {
-        "role": role,         # Role of the sender (e.g., "user" or "assistant")
-        "timestamp": timestamp, # Timestamp of when the message was sent
-        "message": message    # The actual message content
+        "role": role,  # Role of the sender (e.g., "user" or "assistant")
+        "timestamp": timestamp,  # Timestamp of when the message was sent
+        "message": message,  # The actual message content
     }
 
     # Ensure the file exists before trying to append a message
@@ -61,15 +62,15 @@ def save_message_to_json(filepath, role, message):
         raise FileNotFoundError("Fișierul JSON nu a fost inițializat.")
 
     # Open the file, load its data, append the new message, and save it back
-    with open(filepath, 'r+') as f:
-        data = json.load(f)                # Load existing conversation data
-        data["messages"].append(new_entry) # Add the new message to the list
-        f.seek(0)                          # Move to the start of the file for overwriting
-        json.dump(data, f, indent=2)       # Write updated data back to the file
-        f.truncate()                       # Remove any leftover data after the new end of file
+    with open(filepath, "r+") as f:
+        data = json.load(f)  # Load existing conversation data
+        data["messages"].append(new_entry)  # Add the new message to the list
+        f.seek(0)  # Move to the start of the file for overwriting
+        json.dump(data, f, indent=2)  # Write updated data back to the file
+        f.truncate()  # Remove any leftover data after the new end of file
 
 
-def load_conversation_from_json(filepath):
+def load_conversation_from_json(filepath: str) -> dict:
     """
     Load a conversation from a JSON file, returning its contents as a dictionary.
     If the file does not exist, returns a default empty conversation structure.
@@ -83,5 +84,5 @@ def load_conversation_from_json(filepath):
         return {"session_id": None, "user_id": None, "messages": []}
 
     # Open the file and load its contents as a Python dictionary
-    with open(filepath, 'r') as f:
+    with open(filepath, "r") as f:
         return json.load(f)

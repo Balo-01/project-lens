@@ -9,3 +9,9 @@
 - *pages/* - useful if and when the app will become multipage
 - *scripts/* - AI, Data, Processing scrips will go here. E.g. - all AI code will go in some_ai_script.py (example name), etc
 - *utils/* - all functions that would generally help the scripting part, e.g. data formaters, string cleaners 
+- *config/* - contains file for model initialisation, logging and other constants
+- *logs/* - contains error and info logs. included in .gitignore
+- *conversations/* - contains conversation history. included in .gitignore
+
+## .env file
+OPENAI_API_KEY=<your_api_key>

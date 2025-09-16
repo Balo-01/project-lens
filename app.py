@@ -8,13 +8,13 @@ The chatbot processes user input and generates responses using a custom function
                 # Imports #
 ############################################################
 
-# Import required libraries
+
 import streamlit as st
-
-# Custom function to process user input and return response
-from utils.chat_utils import process_question
-
-
+import uuid
+from scripts.backend import save_message, load_history
+from utils.chat_utils import process_question, init_chatbot
+from utils.prompt_utils import Persona, GREETING_MESSAGES, generate_system_prompt, Tone, Domain, PERSONA_WELCOME, PERSONA_CHANGING_MESSAGES
+from config.config import LowTempModelConfig
 ############################################################
                 # Page Configuration #
 ############################################################
@@ -26,13 +26,29 @@ st.set_page_config(page_title="Chatbot")
 st.title("ProjectLens Chatbot")
 
 
+
 ############################################################
         # Session State for message history #
 ############################################################
 
-# Initialize session state to keep chat history persistent across interactions
-if "messages" not in st.session_state:
-    st.session_state.messages = []  # Create a messages list if not already in session state
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
+
+if "system_prompt" not in st.session_state:
+    st.session_state.system_prompt = generate_system_prompt(
+        persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
+        tone=Tone.GENERAL_TONE_PROMPT,
+        domain=Domain.INSURANCE_DOMAIN_PROMPT
+    )
+
+if "messages_loaded" not in st.session_state:
+    history = load_history(st.session_state.session_id)
+    st.session_state.messages = history or []
+    st.session_state.messages_loaded = True
+
+if "models" not in st.session_state:
+    init_chatbot(place='basic')
+    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -40,61 +56,161 @@ if "disabled" not in st.session_state:
 if "last_user_message" not in st.session_state:
     st.session_state.last_user_message = None
 
+if "persona" not in st.session_state: 
+    st.session_state.persona = None
+
 # Add a default assistant welcome message (only once at the beginning)
 if len(st.session_state.messages) == 0:
-    st.session_state.messages.append({
-        "role": "assistant",
-        "content": "Hi there! How can I help you today?"
-    })
-
+    welcome = {"role": "assistant", "content": PERSONA_WELCOME}
+    st.session_state.messages.append(welcome)
+    save_message(st.session_state.session_id, "assistant", welcome["content"])
 
 ############################################################
             # Chat Loop & Display #
 ############################################################
 
-# Display all previous messages (user and assistant) using a loop
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):  # Chat bubbles depending on role
         st.markdown(msg["content"])  # Display the content of the message
 
+############################################################
+            # Persona Option 
+############################################################
+
+# Helper: persona config mapping
+PERSONA_CONFIG = {
+                Persona.POLICYHOLDER: {
+                    "label": "Policyholder",
+                    "tone": Tone.POLICYHOLDER_USER_TONE,
+                    "greeting": GREETING_MESSAGES[Persona.POLICYHOLDER],
+                    "changing": PERSONA_CHANGING_MESSAGES[Persona.POLICYHOLDER],
+                },
+                Persona.PROSPECT: {
+                    "label": "Prospect",
+                    "tone": Tone.PROSPECT_USER_TONE,
+                    "greeting": GREETING_MESSAGES[Persona.PROSPECT],
+                    "changing": PERSONA_CHANGING_MESSAGES[Persona.PROSPECT],
+                },
+                Persona.BROKER: {
+                    "label": "Broker",
+                    "tone": Tone.BROKER_USER_TONE,
+                    "greeting": GREETING_MESSAGES[Persona.BROKER],
+                    "changing": PERSONA_CHANGING_MESSAGES[Persona.BROKER],
+                },
+            }
+
+def set_persona(persona):
+    st.session_state.persona = persona.value
+    st.session_state.system_prompt = generate_system_prompt(
+        persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
+        tone=PERSONA_CONFIG[persona]["tone"],
+        domain=Domain.INSURANCE_DOMAIN_PROMPT
+    )
+
+if st.session_state.persona is None:
+                cols = st.columns([1,2,2,2,1])
+                for idx, persona in enumerate(PERSONA_CONFIG.keys(), start=1):
+                    with cols[idx]:
+                        if st.button(PERSONA_CONFIG[persona]["label"]):
+                            set_persona(persona)
+                            st.session_state.messages.append({
+                                "role": "assistant",
+                                "content": PERSONA_CONFIG[persona]["greeting"]
+                            })
+                            st.rerun()
+else:
+    st.caption(f"Active persona: **{st.session_state.persona}**")
 
 ############################################################
     # Handling new user input & response processing #
 ############################################################
 
+if st.session_state.get("new_session_started"):
+    st.success("✅ New conversation started.")
+    del st.session_state["new_session_started"]
+
 # When the app is not currently processing, show an enabled chat input.
-if not st.session_state.disabled:
+if st.session_state.persona is None:
+    st.chat_input("Please select a persona above to start chatting.", disabled=True)
+elif not st.session_state.disabled:
     prompt = st.chat_input("Type your message...", disabled=False)  # Prompt for user input
 
     if prompt:
         # Save user's message to the session state
         st.session_state.messages.append({"role": "user", "content": prompt})
-
-        # Show user's message immediately in the chat
-        with st.chat_message("user"):
-            st.markdown(prompt)
+        save_message(st.session_state.session_id, "user", prompt)
         
         # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
-        st.session_state.disabled = True  # Disable input to prevent multiple submissions
-        st.rerun()  # Rerun the app to update the chat display
-
+        st.session_state.disabled = True # Disable input to prevent multiple submissions
+        st.rerun() # Rerun the app to update the chat display
 else:
-    # Show the chat input box but disable it when processing
     st.chat_input("Processing your message, please wait...", disabled=True)
 
     # Assistant reply area
     # Process the last user message if input is disabled
 if st.session_state.disabled and st.session_state.last_user_message:
+    # Determine the system prompt based on the selected persona (refactored)
+    persona_value_map = {p.value: p for p in PERSONA_CONFIG}
+    persona_obj = persona_value_map.get(st.session_state.persona)
+    if persona_obj:
+        current_prompt = generate_system_prompt(
+            persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
+            tone=PERSONA_CONFIG[persona_obj]["tone"],
+            domain=Domain.INSURANCE_DOMAIN_PROMPT
+        )
+    else:
+        current_prompt = st.session_state.system_prompt
+
     with st.chat_message("assistant"):
-        container = st.empty()  # Reserve a container to stream the reply
-        # Process the user input using your custom function
+        container = st.empty() # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
-            response = process_question(st.session_state.last_user_message)
-        container.markdown(response)  # Display the assistant’s response
-        st.session_state.disabled = False  # Re-enable input after processing
-    # Store the assistant's reply in the chat history
-    st.session_state.messages.append({"role": "assistant", "content": response})
-    st.session_state.last_user_message = None
-    st.rerun()  # Rerun the app to update the chat display
+            reply = process_question(
+                st.session_state.last_user_message, 
+                st.session_state.models, 
+                current_prompt, 
+                st.session_state.messages
+            )
+        container.markdown(reply) # Display the assistant’s response
+
+    st.session_state.messages.append({"role": "assistant", "content": reply})
+    save_message(st.session_state.session_id, "assistant", reply)
+
+    st.session_state.disabled = False # Re-enable input after processing
+    st.session_state.last_user_message = None 
+    st.rerun()
+
+#  Sidebar: Reset session
+with st.sidebar:
+    st.subheader("🧹 Session Controls")
+    st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
+
+    if st.sidebar.button("🔄 Start new conversation"):
+        # Creates new session id and resets messages
+        st.session_state.session_id = str(uuid.uuid4())
+        st.session_state.messages = [{"role": "assistant", "content": PERSONA_WELCOME}]
+        save_message(st.session_state.session_id, "assistant", PERSONA_WELCOME)
+
+        st.session_state.messages_loaded = True
+        st.session_state.disabled = False
+        st.session_state.last_user_message = None
+        st.session_state.new_session_started = True
+        st.session_state.persona = None
+        st.rerun()
+
+    # Change persona buttons (visible only after a persona is selected, refactored)
+    if st.session_state.persona is not None:
+        st.subheader("Change persona")
+        persona_value_map = {p.value: p for p in PERSONA_CONFIG}
+        current_persona = persona_value_map.get(st.session_state.persona)
+        for persona, config in PERSONA_CONFIG.items():
+            disabled = (current_persona == persona)
+            if st.button(config["label"], disabled=disabled):
+                if not disabled:
+                    set_persona(persona)
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": config["changing"]
+                    })
+                    st.rerun()
 
