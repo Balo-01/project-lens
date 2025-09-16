@@ -2,7 +2,7 @@
 
 
 ## Folder structure
-- *app.py* - main streamlit app. Keep there only the streamlit maiin logic.
+- *app.py* - main streamlit app. Keep there only the streamlit main logic.
 - *README.md* - this file
 - *requirements.txt* - all the python requirements for all the script in the app (with versions where needed)
 - *components/* - a folder for streamlit components used in the app. Meaning a specific formatted container, a custom button etc
@@ -15,3 +15,28 @@
 
 ## .env file
 OPENAI_API_KEY=<your_api_key>
+DB_HOST=db
+DB_NAME=ragdb
+DB_USER=raguser
+DB_PASSWORD=ragpass
+
+## How to run with Docker
+
+Streamlit App: http://localhost:5001
+
+Vector Database: http://localhost:5432
+
+### Start the app (first time)
+```bash
+  docker compose up --build
+```
+
+### Start the app
+```bash
+  docker compose up
+```
+
+### Stop the app
+```bash
+  docker compose down
+```
