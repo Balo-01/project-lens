@@ -13,14 +13,26 @@ import uuid
 from scripts.backend import save_message, load_history
 
 # NEW: bring in the persona-change router and the logger factory
-from utils.chat_utils import process_question, init_chatbot, check_tone, detect_persona_change  # NEW
+from utils.chat_utils import (
+    process_question,
+    init_chatbot,
+    check_tone,
+    detect_persona_change,  # NEW
+)
 from utils.logging_setup import get_loggers  # NEW-LOG
 from config.config import LowTempModelConfig, LoggerConfig  # NEW-LOG
 
 from utils.prompt_utils import (
-    Persona, GREETING_MESSAGES, generate_system_prompt,
-    Tone, Domain, PERSONA_WELCOME, PERSONA_CHANGING_MESSAGES
+    Persona,
+    GREETING_MESSAGES,
+    generate_system_prompt,
+    Tone,
+    Domain,
+    PERSONA_WELCOME,
+    PERSONA_CHANGING_MESSAGES,
 )
+
+from utils.policy_setup import policy_prompt_builder  # keep policy builder
 
 ############################################################
                 # Page Configuration #
@@ -40,11 +52,21 @@ if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
 if "system_prompt" not in st.session_state:
-    st.session_state.system_prompt = generate_system_prompt(
+    main_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
         tone=Tone.GENERAL_TONE_PROMPT,
-        domain=Domain.INSURANCE_DOMAIN_PROMPT
+        domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
+    policy_prompt = policy_prompt_builder(
+        pdf_paths=[
+            "./data/projectlens_master_expanded.pdf",
+        ],
+        max_pages=None,
+        size_cap_mb=80,
+        clean=True,
+        band_lines=3,
+    )
+    st.session_state.system_prompt = main_prompt + "\n\n" + policy_prompt
 
 if "messages_loaded" not in st.session_state:
     history = load_history(st.session_state.session_id)
@@ -52,8 +74,8 @@ if "messages_loaded" not in st.session_state:
     st.session_state.messages_loaded = True
 
 if "models" not in st.session_state:
-    init_chatbot(place='basic')
-    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
+    init_chatbot(place="basic")
+    init_chatbot(mcnf=LowTempModelConfig(), place="low_temp")
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -120,7 +142,7 @@ def set_persona(
     st.session_state.system_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
         tone=PERSONA_CONFIG[persona]["tone"],
-        domain=Domain.INSURANCE_DOMAIN_PROMPT
+        domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
 
     # NEW-LOG: only log if the target differs from the previous persona
@@ -149,7 +171,7 @@ if st.session_state.persona is None:
                 set_persona(persona, trigger="manual", source="top_buttons")  # NEW-LOG
                 st.session_state.messages.append({
                     "role": "assistant",
-                    "content": PERSONA_CONFIG[persona]["greeting"]
+                    "content": PERSONA_CONFIG[persona]["greeting"],
                 })
                 st.rerun()
 else:
@@ -173,6 +195,7 @@ elif not st.session_state.disabled:
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
 
+        # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
         st.session_state.disabled = True
         st.rerun()
@@ -205,7 +228,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     trigger="auto",
                     source="router",
                     reason=detection.get("reason", ""),
-                    user_text=st.session_state.last_user_message
+                    user_text=st.session_state.last_user_message,
                 )
                 preface = PERSONA_CONFIG[new_persona_enum]["changing"] + "\n\n"
                 persona_obj = new_persona_enum  # ensure downstream uses updated tone
@@ -228,7 +251,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
         current_prompt = generate_system_prompt(
             persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
             tone=PERSONA_CONFIG[persona_obj]["tone"],
-            domain=Domain.INSURANCE_DOMAIN_PROMPT
+            domain=Domain.INSURANCE_DOMAIN_PROMPT,
         )
     else:
         current_prompt = st.session_state.system_prompt
@@ -241,7 +264,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     clean_user_text,
                     st.session_state.models,
                     current_prompt,
-                    st.session_state.messages
+                    st.session_state.messages,
                 )
             else:
                 reply = ""  # switch-only message; no question to answer
@@ -260,6 +283,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
     st.session_state.messages.append({"role": "assistant", "content": final_output})
     save_message(st.session_state.session_id, "assistant", final_output)
 
+    # Re-enable input after processing (avoid duplicate assistant messages)
     st.session_state.disabled = False
     st.session_state.last_user_message = None
     st.rerun()
@@ -286,13 +310,13 @@ with st.sidebar:
         persona_value_map = {p.value: p for p in PERSONA_CONFIG}
         current_persona = persona_value_map.get(st.session_state.persona)
         for persona, config in PERSONA_CONFIG.items():
-            disabled = (current_persona == persona)
+            disabled = current_persona == persona
             if st.button(config["label"], disabled=disabled):
                 if not disabled:
                     # NEW-LOG: include provenance for sidebar-driven switch
                     set_persona(persona, trigger="manual", source="sidebar")  # NEW-LOG
                     st.session_state.messages.append({
                         "role": "assistant",
-                        "content": config["changing"]
+                        "content": config["changing"],
                     })
                     st.rerun()
