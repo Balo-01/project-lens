@@ -14,29 +14,37 @@
 - *conversations/* - contains conversation history. included in .gitignore
 
 ## .env file
-OPENAI_API_KEY=<your_api_key>
+OPENAI_API_KEY=<your_api_key> 
+
 DB_HOST=db
+
 DB_NAME=ragdb
+
 DB_USER=raguser
+
 DB_PASSWORD=ragpass
 
-## How to run with Docker
 
+## How to run with Docker 
+
+Rancher Desktop MUST be installed, opened and its engine set to dockerd(moby). 
+
+### Ports
 Streamlit App: http://localhost:5001
 
 Vector Database: http://localhost:5432
 
 ### Start the app (first time)
 ```bash
-  docker compose up --build
+   docker compose up --build
 ```
 
 ### Start the app
 ```bash
-  docker compose up
+   docker compose up
 ```
 
 ### Stop the app
 ```bash
-  docker compose down
+   docker compose down
 ```
