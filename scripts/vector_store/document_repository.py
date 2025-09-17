@@ -4,8 +4,8 @@ from dotenv import load_dotenv
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
-from document import Document
-from models import DocumentModel
+from scripts.vector_store.document import Document
+from scripts.vector_store.models import DocumentModel
 
 
 class DocumentsRepository:
@@ -19,13 +19,17 @@ class DocumentsRepository:
         load_dotenv()
         self._client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-    def add_document(self, doc: DocumentModel):
+    def add_document(self, doc: DocumentModel) -> int | None:
         """
         Add a new document to the database.
 
         Args:
             doc (DocumentModel): The document model containing document data.
+
+        Returns:
+            int | None: The ID of the inserted document, or None if insertion failed.
         """
+        document_id = None
         try:
             document = Document(
                 document_name=doc.document_name,
@@ -35,6 +39,7 @@ class DocumentsRepository:
 
             self._session.add(document)
             self._session.commit()
+            document_id = document.id
 
             self._logger_info.info(f'Document added: {doc.document_name}')
         except Exception as e:
@@ -42,6 +47,8 @@ class DocumentsRepository:
             self._logger_error.error(f'Error adding documents: {e}')
         finally:
             self._session.close()
+
+        return document_id
 
     def get_document(self, doc_id: int) -> Document | None:
         """
