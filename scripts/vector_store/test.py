@@ -1,6 +1,7 @@
 from sqlalchemy import text
 from database import Database
 from document_repository import DocumentsRepository
+from document import Document
 from models import DocumentModel
 
 if __name__ == '__main__':
@@ -35,18 +36,45 @@ if __name__ == '__main__':
         "In recent years, players such as Mohamed Salah, Sadio Mané, and Virgil van Dijk have become central figures in Liverpool’s success. Salah, in particular, has broken numerous scoring records since joining from AS Roma in 2017. Together, this group helped Liverpool lift the Champions League in 2019 and the Premier League the following year, cementing their status as club legends."
     ]
 
-    for idx, doc in enumerate(documents, start=1):
-        metadata = {
-            "chunk_id": idx,
-            "page": 1,
-            "length": len(doc.split()),
-            "section": "Section 1"
-        }
+    # for idx, doc in enumerate(documents, start=1):
+    #     metadata = {
+    #         "chunk_id": idx,
+    #         "page": 1,
+    #         "length": len(doc.split()),
+    #         "section": "Section 1"
+    #     }
+    #
+    #     document: DocumentModel = DocumentModel(
+    #         document_name=document_name,
+    #         content=doc,
+    #         metadata=metadata
+    #     )
+    #
+    #     repo.add_document(document)
 
-        document: DocumentModel = DocumentModel(
-            document_name=document_name,
-            content=doc,
-            metadata=metadata
-        )
+    # Get a document by ID
+    document: Document = repo.get_document(doc_id=7) # Change the ID based on your inserted documents
+    if document:
+        print(f"\nRetrieved Document ID {document.id}:")
+        print(f"Name: {document.document_name}")
+        print(f"Content: {document.content}")
+        print(f"Metadata: {document.meta}")
+        print(f"Embedding: {document.embedding}")
+        print(f"Created At: {document.created_at}")
+    else:
+        print("Document not found.")
 
-        repo.add_document(document)
+    # Get all documents
+    documents: list[Document] = repo.list_documents()
+    print(f"\nTotal Documents: {len(documents)}")
+    for doc in documents:
+        print(f"\nRetrieved Document ID {doc.id}:")
+        print(f"Name: {doc.document_name}")
+        print(f"Content: {doc.content}")
+        print(f"Metadata: {doc.meta}")
+        print(f"Embedding: {doc.embedding}")
+        print(f"Created At: {doc.created_at}")
+
+    # Add embeddings to documents
+    for doc in documents:
+        pass
