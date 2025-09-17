@@ -11,3 +11,8 @@ tiktoken~=0.11.0
 nemoguardrails
 pypdf
 requests
+psycopg
+psycopg-binary
+sqlalchemy
+pgvector
+
