@@ -1,5 +1,7 @@
+import os
+from openai import OpenAI
+from dotenv import load_dotenv
 from scripts.vector_store.database import Database
-from scripts.vector_store.document import Document
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from document import Document
@@ -8,10 +10,22 @@ from models import DocumentModel
 
 class DocumentsRepository:
     def __init__(self):
+        """
+        Initialize the DocumentsRepository with a database session, loggers, and OpenAI client.
+        """
         self._session = Database.get_session()
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
 
+        load_dotenv()
+        self._client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
     def add_document(self, doc: DocumentModel):
+        """
+        Add a new document to the database.
+
+        Args:
+            doc (DocumentModel): The document model containing document data.
+        """
         try:
             document = Document(
                 document_name=doc.document_name,
@@ -30,6 +44,15 @@ class DocumentsRepository:
             self._session.close()
 
     def get_document(self, doc_id: int) -> Document | None:
+        """
+        Retrieve a document by its ID.
+
+        Args:
+            doc_id (int): The ID of the document to retrieve.
+
+        Returns:
+            Document | None: The retrieved document or None if not found.
+        """
         document = None
 
         try:
@@ -46,8 +69,13 @@ class DocumentsRepository:
 
         return document
 
-
     def list_documents(self) -> list[Document]:
+        """
+        List all documents in the database.
+
+        Returns:
+            list[Document]: A list of all documents.
+        """
         documents = []
 
         try:
@@ -60,8 +88,16 @@ class DocumentsRepository:
 
         return documents
 
-
     def delete_document(self, doc_id: int) -> bool:
+        """
+        Delete a document by its ID.
+
+        Args:
+            doc_id (int): The ID of the document to delete.
+
+        Returns:
+            bool: True if the document was deleted, False otherwise.
+        """
         success = False
 
         try:
@@ -80,3 +116,62 @@ class DocumentsRepository:
             self._session.close()
 
         return success
+
+    def add_embedding(self, doc_id: int, embedding: list[float]) -> None:
+        """
+        Add an embedding to a document.
+
+        Args:
+            doc_id (int): The ID of the document.
+            embedding (list[float]): The embedding vector to add.
+        """
+        try:
+            document = self._session.query(Document).filter(Document.id == doc_id).first()
+            if document:
+                document.embedding = embedding
+                self._session.commit()
+                self._logger_info.info(f'Embedding added for document: {document.document_name}')
+            else:
+                self._logger_info.info(f'No document found with ID: {doc_id}')
+        except Exception as e:
+            self._session.rollback()
+            self._logger_error.error(f'Error adding embedding for document ID {doc_id}: {e}')
+        finally:
+            self._session.close()
+
+    def query_similar_data(self, query: str, top_k: int = 5) -> list[Document]:
+        """
+        Query for documents most similar to the input query using embeddings.
+
+        Args:
+            query (str): The query string to embed and compare.
+            top_k (int, optional): The number of top similar documents to return. Defaults to 5.
+
+        Returns:
+            list[Document]: A list of the most similar documents.
+        """
+        documents = []
+
+        try:
+            response = self._client.embeddings.create(
+                input=query,
+                model="text-embedding-3-large"
+            )
+
+            query_embedding = response.data[0].embedding
+
+            documents = (
+                self._session.query(Document)
+                .filter(Document.embedding != None)
+                .order_by(Document.embedding.cosine_distance(query_embedding))
+                .limit(top_k)
+                .all()
+            )
+
+            self._logger_info.info(f'{len(documents)} similar documents retrieved for the query.')
+        except Exception as e:
+            self._logger_error.error(f'Error querying similar data: {e}')
+        finally:
+            self._session.close()
+
+        return documents

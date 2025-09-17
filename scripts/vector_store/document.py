@@ -7,6 +7,9 @@ Base = declarative_base()
 
 
 class Document(Base):
+    """
+        SQLAlchemy model for storing documents data.
+    """
     __tablename__ = 'documents'
 
     id = Column(Integer, primary_key=True, index=True)
