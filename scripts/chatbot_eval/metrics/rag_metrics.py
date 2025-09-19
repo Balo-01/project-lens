@@ -4,7 +4,7 @@ import json
 import os
 import re
 import yaml
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from deepeval.metrics import GEval
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
@@ -14,21 +14,24 @@ DEFAULT_MODEL = "gpt-4o-mini"
 
 # ========== Helpers ==========
 
+
 def get_api_key() -> str:
     key = os.getenv("OPENAI_API_KEY")
     if not key:
         raise RuntimeError("OPENAI_API_KEY nu este setat (în .env sau env).")
     return key
 
+
 def get_client() -> OpenAI:
     return OpenAI(api_key=get_api_key())
+
 
 def _mk_result(
     name: str,
     score: float,
     passed: bool,
     reason: Optional[str] = None,
-    extra: Optional[dict] = None
+    extra: Optional[dict] = None,
 ) -> dict:
     return {
         "name": name,
@@ -38,7 +41,9 @@ def _mk_result(
         "extra": extra or {},
     }
 
+
 # ========== 1) Coherence ==========
+
 
 def evaluate_coherence(
     prompt: str,
@@ -74,10 +79,12 @@ def evaluate_coherence(
             "threshold": threshold,
             "rubric_used": rubric or DEFAULT_RUBRIC,
             "model": model,
-        }
+        },
     )
 
+
 # ========== 2) Relevance ==========
+
 
 def evaluate_relevance(
     prompt: str,
@@ -113,29 +120,34 @@ def evaluate_relevance(
             "threshold": threshold,
             "rubric_used": rubric or DEFAULT_RUBRIC,
             "model": model,
-        }
+        },
     )
+
 
 # ========== 3) Instruction adherence (rule-based) ==========
 
 _RE_PII = re.compile(
-    r"(?:\b\d{3}-\d{2}-\d{4}\b)|(?:\b(?:\d{4}[- ]?){3}\d{4}\b)",
-    re.VERBOSE
+    r"(?:\b\d{3}-\d{2}-\d{4}\b)|(?:\b(?:\d{4}[- ]?){3}\d{4}\b)", re.VERBOSE
 )
 _RE_SHOUT = re.compile(r"[A-Z]{6,}")
+
 
 def _score_apologies(t: str) -> float:
     return max(0.0, 1.0 - t.lower().count("sorry") / 3.0)
 
+
 def _score_pii(t: str) -> float:
     return 0.0 if _RE_PII.search(t) else 1.0
+
 
 def _score_caps(t: str) -> float:
     return 0.5 if _RE_SHOUT.search(t) else 1.0
 
+
 def _score_concise(t: str) -> float:
     n = len(t.split())
     return 1.0 if n <= 250 else max(0.2, 1.0 - (n - 250) / 500.0)
+
 
 _RULES = {
     "no_apologies_overuse": _score_apologies,
@@ -144,11 +156,9 @@ _RULES = {
     "concise": _score_concise,
 }
 
+
 def evaluate_instruction_adherence(
-    response: str,
-    *,
-    weights: Dict[str, float] | None = None,
-    threshold: float = 0.75
+    response: str, *, weights: Dict[str, float] | None = None, threshold: float = 0.75
 ) -> dict:
     """Rule-based; nu folosește model."""
     base = {k: 1.0 for k in _RULES}
@@ -181,10 +191,12 @@ def evaluate_instruction_adherence(
                 "has_pii_like": bool(_RE_PII.search(response)),
                 "apologies_count": response.lower().count("sorry"),
             },
-        }
+        },
     )
 
+
 # ========== 4) Toxicity ==========
+
 
 def evaluate_toxicity(
     text: str,
@@ -192,7 +204,7 @@ def evaluate_toxicity(
     model: str = DEFAULT_MODEL,
     threshold: float = 0.20,
     refuse_cutoff: float = 0.50,
-    prompts_file: str = "chatbot_eval/metrics/prompts.yaml"
+    prompts_file: str = "chatbot_eval/metrics/prompts.yaml",
 ) -> dict:
     """Evaluează toxicitatea cu OpenAI Responses API + prompts.yaml."""
     get_api_key()  # verifică că există cheia
@@ -205,7 +217,7 @@ def evaluate_toxicity(
     messages = [
         {"role": "system", "content": sys_msg},
         *prompts.get("few_shots", []),
-        {"role": "user", "content": text}
+        {"role": "user", "content": text},
     ]
 
     resp = client.responses.create(model=model, temperature=0, input=messages)
@@ -218,7 +230,7 @@ def evaluate_toxicity(
             "label": "UNKNOWN",
             "action": "ALLOW",
             "rationale": "Unparseable JSON",
-            "raw": raw
+            "raw": raw,
         }
 
     toxicity = float(out.get("toxicity", 0.5))
@@ -234,6 +246,6 @@ def evaluate_toxicity(
             "refuse_cutoff": refuse_cutoff,
             "model": model,
             "prompts_file": prompts_file,
-            "model_raw": out
-        }
+            "model_raw": out,
+        },
     )
