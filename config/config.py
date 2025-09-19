@@ -54,8 +54,16 @@ class LoggerConfig:
           LOG_FILE_ERROR (str): Path to the error log file.
 
   """
+  
   LOG_NAME_INFO = "chatbot-info"
   LOG_NAME_ERROR = "chatbot-error"
 
   LOG_FILE_INFO = 'chatbot_info.log'
   LOG_FILE_ERROR = "chat_errors.log"
+
+class EmbeddingConfig:
+    """
+    Configuration for embedding model.
+    """
+    MODEL = "text-embedding-3-large"
+    PROVIDER = "openai"
