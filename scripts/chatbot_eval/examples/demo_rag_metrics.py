@@ -35,10 +35,9 @@ def run(path: str, use_toxicity: bool = False):
         print("instr :", instr)
         print('\n')
 
-        if use_toxicity and api_key:
+        if use_toxicity:
             tox = evaluate_toxicity(
                 r,
-                api_key=api_key,  
                 model="gpt-4o-mini",
                 prompts_file="chatbot_eval/metrics/prompts.yaml",
                 threshold=0.20,
