@@ -20,6 +20,7 @@ class ModelConfig:
   MODEL = "gpt-4o-mini"
   MODEL_PROVIDER = "openai"
   OPTION = "VANILLA"  # VANILLA OR LANGCHAIN
+  EMBEDDING_MODEL = "text-embedding-3-large"
 
   # Model specific info
   TEMPERATURE = 0.7
