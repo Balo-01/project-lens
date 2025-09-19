@@ -8,7 +8,7 @@ class Persona(Enum):
     BROKER = "broker"
     GENERAL_PERSONA_PROMPT = """
     """
-    GENERAL_INSURANCE_PERSONA_PROMPT = """You are a skillfull and helpful insurance assistant."""
+    GENERAL_INSURANCE_PERSONA_PROMPT = """You are a skillful and helpful insurance assistant."""
 
 GREETING_MESSAGES = {
     Persona.POLICYHOLDER: "Hello, Policyholder! 👋 I'm here to help you step-by-step. Please tell me your situation or question, and I'll guide you in simple terms.",
@@ -33,7 +33,7 @@ PERSONA_CHANGING_MESSAGES = {
 
 class Tone(Enum):
     GENERAL_TONE_PROMPT = """Respond in a friendly, clear and concise manner.
-    If you dont know the answer, admit that you don't know and ask more questions."""
+    If you don't know the answer, admit that you don't know and ask more questions."""
 
     GENERAL_INSURANCE_DOMAIN_CHECKER_TONE_PROMPT = """Respond exactly as instructed. Do not ask for more information or clarification. Do not recommend any actions or next steps.
 
@@ -41,11 +41,15 @@ class Tone(Enum):
     2. Take the generated question and:
         - if it is related to insurance, respond with the exact question or statement.
         - if ANY part is not related to insurance or insurance domain, respond with "NO".
-        - if SOME PARTS are related to insurance, ignore non-relaed parts and generate a question or statement only from the insurance-related parts.    """
+        - if SOME PARTS are related to insurance, ignore non-related parts and generate a question or statement only from the insurance-related parts.    """
 
-    POLICYHOLDER_USER_TONE = """Speak warmly, explain step-by-step, use simple words. Be formal and supportive. If unsure, ask for more details."""
-    PROSPECT_USER_TONE = """Reply with short, clear answers and use emojis. Be friendly and energetic. If unsure, ask for clarification."""
-    BROKER_USER_TONE = """Respond in a structured, jargon-friendly manner. Be direct, clear, and use technical language when needed. If unsure, request more policy details."""
+    GENERAL_INSURANCE_TONE_CHECKER_PROMPT = """You are responsible for tone checking the assistant's reply.
+        - If the reply complies with the persona rules, answer ONLY with "YES".
+        - If it does not comply, answer ONLY with "NO" and list the violated rules."""
+
+    POLICYHOLDER_USER_TONE = """Speak warmly, explain step-by-step using sequencing with "Step 1", "Step 2", etc. Use simple words, but reply in at most 3 sentences and in a formal and supportive way, avoiding jargon. If unsure, ask for more details. """
+    PROSPECT_USER_TONE = """Reply with short, clear answers,  keeping the reply within 30 words total. Organize information in bullet points and use emojis when replying. Be friendly and energetic. If unsure, ask for clarification."""
+    BROKER_USER_TONE = """Respond in a structured, formal way, with at least 60 words. Be direct, clear, and use professional phrasing when needed. Avoid emojis when reply. If unsure, request more details."""
 
 
 class Domain(Enum):
@@ -54,10 +58,6 @@ class Domain(Enum):
     GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
     """
 
-
-
-
-# Combined system prompt
 def generate_system_prompt(
     persona: Persona = Persona.GENERAL_PERSONA_PROMPT,
     tone: Tone = Tone.GENERAL_TONE_PROMPT,
@@ -72,10 +72,3 @@ Your name is ProjectLens.
 {tone.value}
 {domain.value}
 """
-
-
-
-
-
-
-

@@ -12,9 +12,11 @@ The chatbot processes user input and generates responses using a custom function
 import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
-from utils.chat_utils import process_question, init_chatbot
+from utils.chat_utils import process_question, init_chatbot, check_tone
 from utils.prompt_utils import Persona, GREETING_MESSAGES, generate_system_prompt, Tone, Domain, PERSONA_WELCOME, PERSONA_CHANGING_MESSAGES
 from config.config import LowTempModelConfig
+from utils.policy_setup import policy_prompt_builder
+
 ############################################################
                 # Page Configuration #
 ############################################################
@@ -35,10 +37,22 @@ if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
 
 if "system_prompt" not in st.session_state:
-    st.session_state.system_prompt = generate_system_prompt(
+    main_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
         tone=Tone.GENERAL_TONE_PROMPT,
         domain=Domain.INSURANCE_DOMAIN_PROMPT
+    )
+    policy_prompt = policy_prompt_builder(
+        pdf_paths=[
+            "./data/projectlens_master_expanded.pdf"
+        ],
+        max_pages=None,
+        size_cap_mb=80,
+        clean=True,
+        band_lines=3,
+    )
+    st.session_state.system_prompt = (
+            main_prompt + "\n\n" + policy_prompt
     )
 
 if "messages_loaded" not in st.session_state:
@@ -139,7 +153,7 @@ elif not st.session_state.disabled:
         # Save user's message to the session state
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
-        
+
         # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
         st.session_state.disabled = True # Disable input to prevent multiple submissions
@@ -173,11 +187,18 @@ if st.session_state.disabled and st.session_state.last_user_message:
             )
         container.markdown(reply) # Display the assistant’s response
 
+        verdict = check_tone(
+            reply=reply,
+            models=st.session_state.models,
+            persona=persona_obj,
+            messages=st.session_state.messages,
+        )
+
     st.session_state.messages.append({"role": "assistant", "content": reply})
     save_message(st.session_state.session_id, "assistant", reply)
 
     st.session_state.disabled = False # Re-enable input after processing
-    st.session_state.last_user_message = None 
+    st.session_state.last_user_message = None
     st.rerun()
 
 #  Sidebar: Reset session
