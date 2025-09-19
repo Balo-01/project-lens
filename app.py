@@ -12,7 +12,8 @@ The chatbot processes user input and generates responses using a custom function
 import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
-from utils.chat_utils import process_question, init_chatbot, check_tone
+from utils.chat_utils import process_question, init_chatbot, check_tone, answer_question
+from utils.persona_change_checker import check_persona_change
 from utils.prompt_utils import Persona, GREETING_MESSAGES, generate_system_prompt, Tone, Domain, PERSONA_WELCOME, PERSONA_CHANGING_MESSAGES
 from config.config import LowTempModelConfig
 from utils.policy_setup import policy_prompt_builder
@@ -179,6 +180,36 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty() # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
+            # --- Persona change detection (runs before guardrails & routing) ---
+            persona_decision = check_persona_change(
+                model=st.session_state.models.get("low_temp"),
+                user_text=st.session_state.last_user_message,
+                messages=st.session_state.messages,
+                answer_function=answer_question,
+            )
+
+            # If user asked to change persona, switch and short-circuit this turn
+            if str(persona_decision).upper().startswith("YES:"):
+                target = str(persona_decision).split(":", 1)[1].strip()
+                persona_value_map = {p.value: p for p in PERSONA_CONFIG}
+                # map label back to enum by name
+                target_enum = None
+                for enum_key in persona_value_map.values():
+                    if enum_key.name.upper() == target:
+                        target_enum = enum_key
+                        break
+                if target_enum is not None:
+                    set_persona(target_enum)
+                    # Announce the change using configured message
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": PERSONA_CONFIG[target_enum]["changing"]
+                    })
+                    save_message(st.session_state.session_id, "assistant", PERSONA_CONFIG[target_enum]["changing"])
+                    st.session_state.disabled = False
+                    st.session_state.last_user_message = None
+                    st.rerun()
+
             reply = process_question(
                 st.session_state.last_user_message, 
                 st.session_state.models, 

@@ -47,7 +47,7 @@ class Tone(Enum):
         - If the reply complies with the persona rules, answer ONLY with "YES".
         - If it does not comply, answer ONLY with "NO" and list the violated rules."""
 
-    POLICYHOLDER_USER_TONE = """Speak warmly, explain step-by-step using sequencing with "Step 1", "Step 2", etc. Use simple words, but reply in at most 3 sentences and in a formal and supportive way, avoiding jargon. If unsure, ask for more details. """
+    POLICYHOLDER_USER_TONE = """Speak warmly, explain step-by-step using EXACT sequencing with "Step 1", "Step 2", etc. Use simple words, but reply in at most 3 sentences and in a formal and supportive way, avoiding jargon. If unsure, ask for more details. Do not use emojis."""
     PROSPECT_USER_TONE = """Reply with short, clear answers,  keeping the reply within 30 words total. Organize information in bullet points and use emojis when replying. Be friendly and energetic. If unsure, ask for clarification."""
     BROKER_USER_TONE = """Respond in a structured, formal way, with at least 60 words. Be direct, clear, and use professional phrasing when needed. Avoid emojis when reply. If unsure, request more details."""
 
