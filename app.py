@@ -17,6 +17,8 @@ from utils.persona_change_checker import check_persona_change
 from utils.prompt_utils import Persona, GREETING_MESSAGES, generate_system_prompt, Tone, Domain, PERSONA_WELCOME, PERSONA_CHANGING_MESSAGES
 from config.config import LowTempModelConfig
 from utils.policy_setup import policy_prompt_builder
+from scripts.vector_store.retriever import retrieve_context
+from utils.prompt_builder import build_prompt
 
 ############################################################
                 # Page Configuration #
@@ -210,10 +212,13 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     st.session_state.last_user_message = None
                     st.rerun()
 
+            context_chunks = retrieve_context(st.session_state.last_user_message)
+            rag_prompt = build_prompt(context_chunks, st.session_state.last_user_message)
+
             reply = process_question(
                 st.session_state.last_user_message, 
                 st.session_state.models, 
-                current_prompt, 
+                rag_prompt, 
                 st.session_state.messages
             )
         container.markdown(reply) # Display the assistant’s response
