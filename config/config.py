@@ -60,3 +60,14 @@ class LoggerConfig:
 
   LOG_FILE_INFO = 'chatbot_info.log'
   LOG_FILE_ERROR = "chat_errors.log"
+
+class NERConfig:
+    """
+    Configuration settings for Named Entity Recognition (NER).
+
+    Attributes:
+        MODEL_NAME (str): The name of the NER model to use.
+        CACHE_DIR (str): Directory to cache the model files.
+    """
+    MODEL_NAME = "dslim/distilbert-NER"
+    CACHE_DIR = "./ner_model_cache"
