@@ -68,3 +68,13 @@ class EmbeddingConfig:
     """
     MODEL = "text-embedding-3-large"
     PROVIDER = "openai"
+class NERConfig:
+    """
+    Configuration settings for Named Entity Recognition (NER).
+
+    Attributes:
+        MODEL_NAME (str): The name of the NER model to use.
+        CACHE_DIR (str): Directory to cache the model files.
+    """
+    MODEL_NAME = "dslim/distilbert-NER"
+    CACHE_DIR = "./ner_model_cache"

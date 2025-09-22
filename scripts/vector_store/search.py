@@ -3,7 +3,10 @@ import re
 import numpy as np
 from config.config import LoggerConfig
 import logging
-from config.config import ModelConfig
+from config.config import ModelConfig, NERConfig
+from transformers import AutoTokenizer, AutoModelForTokenClassification
+from transformers import pipeline
+import streamlit as st
 
 
 class DocumentSearcher:
@@ -130,3 +133,101 @@ class DocumentSearcher:
         except Exception as e:
             self.logger_error.error(f"search_cosine error: {e}")
             return []
+
+class EntityProcessor:
+    """
+    Processes and extracts entities from text using a language model.
+    """
+
+    def __init__(self):
+        self.nlp = self.__create_nlp_pipeline()
+
+    def __create_nlp_pipeline(self):
+        """
+        Creates and returns an NLP pipeline for named entity recognition.
+
+        Returns:
+            pipeline: An NLP pipeline for named entity recognition.
+        """
+        model_name = NERConfig.MODEL_NAME
+        model_cache_dir=NERConfig.CACHE_DIR
+        tokenizer = AutoTokenizer.from_pretrained(model_name, cache_dir=model_cache_dir)
+        model = AutoModelForTokenClassification.from_pretrained(model_name, cache_dir=model_cache_dir)
+        nlp = pipeline("ner", model=model, tokenizer=tokenizer)
+        return nlp
+    
+    def __mask_entities(self, predictions: list, text: str) -> str:
+        """
+        Mask named entities in the input text with their entity types.
+        Args:
+            predictions (list): The list of entity predictions from the NLP pipeline.
+            text (str): The input text to process.
+        Returns:
+            str: The masked text with entities replaced by their types.
+        """
+        for pred in predictions:
+            word = pred['word']
+            entity_type = f"[{pred['entity_group']}]"
+            text = text.replace(word, entity_type)
+        return text
+    
+    def __retrieve_entities(self, predictions: list) -> list:
+        """
+        Extracts entities from the NLP pipeline predictions.
+
+        Args:
+            predictions (list): The list of entity predictions from the NLP pipeline.
+        Returns:
+            list: A list of entities with their text and type.
+        """
+        entities = []
+        for pred in predictions:
+            entities.append({
+                "text": pred['word'],
+                "type": pred['entity_group']
+            })
+        return entities
+    
+    def __save_entities(self, entities: list) -> None:
+        """
+        Saves entities to the session state.
+
+        Args:
+            entities (list): A list of dicts of 'text' and 'type' of entities.
+        """
+        if "entities" not in st.session_state:
+            st.session_state.entities = []
+        st.session_state.entities = [e['text'] for e in entities]
+        return
+
+    
+    def retrieve_and_mask_entities(self, text: str, save_entities: bool = True) -> dict:
+        """
+        Mask named entities in the input text with their entity types.
+
+        Args:
+            text (str): The input text to process.
+            nlp (pipeline): The NLP pipeline for named entity recognition.
+            save_entities (bool): Whether to save the extracted entities to session state. Default is True.
+        Returns:
+            dict: A dictionary containing the masked text and a list of entities with their details.
+        """
+
+        predictions = self.nlp(text, aggregation_strategy="max")
+
+        masked_text  = self.__mask_entities(predictions, text)
+        entities = self.__retrieve_entities(predictions)
+        if save_entities:
+            self.__save_entities(entities)
+
+        
+
+        return {
+            "masked_text": masked_text,
+            "entities": entities
+        }
+    
+    # Example usage:
+# text = "John Smith went to New York"
+# processor = EntityProcessor()
+# result = processor.retrieve_and_mask_entities(text)
