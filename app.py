@@ -27,6 +27,8 @@ from config.config import LowTempModelConfig
 from utils.policy_setup import policy_prompt_builder
 from scripts.vector_store.retriever import retrieve_context
 from utils.prompt_builder import build_prompt
+from scripts.vector_store.search import EntityProcessor
+
 
 ############################################################
 # Page Configuration #
@@ -67,8 +69,12 @@ if "messages_loaded" not in st.session_state:
     st.session_state.messages_loaded = True
 
 if "models" not in st.session_state:
-    init_chatbot(place="basic")
-    init_chatbot(mcnf=LowTempModelConfig(), place="low_temp")
+    init_chatbot(place='basic')
+    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
+
+if "ner_model" not in st.session_state:
+    st.session_state.ner_model = None # Initialize when the RAG button is selected
+    #st.session_state.ner_model = EntityProcessor() # Initialize at start for testing
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -78,6 +84,10 @@ if "last_user_message" not in st.session_state:
 
 if "persona" not in st.session_state:
     st.session_state.persona = None
+
+if "entities" not in st.session_state:
+    st.session_state.entities = []
+
 
 # Add a default assistant welcome message (only once at the beginning)
 if len(st.session_state.messages) == 0:
@@ -144,6 +154,9 @@ if st.session_state.persona is None:
                 st.rerun()
 else:
     st.caption(f"Active persona: **{st.session_state.persona}**")
+    if st.session_state.entities:
+        entities_display = ", ".join(st.session_state.entities)
+        st.caption(f"Used entities for exact match: **{entities_display}**")
 
 ############################################################
 # Handling new user input & response processing #
@@ -240,7 +253,12 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 rag_prompt,
                 st.session_state.messages,
             )
-        container.markdown(reply)  # Display the assistant’s response
+            # test with commented rows
+#            reply = st.session_state.ner_model.retrieve_and_mask_entities(
+#                text=st.session_state.last_user_message,
+#                save_entities=True
+#            ).get("masked_text", "")
+        container.markdown(reply) # Display the assistant’s response
 
         verdict = check_tone(
             reply=reply,
