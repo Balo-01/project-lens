@@ -1,6 +1,9 @@
 from scripts.vector_store.search import DocumentSearcher, EntityProcessor
 from scripts.vector_store.document_repository import DocumentsRepository
-
+from utils.chat_utils import answer_question
+from config.config import LoggerConfig
+from utils.logging_setup import get_loggers
+import streamlit as st
 
 def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
     """_summary_
@@ -23,6 +26,22 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
 
     searcher = DocumentSearcher(DocumentsRepository())
     results = searcher.search_cosine(masked_input, top_k)
+    
+    log_cosine_list = searcher.search_cosine(masked_input, 100)
+
+
+    logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+
+    #prompt = #from prompt_UTILS
+    answer_question(
+        system_prompt=None,
+        question=str(log_cosine_list),
+        model=st.session_state.models.get('low-temp'),
+    )
+
+    
 
     print("🔎 NER masked input:", masked_input)
     print("📌 Detected entities:")
