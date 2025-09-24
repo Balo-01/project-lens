@@ -14,8 +14,9 @@ class Database:
     _user = os.getenv("DB_USER")
     _password = os.getenv("DB_PASSWORD")
     _db_name = os.getenv("DB_NAME")
+    _db_host = os.getenv("DB_HOST")
 
-    _db_url = f"postgresql+psycopg://{_user}:{_password}@localhost:5432/{_db_name}"
+    _db_url = f"postgresql+psycopg://{_user}:{_password}@{_db_host}:5432/{_db_name}"
 
     @classmethod
     def _init_engine(cls):
