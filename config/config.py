@@ -20,6 +20,7 @@ class ModelConfig:
   MODEL = "gpt-4o-mini"
   MODEL_PROVIDER = "openai"
   OPTION = "VANILLA"  # VANILLA OR LANGCHAIN
+  EMBEDDING_MODEL = "text-embedding-3-large"
 
   # Model specific info
   TEMPERATURE = 0.7
@@ -54,8 +55,26 @@ class LoggerConfig:
           LOG_FILE_ERROR (str): Path to the error log file.
 
   """
+  
   LOG_NAME_INFO = "chatbot-info"
   LOG_NAME_ERROR = "chatbot-error"
 
   LOG_FILE_INFO = 'chatbot_info.log'
   LOG_FILE_ERROR = "chat_errors.log"
+
+class EmbeddingConfig:
+    """
+    Configuration for embedding model.
+    """
+    MODEL = "text-embedding-3-large"
+    PROVIDER = "openai"
+class NERConfig:
+    """
+    Configuration settings for Named Entity Recognition (NER).
+
+    Attributes:
+        MODEL_NAME (str): The name of the NER model to use.
+        CACHE_DIR (str): Directory to cache the model files.
+    """
+    MODEL_NAME = "dslim/distilbert-NER"
+    CACHE_DIR = "./ner_model_cache"

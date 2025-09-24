@@ -17,3 +17,6 @@ venv/
 conversations/
 
 *.log
+
+# NER model cache
+ner_model_cache/
