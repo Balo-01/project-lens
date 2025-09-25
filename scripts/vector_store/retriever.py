@@ -1,11 +1,10 @@
 from scripts.vector_store.search import DocumentSearcher, EntityProcessor
 from scripts.vector_store.document_repository import DocumentsRepository
-from config.config import LoggerConfig
+from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
+from utils.prompt_utils import rewrite_prompt, reranking_prompt
 import streamlit as st
 
-
-LOW_CONF_THRESHOLD = 0.35  # tune this
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -15,13 +14,7 @@ def rewrite_query(original_query: str, model) -> str:
     if not model:
         return original_query  # fallback
 
-    prompt = f"""
-    Rewrite the following user query into a clearer, more search-friendly version.
-    Keep the intent but simplify structure and improve keyword coverage.
-
-    Original: "{original_query}"
-    Rewritten:
-    """
+    prompt = rewrite_prompt(original_query)
     response = model.responses.create(
         model=model.model_name,
         input=[{"role": "user", "content": prompt}],
@@ -66,29 +59,47 @@ def merge_results(cosine_results, exact_results, w_cos=0.3, w_ex=0.7):
 
 
 def rerank_chunks(query: str, chunks: list[dict], model) -> list[dict]:
-    """Use LLM to rerank retrieved chunks by relevance."""
-    scored = []
-    for chunk in chunks:
-        scoring_prompt = f"""
-        Query: {query}
-        Candidate passage: {chunk['content']}
+    """Use LLM to rerank retrieved chunks by relevance (structured JSON output)."""
 
-        Score relevance from 0 (irrelevant) to 1 (highly relevant).
-        Only return the number.
-        """
-        response = model.responses.create(
-            model=model.model_name,
-            input=[{"role": "user", "content": scoring_prompt}],
-            temperature=0.0,
-            max_output_tokens=10,
-        )
-        try:
-            score = float(response.output_text.strip())
-        except:
-            score = 0.0
+    if not chunks:
+        return []
+
+    chunk_texts = "\n".join(
+        f"[{i}] {chunk['content']}" for i, chunk in enumerate(chunks, start=1)
+    )
+
+    prompt = reranking_prompt(query, chunk_texts)
+
+    response = model.responses.create(
+        model=model.model_name,
+        input=[{"role": "user", "content": prompt}],
+        temperature=0.0,
+        max_output_tokens=500,
+        response_format={
+            "type": "json_schema",
+            "json_schema": {
+                "name": "rerank_scores",
+                "schema": {
+                    "type": "object",
+                    "patternProperties": {
+                        "^[0-9]+$": { "type": "number" }
+                    },
+                    "additionalProperties": False
+                }
+            }
+        }
+    )
+
+    scores = response.output_parsed  # already a Python dict!
+
+    scored = []
+    for i, chunk in enumerate(chunks, start=1):
+        score = float(scores.get(str(i), 0.0))
         scored.append((score, chunk))
-    # Sort by descending score
+
     return [c for _, c in sorted(scored, key=lambda x: x[0], reverse=True)]
+
+ 
 
 
 def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
@@ -135,21 +146,27 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
         logger_info.info(f"[retriever] Cosine hits: {cosine_results}")
         logger_info.info(f"[retriever] Exact hits: {exact_results}")
 
-        # Ensemble + initial rerank
-        final_results = rerank_with_ensemble(
-            user_input, cosine_results, exact_results, model, top_k
-        )
 
-        # Query rewriting if low-confidence
-        if final_results and final_results[0]["final_score"] < LOW_CONF_THRESHOLD:
-            rewritten = rewrite_query(user_input, model)
-            logger_info.info(f"[retriever] Triggered query rewrite → {rewritten}")
-
-            cosine_results = searcher.search_cosine(rewritten, top_k * 3)
-            exact_results = searcher.search_exact(rewritten, top_k * 3)
+        # Ensemble + initial rerank, with up to 3 query rewrites if low-confidence
+        max_rewrites = 3
+        attempts = 0
+        current_query = user_input
+        final_results = []
+        while attempts <= max_rewrites:
             final_results = rerank_with_ensemble(
-                rewritten, cosine_results, exact_results, model, top_k
+                current_query, cosine_results, exact_results, model, top_k
             )
+            if final_results and final_results[0]["final_score"] >= RetrievalConfig.LOW_CONF_THRESHOLD:
+                break
+            if attempts == max_rewrites:
+                break
+            # Rewrite query and try again
+            rewritten = rewrite_query(current_query, model)
+            logger_info.info(f"[retriever] Triggered query rewrite → {rewritten}")
+            current_query = rewritten
+            cosine_results = searcher.search_cosine(current_query, top_k * 3)
+            exact_results = searcher.search_exact(current_query, top_k * 3)
+            attempts += 1
 
         # Debug logs
         logger_info.info(f"[retriever] Original: {user_input}")

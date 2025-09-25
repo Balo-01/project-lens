@@ -78,3 +78,13 @@ class NERConfig:
     """
     MODEL_NAME = "dslim/distilbert-NER"
     CACHE_DIR = "./ner_model_cache"
+
+class RetrievalConfig:
+    """
+    Configuration settings for document retrieval.
+
+    Attributes:
+        LOW_CONF_THRESHOLD (float): Confidence threshold for filtering retrieval results.
+    """
+    LOW_CONF_THRESHOLD = 0.35
+    
