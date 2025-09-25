@@ -1,9 +1,34 @@
 from scripts.vector_store.search import DocumentSearcher, EntityProcessor
 from scripts.vector_store.document_repository import DocumentsRepository
-from utils.chat_utils import answer_question
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 import streamlit as st
+
+
+LOW_CONF_THRESHOLD = 0.35  # tune this
+
+logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+def rewrite_query(original_query: str, model) -> str:
+    """Use LLM to rewrite a query into a more search-friendly form."""
+    if not model:
+        return original_query  # fallback
+
+    prompt = f"""
+    Rewrite the following user query into a clearer, more search-friendly version.
+    Keep the intent but simplify structure and improve keyword coverage.
+
+    Original: "{original_query}"
+    Rewritten:
+    """
+    response = model.responses.create(
+        model=model.model_name,
+        input=[{"role": "user", "content": prompt}],
+        temperature=0.3,
+        max_output_tokens=50,
+    )
+    return response.output_text.strip()
 
 
 def normalize_scores(exact_results: list[dict]) -> list[dict]:
@@ -94,27 +119,59 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
     Returns:
         list[str]: List of retrieved context chunks.
     """
-    processor = EntityProcessor()
-    ner_result = processor.retrieve_and_mask_entities(
-        user_input
-    )  # save_entities=True by default
-    masked_input = ner_result["masked_text"]
 
-    searcher = DocumentSearcher(DocumentsRepository())
-    cosine_results = searcher.search_cosine(masked_input, top_k * 3)
-    exact_results = searcher.search_exact(masked_input, top_k * 3)
+    try:
+        # Place any code that might raise exceptions here if needed
+        processor = EntityProcessor()
+        ner_result = processor.retrieve_and_mask_entities(user_input)
+        masked_input = ner_result["masked_text"]
 
-    model = st.session_state.models.get("low_temp")
+        searcher = DocumentSearcher(DocumentsRepository())
+        cosine_results = searcher.search_cosine(user_input, top_k * 3)
+        exact_results = searcher.search_exact(user_input, top_k * 3)
 
-    final_results = rerank_with_ensemble(
-        user_input, cosine_results, exact_results, model, top_k
-    )
+        model = st.session_state.models.get("low_temp")
 
-    # Debug logs
-    print("🔎 NER masked input:", masked_input)
-    for e in ner_result["entities"]:
-        print(f" - {e['text']} ({e['type']})")
-    for idx, r in enumerate(final_results, 1):
-        print(f"Rank {idx} ({r['final_score']:.3f}): {r['content'][:80]}...")
+        logger_info.info(f"[retriever] Cosine hits: {cosine_results}")
+        logger_info.info(f"[retriever] Exact hits: {exact_results}")
 
-    return [r["content"] for r in final_results]
+        # Ensemble + initial rerank
+        final_results = rerank_with_ensemble(
+            user_input, cosine_results, exact_results, model, top_k
+        )
+
+        # Query rewriting if low-confidence
+        if final_results and final_results[0]["final_score"] < LOW_CONF_THRESHOLD:
+            rewritten = rewrite_query(user_input, model)
+            logger_info.info(f"[retriever] Triggered query rewrite → {rewritten}")
+
+            cosine_results = searcher.search_cosine(rewritten, top_k * 3)
+            exact_results = searcher.search_exact(rewritten, top_k * 3)
+            final_results = rerank_with_ensemble(
+                rewritten, cosine_results, exact_results, model, top_k
+            )
+
+        # Debug logs
+        logger_info.info(f"[retriever] Original: {user_input}")
+        logger_info.info(f"[retriever] Masked: {masked_input}")
+        if ner_result["entities"]:
+            logger_info.info(
+                "[retriever] Entities: "
+                + ", ".join(
+                    f"{e['text']} ({e['type']})" for e in ner_result["entities"]
+                )
+            )
+
+        logger_info.info(f"[retriever] {final_results}")
+
+        for idx, r in enumerate(final_results, 1):
+            logger_info.info("AAAA")
+            logger_info.info(
+                f"[retriever] Rank {idx}: {r['final_score']:.3f} | {r['content'][:80]}..."
+            )
+
+        return [r["content"] for r in final_results]
+
+    except Exception as e:
+        logger_error.error(f"[retriever] Exception: {e}", exc_info=True)
+        return []
