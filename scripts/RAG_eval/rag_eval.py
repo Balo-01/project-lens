@@ -1,4 +1,4 @@
-import os, json, time
+import os, json, time, argparse
 from statistics import mean
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
@@ -20,26 +20,27 @@ from utils.prompt_builder import build_prompt
 from utils.prompt_utils import Persona, generate_system_prompt, Domain
 
 # ================== 0) CONFIG ======================
-DATA_PATH = "insurance_questions.jsonl"
-OUTPUT_PATH = "insurance_eval.json"
-EVAL_MODEL = "gpt-4o-mini"
-TOP_K = 5
+from config.config import RagevalConfig
 
-THRESHOLDS = {
-    "faithfulness": 0.70,
-    "context_precision": 0.70,
-    "context_recall": 0.70,
-    "context_relevancy": 0.70,
-    "answer_relevancy": 0.70,
-}
+OUTPUT_PATH = RagevalConfig.OUTPUT_PATH
+EVAL_MODEL = RagevalConfig.EVAL_MODEL
+TOP_K = RagevalConfig.TOP_K
+THRESHOLDS = RagevalConfig.THRESHOLDS
+
 
 # ================== 1) RAG PIPELINE =======================
-def rag_pipeline(question: str, top_k: int = TOP_K, models: dict = None) -> Dict[str, Any]:
+def rag_pipeline(
+    question: str,
+    persona: Persona,
+    top_k: int = TOP_K,
+    models: dict = None
+) -> Dict[str, Any]:
     """
     Executes the Retrieval-Augmented Generation (RAG) pipeline for a given question.
 
     Args:
         question (str): User input question.
+        persona (Persona): Persona enum (POLICYHOLDER, PROSPECT, BROKER).
         top_k (int, optional): Number of top contexts to retrieve.
         models (dict, optional): Dictionary of model instances used for inference.
 
@@ -50,10 +51,10 @@ def rag_pipeline(question: str, top_k: int = TOP_K, models: dict = None) -> Dict
     # Retrieve relevant contexts
     contexts: List[str] = retrieve_context(question, top_k)
 
-    # Generate system prompt (persona, tone, and domain specific)
+    # Generate system prompt based on persona
     system_prompt: str = generate_system_prompt(
-        persona=Persona.POLICYHOLDER,
-        tone=PERSONA_CONFIG[Persona.POLICYHOLDER]["tone"],
+        persona=persona,
+        tone=PERSONA_CONFIG[persona]["tone"],
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
 
@@ -108,6 +109,7 @@ def evaluate_one(
     eval_model: str,
     thresholds: Dict[str, float],
     top_k: int,
+    persona: Persona,
     qid: Optional[str] = None,
     models: dict = None,
 ) -> CaseResult:
@@ -120,6 +122,7 @@ def evaluate_one(
         eval_model (str): The model used for evaluation.
         thresholds (dict): Threshold values for evaluation metrics.
         top_k (int): Number of contexts to retrieve.
+        persona (Persona): Persona enum used for generating the system prompt.
         qid (str, optional): ID of the question.
         models (dict, optional): Dictionary of models for generating answers.
 
@@ -128,7 +131,7 @@ def evaluate_one(
     """
     # Measure execution latency
     t0 = time.monotonic()
-    result = rag_pipeline(question, top_k=top_k, models=models)
+    result = rag_pipeline(question, persona=persona, top_k=top_k, models=models)
     latency = time.monotonic() - t0
 
     answer = result["answer"]
@@ -251,19 +254,19 @@ def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str)
 
 
 # ================== 6) MAIN ==========================
-def main():
+def main(data_path: str, persona: Persona):
     """
     Orchestrates the evaluation pipeline:
-    - Loads test questions
+    - Loads test questions from the given file path
     - Initializes chatbot models
-    - Runs evaluation for each case
+    - Runs evaluation for each case with the chosen persona
     - Aggregates results
     - Saves output to JSON
     """
     load_dotenv(override=True)
-    
-    # Load dataset
-    questions = load_questions_jsonl(DATA_PATH)
+
+    # Load dataset from provided path
+    questions = load_questions_jsonl(data_path)
 
     # Initialize chatbot models
     models = {
@@ -280,6 +283,7 @@ def main():
             eval_model=EVAL_MODEL,
             thresholds=THRESHOLDS,
             top_k=TOP_K,
+            persona=persona,
             qid=row.get("id"),
             models=models,
         )
@@ -292,4 +296,21 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Run RAG evaluation")
+    parser.add_argument(
+        "--data_path",
+        type=str,
+        required=True,
+        help="Path to the input JSONL file with test questions"
+    )
+    parser.add_argument(
+        "--persona",
+        type=str,
+        choices=["policyholder", "prospect", "broker"],
+        required=True,
+        help="Persona to use: policyholder, prospect, broker"
+    )
+    args = parser.parse_args()
+
+    persona_enum = getattr(Persona, args.persona.upper())
+    main(data_path=args.data_path, persona=persona_enum)

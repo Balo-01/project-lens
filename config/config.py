@@ -78,3 +78,15 @@ class NERConfig:
     """
     MODEL_NAME = "dslim/distilbert-NER"
     CACHE_DIR = "./ner_model_cache"
+
+class RagevalConfig:
+    OUTPUT_PATH = "scripts/RAG_eval/insurance_eval.json"
+    EVAL_MODEL = "gpt-4o-mini"
+    TOP_K = 5
+    THRESHOLDS = {
+        "faithfulness": 0.70,
+        "context_precision": 0.70,
+        "context_recall": 0.70,
+        "context_relevancy": 0.70,
+        "answer_relevancy": 0.70,
+    }
