@@ -145,6 +145,24 @@ class DocumentsRepository:
             self._logger_error.error(f'Error adding embedding for document ID {doc_id}: {e}')
         finally:
             self._session.close()
+    def document_exists(self, document_name: str) -> bool:
+        """
+        Verifică dacă există deja documente cu acest nume în baza de date.
+        """
+        exists = False
+        try:
+            exists = (
+                self._session.query(Document)
+                .filter(Document.document_name == document_name)
+                .first()
+                is not None
+            )
+            self._logger_info.info(f"Checked existence for document: {document_name} -> {exists}")
+        except Exception as e:
+            self._logger_error.error(f"Error checking existence for document {document_name}: {e}")
+        finally:
+            self._session.close()
+        return exists
 
     def query_similar_data(self, query: str, top_k: int = 5) -> list[Document]:
         """

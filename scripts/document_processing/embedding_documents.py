@@ -150,24 +150,57 @@ def get_embedding(chunk):
         raise
 
 
+def file_already_processed(file_path: Path) -> bool:
+    """
+    Checks if there are already chunks for this file in the database.
+
+    Args:
+        file_path (Path): The path to the file to verify.
+
+    Returns:
+        bool: True if chunks for this file already exist in the database,
+              False otherwise.
+    """
+    document_name = file_path.name
+    return repo.document_exists(document_name)
+
+
 if __name__ == "__main__":
     try:
         logger_info.info("Embedding pipeline started.")
-        if len(sys.argv) < 2:
-            print(
-                "\nPlease provide the path to your file as an argument "
-                "(e.g. python -m scripts.embedding_documents data\\file.pdf)\n"
-            )
-            logger_error.error("No input file path provided as argument.")
+        documents_folder = Path("documents")
+        pdf_files = list(documents_folder.glob("*.pdf"))
+        txt_files = list(documents_folder.glob("*.txt"))
+        files = pdf_files + txt_files
+
+        if not files:
+            print("\nNo PDF or TXT files found in documents/ folder.\n")
+            logger_error.error("No input files found in documents/ folder.")
             sys.exit(1)
-        input_path = sys.argv[1]
-        pages = load_documents(input_path)
-        chunks = chunk_documents(pages)
-        add_chunks_into_db(chunks)
-        for i, chunk in enumerate(chunks, 1):
-            meta = generate_meta_data(chunk, chunk_index=i, total_chunks=len(chunks))
-            logger_info.info(f"Chunk {i} metadata: {json.dumps(meta, ensure_ascii=False)}")
-        logger_info.info(f"Generated {len(chunks)} chunks.")
-        print(f"Embedding pipeline finished successfully. {len(chunks)} chunks processed.")
+
+        for file_path in files:
+            if file_already_processed(file_path):
+                logger_info.info(
+                    f"File {file_path} already processed. Skipping.")
+                print(f"File {file_path} already processed. Skipping.")
+                continue
+
+            logger_info.info(f"Processing file: {file_path}")
+            print(f"Processing file: {file_path}")
+            pages = load_documents(file_path)
+            chunks = chunk_documents(pages)
+            add_chunks_into_db(chunks)
+
+            for i, chunk in enumerate(chunks, 1):
+                meta = generate_meta_data(
+                        chunk, chunk_index=i, total_chunks=len(chunks))
+                logger_info.info(
+                    f"Chunk {i} metadata: {json.dumps(meta, ensure_ascii=False)}")
+
+            logger_info.info(
+                f"Generated {len(chunks)} chunks.")
+
+            print(f"Embedding pipeline finished successfully. {len(chunks)} chunks processed.")
+
     except Exception as e:
         logger_error.error(f"Fatal error in main: {e}", exc_info=True)
