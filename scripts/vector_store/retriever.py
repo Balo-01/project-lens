@@ -171,14 +171,17 @@ def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
     Returns:
         list[dict]: Final reranked chunks.
     """
+    logger_info.info(f"[DEBUG]\n\n\n\n get into rerank_with_ensemble")
     # normalize
     exact_results = normalize_scores(exact_results)
     # merge
     combined = merge_results(cosine_results, exact_results)
     # sort
     combined_sorted = sorted(combined, key=lambda x: x["final_score"], reverse=True)
+    logger_info.info(f"[DEBUG!!!!!] Merged hits: {combined_sorted}")
     # overfetch + rerank with LLM
     overfetch = combined_sorted[: top_k * RetrievalConfig.RERANK_OVERFETCH_MULTIPLIER]
+    logger_info.info(f"[DEBUG!!!!!] Overfetching {overfetch} for rerank")
     reranked = rerank_chunks(query, overfetch, model)
     return reranked[:top_k]
 
@@ -206,7 +209,7 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
 
         searcher = DocumentSearcher(DocumentsRepository())
         cosine_results = searcher.search_cosine(
-            user_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
+            masked_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
         )
         exact_results = searcher.search_exact(
             user_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
