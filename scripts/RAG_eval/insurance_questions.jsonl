@@ -1,0 +1,11 @@
+{"id": "q1", "question": "What is insurance?", "expected_answer": "A contract that protects you against financial loss from unexpected events."}
+{"id": "q2", "question": "What is a deductible or excess?", "expected_answer": "The fixed amount you pay per claim before insurance pays the rest."}
+{"id": "q3", "question": "Are floods covered under household insurance?", "expected_answer": "Yes, under Buildings and Contents coverage, subject to limits."}
+{"id": "q4", "question": "Are tenants covered under household insurance?", "expected_answer": "No, only the insured owner’s property unless specifically extended."}
+{"id": "q5", "question": "Is roadside assistance included in car insurance?", "expected_answer": "Yes, if purchased as an optional add-on."}
+{"id": "q6", "question": "Does car insurance cover business use?", "expected_answer": "No, unless business use is declared and endorsed."}
+{"id": "q7", "question": "Are pandemics covered under travel insurance?", "expected_answer": "No, unless explicitly stated in the policy terms."}
+{"id": "q8", "question": "Does travel insurance cover lost passport?", "expected_answer": "Yes, reasonable expenses for replacement are covered with proof."}
+{"id": "q9", "question": "How long does it take to process a claim?", "expected_answer": "Car: 3 days for initial review. Household: 5 days. Travel: 10 days after documents."}
+{"id": "q10", "question": "What if documents are missing in a claim?", "expected_answer": "The insurer will request additional documents and may delay the decision."}
+{"id": "q11", "question": "Can I appeal a rejected claim?", "expected_answer": "Yes, appeals can be made in writing within 30 days of rejection."}

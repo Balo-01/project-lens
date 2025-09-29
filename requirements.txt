@@ -19,4 +19,5 @@ transformers==4.56.1
 torch==2.8.0
 numpy
 scipy
+deepeval
 
