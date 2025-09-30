@@ -8,6 +8,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-CMD ["streamlit", "run", "app.py", "--server.port=5001"]
+COPY start.sh .
+RUN sed -i 's/\r$//' start.sh
+
+RUN chmod +x start.sh
+CMD ["./start.sh"] 
 
 EXPOSE 5001
