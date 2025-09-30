@@ -163,6 +163,37 @@ class DocumentsRepository:
         finally:
             self._session.close()
         return exists
+    
+    def delete_all_by_document_name(self, document_name: str):
+        """
+        Delete all records (chunks/documents) from the database with the given document_name.
+        """
+        try:
+            self._session.query(Document).filter(
+                Document.document_name == document_name
+            ).delete(synchronize_session=False)
+            self._session.commit()
+            self._logger_info.info(f"Deleted all chunks for document: {document_name}")
+        except Exception as e:
+            self._logger_error.error(f"Error deleting document {document_name}: {e}")
+            self._session.rollback()
+        finally:
+            self._session.close()
+    
+    def get_distinct_document_names(self):
+        """
+        Returns a list of all distinct document_name values from the documents table.
+        """
+        try:
+            names = (
+                self._session.query(Document.document_name)
+                .distinct()
+                .all()
+            )
+            return [name[0] for name in names]
+        except Exception as e:
+            self._logger_error.error(f"Error fetching distinct document names: {e}")
+            return []
 
     def query_similar_data(self, query: str, top_k: int = 5) -> list[Document]:
         """
