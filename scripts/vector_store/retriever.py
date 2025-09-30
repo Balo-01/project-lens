@@ -96,7 +96,7 @@ def merge_results(
         }
     # exact
     for r in exact_results:
-        if r["id"] in merged:
+        if r["chunk_id"] in merged:
             merged[r["chunk_id"]]["ex_score"] = r["norm_score"]
         else:
             merged[r["chunk_id"]] = {
@@ -207,9 +207,14 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
         cosine_results = searcher.search_cosine(
             masked_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
         )
-        exact_results = searcher.search_exact(
-            user_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
-        )
+
+        logger_info.info(f'[DEBUG] ner_result: {ner_result}')
+        
+        exact_results = []
+        for entity in ner_result["entities"]:
+            exact_list = searcher.search_exact(entity['text'], top_k * RetrievalConfig.OVERFETCH_MULTIPLIER)
+            for dict in exact_list:
+                exact_results.append(dict)  # flatten list of lists
 
         model = st.session_state.models.get("low_temp")
 
