@@ -72,3 +72,34 @@ Your name is ProjectLens.
 {tone.value}
 {domain.value}
 """
+
+def rewrite_prompt(original_query: str) -> str:
+    """Generate a prompt to rewrite the user query for better search."""
+    return f"""
+    Rewrite the following user query into a clearer, more search-friendly version.
+    Keep the intent but simplify structure and improve keyword coverage.
+    Make it as short as possible without losing meaning.
+
+    Original: "{original_query}"
+    Rewritten:
+
+    """
+
+def reranking_prompt(query: str, chunk_texts: str) -> str:
+    """Generate a prompt to rerank retrieved chunks by relevance."""
+    return f"""
+    You are given a query and a set of candidate passages.
+
+    Your task is to rank the passages based on their relevance to the query.
+
+    Query: "{query}"
+
+    Passages:
+    {chunk_texts}
+
+    Instructions:
+    1. Evaluate each passage for its relevance to the query.
+    2. Assign a relevance score from 1 (least relevant) to 10 (most relevant) to each passage.
+
+    Ensure that your JSON is properly formatted.
+    """
