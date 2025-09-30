@@ -94,7 +94,6 @@ def merge_results(
             "cos_score": r["cosine_score"],
             "ex_score": 0.0,
         }
-    logger_info.info(f"[DEBUG] Merged after cosine: {merged}")
     # exact
     for r in exact_results:
         if r["id"] in merged:
@@ -105,11 +104,9 @@ def merge_results(
                 "cos_score": 0.0,
                 "ex_score": r["norm_score"],
             }
-    logger_info.info(f"[DEBUG] Merged after exact: {merged}")
     # weighted score
     for m in merged.values():
         m["final_score"] = w_cos * m["cos_score"] + w_ex * m["ex_score"]
-    logger_info.info(f"[DEBUG] Merged after final score: {merged}")
     return list(merged.values())
 
 
@@ -148,10 +145,8 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[Any, Any]
 
     content = response.output_parsed.model_dump()
     scores = json.loads(content['content'])
-    logger_info.info(f'[DEBUG] Rerank scores: {scores}')
 
     scored = []
-
     for chunk in scores['passages']:
         scored.append((chunk['score'], chunk['content']))
 
@@ -210,7 +205,7 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
 
         searcher = DocumentSearcher(DocumentsRepository())
         cosine_results = searcher.search_cosine(
-            user_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
+            masked_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
         )
         exact_results = searcher.search_exact(
             user_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
@@ -229,7 +224,6 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
             final_results = rerank_with_ensemble(
                 current_query, cosine_results, exact_results, model, top_k
             )
-            logger_info.info(f"[FINAL DEBUG]: {final_results}")
             if (
                 final_results
                 and final_results[0][0]
@@ -261,12 +255,7 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
                 )
             )
 
-        logger_info.info(f"[retriever] {final_results}")
-
-        # for idx, r in enumerate(final_results, 1):
-        #     logger_info.info(
-        #         f"[retriever] Rank {idx}: {r['final_score']:.3f} | {r['content'][:80]}..."
-        #     )
+        logger_info.info(f"[retriever] Final results: {final_results}")
 
         return [r[1] for r in final_results]
 
