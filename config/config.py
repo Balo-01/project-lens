@@ -94,8 +94,8 @@ class RetrievalConfig:
     OVERFETCH_MULTIPLIER = 3
 
     # Weighting for ensemble scoring
-    COSINE_WEIGHT = 0.3
-    EXACT_WEIGHT = 0.7
+    COSINE_WEIGHT = 0.7
+    EXACT_WEIGHT = 0.3
 
     # Threshold to decide when retrieval is low-confidence
     LOW_CONF_THRESHOLD = 0.35
