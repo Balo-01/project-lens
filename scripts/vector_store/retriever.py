@@ -1,11 +1,20 @@
+import json
+from typing import Any
+
 from scripts.vector_store.search import DocumentSearcher, EntityProcessor
 from scripts.vector_store.document_repository import DocumentsRepository
 from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import rewrite_prompt, reranking_prompt
 import streamlit as st
+from pydantic import BaseModel
 
 logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+class Reranked(BaseModel):
+    content: str
+    score: float
 
 
 def rewrite_query(original_query: str, model) -> str:
@@ -50,9 +59,9 @@ def normalize_scores(exact_results: list[dict]) -> list[dict]:
     """
     if not exact_results:  # handle empty case
         return []
-    max_score = max(r["score"] for r in exact_results) or 1
+    max_score = max(r["count"] for r in exact_results) or 1
     for r in exact_results:
-        r["norm_score"] = r["score"] / max_score
+        r["norm_score"] = r["count"] / max_score
     return exact_results
 
 
@@ -80,28 +89,31 @@ def merge_results(
     merged = {}
     # cosine
     for r in cosine_results:
-        merged[r["id"]] = {
+        merged[r["chunk_id"]] = {
             "content": r["content"],
-            "cos_score": r["score"],
+            "cos_score": r["cosine_score"],
             "ex_score": 0.0,
         }
+    logger_info.info(f"[DEBUG] Merged after cosine: {merged}")
     # exact
     for r in exact_results:
         if r["id"] in merged:
-            merged[r["id"]]["ex_score"] = r["norm_score"]
+            merged[r["chunk_id"]]["ex_score"] = r["norm_score"]
         else:
-            merged[r["id"]] = {
+            merged[r["chunk_id"]] = {
                 "content": r["content"],
                 "cos_score": 0.0,
                 "ex_score": r["norm_score"],
             }
+    logger_info.info(f"[DEBUG] Merged after exact: {merged}")
     # weighted score
     for m in merged.values():
         m["final_score"] = w_cos * m["cos_score"] + w_ex * m["ex_score"]
+    logger_info.info(f"[DEBUG] Merged after final score: {merged}")
     return list(merged.values())
 
 
-def rerank_chunks(query: str, chunks: list[dict], model) -> list[dict]:
+def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[Any, Any]] | list[Any]:
     """
     Uses an LLM to rerank retrieved chunks by relevance to the query.
 
@@ -126,32 +138,24 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[dict]:
 
     prompt = reranking_prompt(query, chunk_texts)
 
-    response = model.responses.create(
+    response = model.responses.parse(
         model=model.model_name,
         input=[{"role": "user", "content": prompt}],
         temperature=0.0,
         max_output_tokens=RetrievalConfig.RERANK_MAX_OUTPUT_TOKENS,
-        response_format={
-            "type": "json_schema",
-            "json_schema": {
-                "name": "rerank_scores",
-                "schema": {
-                    "type": "object",
-                    "patternProperties": {"^[0-9]+$": {"type": "number"}},
-                    "additionalProperties": False,
-                },
-            },
-        },
+        text_format=Reranked
     )
 
-    scores = response.output_parsed  # already a Python dict!
+    content = response.output_parsed.model_dump()
+    scores = json.loads(content['content'])
+    logger_info.info(f'[DEBUG] Rerank scores: {scores}')
 
     scored = []
-    for i, chunk in enumerate(chunks, start=1):
-        score = float(scores.get(str(i), 0.0))
-        scored.append((score, chunk))
 
-    return [c for _, c in sorted(scored, key=lambda x: x[0], reverse=True)]
+    for chunk in scores['passages']:
+        scored.append((chunk['score'], chunk['content']))
+
+    return [(s, c) for s, c in sorted(scored, key=lambda x: x[0], reverse=True)]
 
 
 def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
@@ -228,9 +232,10 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
             final_results = rerank_with_ensemble(
                 current_query, cosine_results, exact_results, model, top_k
             )
+            logger_info.info(f"[FINAL DEBUG]: {final_results}")
             if (
                 final_results
-                and final_results[0]["final_score"]
+                and final_results[0][0]
                 >= RetrievalConfig.LOW_CONF_THRESHOLD
             ):
                 break
@@ -261,12 +266,12 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
 
         logger_info.info(f"[retriever] {final_results}")
 
-        for idx, r in enumerate(final_results, 1):
-            logger_info.info(
-                f"[retriever] Rank {idx}: {r['final_score']:.3f} | {r['content'][:80]}..."
-            )
+        # for idx, r in enumerate(final_results, 1):
+        #     logger_info.info(
+        #         f"[retriever] Rank {idx}: {r['final_score']:.3f} | {r['content'][:80]}..."
+        #     )
 
-        return [r["content"] for r in final_results]
+        return [r[1] for r in final_results]
 
     except Exception as e:
         logger_error.error(f"[retriever] Exception: {e}", exc_info=True)
