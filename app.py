@@ -27,7 +27,8 @@ from config.config import LowTempModelConfig
 from utils.policy_setup import policy_prompt_builder
 from scripts.vector_store.retriever import retrieve_context
 from utils.prompt_builder import build_prompt
-from scripts.vector_store.search import EntityProcessor
+from scripts.vector_store.search import EntityProcessor, DocumentSearcher
+from scripts.vector_store.document_repository import DocumentsRepository
 
 
 ############################################################
@@ -73,8 +74,7 @@ if "models" not in st.session_state:
     init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
 
 if "ner_model" not in st.session_state:
-    st.session_state.ner_model = None # Initialize when the RAG button is selected
-    #st.session_state.ner_model = EntityProcessor() # Initialize at start for testing
+    st.session_state.ner_model = None 
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -88,6 +88,14 @@ if "persona" not in st.session_state:
 if "entities" not in st.session_state:
     st.session_state.entities = []
 
+if "mode" not in st.session_state:
+    st.session_state.mode = "Basic"
+
+if "rag_ready" not in st.session_state:
+    st.session_state.rag_ready = False
+
+if "mode_locked" not in st.session_state:
+    st.session_state.mode_locked = False
 
 # Add a default assistant welcome message (only once at the beginning)
 if len(st.session_state.messages) == 0:
@@ -154,6 +162,7 @@ if st.session_state.persona is None:
                 st.rerun()
 else:
     st.caption(f"Active persona: **{st.session_state.persona}**")
+    st.caption(f"Mode: **{st.session_state.mode}**")
     if st.session_state.entities:
         entities_display = ", ".join(st.session_state.entities)
         st.caption(f"Used entities for exact match: **{entities_display}**")
@@ -181,9 +190,9 @@ elif not st.session_state.disabled:
 
         # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
-        st.session_state.disabled = (
-            True  # Disable input to prevent multiple submissions
-        )
+        st.session_state.disabled = True
+        if not st.session_state.mode_locked:
+            st.session_state.mode_locked = True
         st.rerun()  # Rerun the app to update the chat display
 else:
     st.chat_input("Processing your message, please wait...", disabled=True)
@@ -242,15 +251,16 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     st.session_state.last_user_message = None
                     st.rerun()
 
-            context_chunks = retrieve_context(st.session_state.last_user_message)
-            rag_prompt = build_prompt(
-                context_chunks, st.session_state.last_user_message, current_prompt
-            )
+            if st.session_state.mode == "RAG":
+                context_chunks = retrieve_context(st.session_state.last_user_message)
+                prompt_to_answer = build_prompt(context_chunks, st.session_state.last_user_message, current_prompt)
+            else:
+                prompt_to_answer = current_prompt
 
             reply = process_question(
                 st.session_state.last_user_message,
                 st.session_state.models,
-                rag_prompt,
+                prompt_to_answer,
                 st.session_state.messages,
             )
             # test with commented rows
@@ -276,6 +286,41 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
 #  Sidebar: Reset session
 with st.sidebar:
+    st.subheader("Mode")
+
+    locked = st.session_state.get("mode_locked", False)
+    current_mode = st.session_state.mode
+
+    chosen = st.radio(
+        "Select:",
+        options=["Basic", "RAG"],
+        index=0 if current_mode == "Basic" else 1,
+        disabled=locked,
+    )    
+    
+    if locked:
+        st.caption("Mode is locked for this conversation. To change it, start a new conversation.")
+    else:
+        if chosen != current_mode:
+            st.session_state.mode = chosen
+
+    if st.session_state.mode == "RAG" and not st.session_state.rag_ready:
+        try:
+            st.session_state.rag_repo = DocumentsRepository()
+            st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
+        except Exception:
+            st.session_state.rag_repo = None
+            st.session_state.searcher = None
+
+        if st.session_state.ner_model is None:
+            try:
+                st.session_state.ner_model = EntityProcessor()
+            except Exception:
+                st.session_state.ner_model = None
+
+        st.session_state.rag_ready = True
+
+
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
 
@@ -290,6 +335,14 @@ with st.sidebar:
         st.session_state.last_user_message = None
         st.session_state.new_session_started = True
         st.session_state.persona = None
+
+        st.session_state.mode_locked = False
+        st.session_state.mode = "Basic"
+        st.session_state.rag_ready = False
+        st.session_state.rag_repo = None
+        st.session_state.searcher = None
+        st.session_state.ner_model = None
+
         st.rerun()
 
     # Change persona buttons (visible only after a persona is selected, refactored)
