@@ -11,7 +11,7 @@ The chatbot processes user input and generates responses using a custom function
 import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
-from scripts.vector_store.coverage_answer import coverage_answer_builder
+from components.coverage_answer import coverage_answer_builder
 from utils.chat_utils import process_question, init_chatbot, check_tone, answer_question
 from utils.persona_change_checker import check_persona_change
 from utils.prompt_utils import (
