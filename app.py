@@ -319,6 +319,7 @@ with st.sidebar:
                 st.session_state.ner_model = None
 
         st.session_state.rag_ready = True
+        st.rerun()
 
 
     st.subheader("🧹 Session Controls")
