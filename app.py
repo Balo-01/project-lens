@@ -345,6 +345,7 @@ with st.sidebar:
                 st.session_state.ner_model = None
 
         st.session_state.rag_ready = True
+        st.rerun()
 
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")

@@ -1,7 +1,7 @@
 import json
 from typing import Any
 
-from scripts.vector_store.search import DocumentSearcher, EntityProcessor
+from scripts.vector_store.search import DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
 from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
@@ -255,8 +255,7 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
         list[dict]: Reranked chunks with metadata and scores.
     """
     try:
-        processor = EntityProcessor()
-        ner_result = processor.retrieve_and_mask_entities(user_input)
+        ner_result = st.session_state.ner_model.retrieve_and_mask_entities(user_input)
         masked_input = ner_result["masked_text"]
 
         searcher = DocumentSearcher(DocumentsRepository())
