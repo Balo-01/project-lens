@@ -8,10 +8,10 @@ The chatbot processes user input and generates responses using a custom function
 # Imports #
 ############################################################
 
-
 import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
+from scripts.vector_store.coverage_answer import coverage_answer_builder
 from utils.chat_utils import process_question, init_chatbot, check_tone, answer_question
 from utils.persona_change_checker import check_persona_change
 from utils.prompt_utils import (
@@ -27,22 +27,18 @@ from config.config import LowTempModelConfig
 from utils.policy_setup import policy_prompt_builder
 from scripts.vector_store.retriever import retrieve_context
 from utils.prompt_builder import build_prompt
-from scripts.vector_store.search import EntityProcessor
 
 
 ############################################################
 # Page Configuration #
 ############################################################
 
-# Set the page title in browser tab
 st.set_page_config(page_title="Chatbot")
-
-# Display the main title on the page
 st.title("ProjectLens Chatbot")
 
 
 ############################################################
-# Session State for message history #
+# Session State Initialization #
 ############################################################
 
 if "session_id" not in st.session_state:
@@ -69,12 +65,8 @@ if "messages_loaded" not in st.session_state:
     st.session_state.messages_loaded = True
 
 if "models" not in st.session_state:
-    init_chatbot(place='basic')
-    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
-
-if "ner_model" not in st.session_state:
-    st.session_state.ner_model = None # Initialize when the RAG button is selected
-    #st.session_state.ner_model = EntityProcessor() # Initialize at start for testing
+    init_chatbot(place="basic")
+    init_chatbot(mcnf=LowTempModelConfig(), place="low_temp")
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -88,26 +80,43 @@ if "persona" not in st.session_state:
 if "entities" not in st.session_state:
     st.session_state.entities = []
 
+if "last_context" not in st.session_state:
+    st.session_state.last_context = []
 
-# Add a default assistant welcome message (only once at the beginning)
+
+############################################################
+# Default Assistant Welcome Message #
+############################################################
+
 if len(st.session_state.messages) == 0:
     welcome = {"role": "assistant", "content": PERSONA_WELCOME}
     st.session_state.messages.append(welcome)
     save_message(st.session_state.session_id, "assistant", welcome["content"])
 
+
 ############################################################
-# Chat Loop & Display #
+# Display Chat History #
 ############################################################
 
 for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):  # Chat bubbles depending on role
-        st.markdown(msg["content"])  # Display the content of the message
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+# Dacă ultimul mesaj e coverage -> reafișăm UI-ul la rerun
+if st.session_state.messages and st.session_state.messages[-1]["role"] == "assistant":
+    last_msg = st.session_state.messages[-1]["content"]
+    if ("Answer:" in last_msg or "coverage" in last_msg.lower()) and st.session_state.last_context:
+        coverage_answer_builder(
+            query=st.session_state.last_user_message or "",
+            retrieved_chunks=st.session_state.last_context,
+            persona=st.session_state.persona
+        )
+
 
 ############################################################
-# Persona Option
+# Persona Configuration #
 ############################################################
 
-# Helper: persona config mapping
 PERSONA_CONFIG = {
     Persona.POLICYHOLDER: {
         "label": "Policyholder",
@@ -139,6 +148,10 @@ def set_persona(persona):
     )
 
 
+############################################################
+# Persona Selector #
+############################################################
+
 if st.session_state.persona is None:
     cols = st.columns([1, 2, 2, 2, 1])
     for idx, persona in enumerate(PERSONA_CONFIG.keys(), start=1):
@@ -146,10 +159,7 @@ if st.session_state.persona is None:
             if st.button(PERSONA_CONFIG[persona]["label"]):
                 set_persona(persona)
                 st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": PERSONA_CONFIG[persona]["greeting"],
-                    }
+                    {"role": "assistant", "content": PERSONA_CONFIG[persona]["greeting"]}
                 )
                 st.rerun()
 else:
@@ -158,40 +168,34 @@ else:
         entities_display = ", ".join(st.session_state.entities)
         st.caption(f"Used entities for exact match: **{entities_display}**")
 
+
 ############################################################
-# Handling new user input & response processing #
+# Handling New User Input #
 ############################################################
 
 if st.session_state.get("new_session_started"):
     st.success("✅ New conversation started.")
     del st.session_state["new_session_started"]
 
-# When the app is not currently processing, show an enabled chat input.
 if st.session_state.persona is None:
     st.chat_input("Please select a persona above to start chatting.", disabled=True)
 elif not st.session_state.disabled:
-    prompt = st.chat_input(
-        "Type your message...", disabled=False
-    )  # Prompt for user input
-
+    prompt = st.chat_input("Type your message...", disabled=False)
     if prompt:
-        # Save user's message to the session state
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
-
-        # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
-        st.session_state.disabled = (
-            True  # Disable input to prevent multiple submissions
-        )
-        st.rerun()  # Rerun the app to update the chat display
+        st.session_state.disabled = True
+        st.rerun()
 else:
     st.chat_input("Processing your message, please wait...", disabled=True)
 
-    # Assistant reply area
-    # Process the last user message if input is disabled
+
+############################################################
+# Process User Message #
+############################################################
+
 if st.session_state.disabled and st.session_state.last_user_message:
-    # Determine the system prompt based on the selected persona (refactored)
     persona_value_map = {p.value: p for p in PERSONA_CONFIG}
     persona_obj = persona_value_map.get(st.session_state.persona)
     if persona_obj:
@@ -204,9 +208,8 @@ if st.session_state.disabled and st.session_state.last_user_message:
         current_prompt = st.session_state.system_prompt
 
     with st.chat_message("assistant"):
-        container = st.empty()  # Reserve a container to stream the reply
         with st.spinner("Thinking..."):
-            # --- Persona change detection (runs before guardrails & routing) ---
+            # Persona change detection
             persona_decision = check_persona_change(
                 model=st.session_state.models.get("low_temp"),
                 user_text=st.session_state.last_user_message,
@@ -214,11 +217,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 answer_function=answer_question,
             )
 
-            # If user asked to change persona, switch and short-circuit this turn
             if str(persona_decision).upper().startswith("YES:"):
                 target = str(persona_decision).split(":", 1)[1].strip()
                 persona_value_map = {p.value: p for p in PERSONA_CONFIG}
-                # map label back to enum by name
                 target_enum = None
                 for enum_key in persona_value_map.values():
                     if enum_key.name.upper() == target:
@@ -226,12 +227,8 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         break
                 if target_enum is not None:
                     set_persona(target_enum)
-                    # Announce the change using configured message
                     st.session_state.messages.append(
-                        {
-                            "role": "assistant",
-                            "content": PERSONA_CONFIG[target_enum]["changing"],
-                        }
+                        {"role": "assistant", "content": PERSONA_CONFIG[target_enum]["changing"]}
                     )
                     save_message(
                         st.session_state.session_id,
@@ -242,49 +239,49 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     st.session_state.last_user_message = None
                     st.rerun()
 
+            # Retrieve context
             context_chunks = retrieve_context(st.session_state.last_user_message)
-            rag_prompt = build_prompt(
-                context_chunks, st.session_state.last_user_message, current_prompt
-            )
+            st.session_state.last_context = context_chunks  # 🔑 salvăm contextul pentru rerun
 
-            reply = process_question(
-                st.session_state.last_user_message,
-                st.session_state.models,
-                rag_prompt,
-                st.session_state.messages,
-            )
-            # test with commented rows
-#            reply = st.session_state.ner_model.retrieve_and_mask_entities(
-#                text=st.session_state.last_user_message,
-#                save_entities=True
-#            ).get("masked_text", "")
-        container.markdown(reply) # Display the assistant’s response
+            # Coverage-specific path
+            if "cover" in st.session_state.last_user_message.lower():
+                reply = coverage_answer_builder(
+                    query=st.session_state.last_user_message,
+                    retrieved_chunks=context_chunks,
+                    persona=st.session_state.persona,
+                )
+            else:
+                rag_prompt = build_prompt(
+                    context_chunks, st.session_state.last_user_message, current_prompt
+                )
+                reply = process_question(
+                    st.session_state.last_user_message,
+                    st.session_state.models,
+                    rag_prompt,
+                    st.session_state.messages,
+                )
+                st.markdown(reply, unsafe_allow_html=True)
 
-        verdict = check_tone(
-            reply=reply,
-            models=st.session_state.models,
-            persona=persona_obj,
-            messages=st.session_state.messages,
-        )
-
+    # Salvăm verdictul/raspunsul în istoric
     st.session_state.messages.append({"role": "assistant", "content": reply})
     save_message(st.session_state.session_id, "assistant", reply)
-
-    st.session_state.disabled = False  # Re-enable input after processing
+    st.session_state.disabled = False
     st.session_state.last_user_message = None
     st.rerun()
 
-#  Sidebar: Reset session
+
+############################################################
+# Sidebar Controls #
+############################################################
+
 with st.sidebar:
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
 
     if st.sidebar.button("🔄 Start new conversation"):
-        # Creates new session id and resets messages
         st.session_state.session_id = str(uuid.uuid4())
         st.session_state.messages = [{"role": "assistant", "content": PERSONA_WELCOME}]
         save_message(st.session_state.session_id, "assistant", PERSONA_WELCOME)
-
         st.session_state.messages_loaded = True
         st.session_state.disabled = False
         st.session_state.last_user_message = None
@@ -292,7 +289,6 @@ with st.sidebar:
         st.session_state.persona = None
         st.rerun()
 
-    # Change persona buttons (visible only after a persona is selected, refactored)
     if st.session_state.persona is not None:
         st.subheader("Change persona")
         persona_value_map = {p.value: p for p in PERSONA_CONFIG}

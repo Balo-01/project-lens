@@ -18,19 +18,7 @@ class Reranked(BaseModel):
 
 
 def rewrite_query(original_query: str, model) -> str:
-    """
-    Uses an LLM to rewrite a query into a more search-friendly form.
-
-    The function sends the original query to the model with a rewrite prompt,
-    requesting a clearer, keyword-rich version of the query for improved retrieval.
-
-    Args:
-        original_query (str): The user’s original query.
-        model: The LLM model instance used for rewriting.
-
-    Returns:
-        str: The rewritten query string (or the original if no model is available).
-    """
+    """Rewrite query using LLM for better retrieval."""
     if not model:
         return original_query  # fallback
 
@@ -45,19 +33,8 @@ def rewrite_query(original_query: str, model) -> str:
 
 
 def normalize_scores(exact_results: list[dict]) -> list[dict]:
-    """
-    Normalizes integer-based exact-match scores to the range [0,1].
-
-    The maximum score across all results is used as the denominator.
-    If the results list is empty, it is returned unchanged.
-
-    Args:
-        exact_results (list[dict]): List of results with raw integer "score" values.
-
-    Returns:
-        list[dict]: Same results with an added "norm_score" key scaled to [0,1].
-    """
-    if not exact_results:  # handle empty case
+    """Normalize exact match scores to [0,1]."""
+    if not exact_results:
         return []
     max_score = max(r["count"] for r in exact_results) or 1
     for r in exact_results:
@@ -71,60 +48,41 @@ def merge_results(
     w_cos=RetrievalConfig.COSINE_WEIGHT,
     w_ex=RetrievalConfig.EXACT_WEIGHT,
 ):
-    """
-    Merges cosine-similarity and exact-match results into a unified score.
-
-    Each chunk is given two scores (cosine and normalized exact), and a weighted
-    sum is computed to produce the final ensemble score. Missing values are treated as 0.
-
-    Args:
-        cosine_results (list[dict]): Cosine similarity results with "score" values.
-        exact_results (list[dict]): Exact-match results with "norm_score" values.
-        w_cos (float, optional): Weight for cosine similarity. Defaults to RetrievalConfig.COSINE_WEIGHT.
-        w_ex (float, optional): Weight for exact-match score. Defaults to RetrievalConfig.EXACT_WEIGHT.
-
-    Returns:
-        list[dict]: Merged results with combined "final_score".
-    """
+    """Merge cosine and exact match scores into one final_score."""
     merged = {}
-    # cosine
+    # cosine results
     for r in cosine_results:
         merged[r["chunk_id"]] = {
             "content": r["content"],
-            "cos_score": r["cosine_score"],
+            "document_source": r.get("document_source", "Unknown"),
+            "chunk_id": r["chunk_id"],
+            "chunk_metadata": r.get("chunk_metadata", {}),
+            "cosine_score": r["cosine_score"],
             "ex_score": 0.0,
         }
-    # exact
+    # exact results
     for r in exact_results:
         if r["chunk_id"] in merged:
             merged[r["chunk_id"]]["ex_score"] = r["norm_score"]
         else:
             merged[r["chunk_id"]] = {
                 "content": r["content"],
-                "cos_score": 0.0,
+                "document_source": r.get("document_source", "Unknown"),
+                "chunk_id": r["chunk_id"],
+                "chunk_metadata": r.get("chunk_metadata", {}),
+                "cosine_score": 0.0,
                 "ex_score": r["norm_score"],
             }
     # weighted score
     for m in merged.values():
-        m["final_score"] = w_cos * m["cos_score"] + w_ex * m["ex_score"]
+        m["final_score"] = w_cos * m["cosine_score"] + w_ex * m["ex_score"]
     return list(merged.values())
 
 
-def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[Any, Any]] | list[Any]:
+def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, dict]]:
     """
-    Uses an LLM to rerank retrieved chunks by relevance to the query.
-
-    The chunks are presented to the model in a structured prompt, and the model
-    is asked to assign numerical relevance scores. The scores are returned as JSON
-    and applied to reorder the chunks.
-
-    Args:
-        query (str): The user’s query.
-        chunks (list[dict]): Candidate chunks to be reranked.
-        model: The LLM model instance used for reranking.
-
-    Returns:
-        list[dict]: The chunks sorted by descending model-assigned relevance scores.
+    Rerank retrieved chunks by relevance using LLM.
+    Return list of (score, chunk_dict) instead of losing metadata.
     """
     if not chunks:
         return []
@@ -147,56 +105,32 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[Any, Any]
     scores = json.loads(content['content'])
 
     scored = []
-    for chunk in scores['passages']:
-        scored.append((chunk['score'], chunk['content']))
+    for chunk in chunks:
+        score_entry = next(
+            (p for p in scores['passages'] if p['content'] == chunk['content']),
+            None
+        )
+        score_val = score_entry['score'] if score_entry else 0.0
+        scored.append((score_val, chunk))
 
-    return [(s, c) for s, c in sorted(scored, key=lambda x: x[0], reverse=True)]
+    return sorted(scored, key=lambda x: x[0], reverse=True)
 
 
 def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
     """
-    Applies ensemble scoring and LLM reranking to produce final ranked chunks.
-
-    Cosine and exact results are normalized and merged using weighted ensemble scoring.
-    The top candidates are then overfetched and reranked with an LLM for refined ordering.
-
-    Args:
-        query (str): The user’s query.
-        cosine_results (list[dict]): Cosine similarity search results.
-        exact_results (list[dict]): Exact match search results.
-        model: The LLM model instance used for reranking.
-        top_k (int, optional): Number of final results to return. Defaults to 5.
-
-    Returns:
-        list[dict]: Final reranked chunks.
+    Combine cosine + exact results, rerank with LLM and return final candidates.
     """
-    # normalize
     exact_results = normalize_scores(exact_results)
-    # merge
     combined = merge_results(cosine_results, exact_results)
-    # sort
     combined_sorted = sorted(combined, key=lambda x: x["final_score"], reverse=True)
-    # overfetch + rerank with LLM
     overfetch = combined_sorted[: top_k * RetrievalConfig.RERANK_OVERFETCH_MULTIPLIER]
     reranked = rerank_chunks(query, overfetch, model)
     return reranked[:top_k]
 
 
-def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
+def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
     """
-    Retrieves relevant document chunks using semantic similarity, exact match, and reranking.
-
-    The input is first processed with a Named Entity Recognition (NER) pipeline to mask entities.
-    Both cosine similarity and exact match retrieval are performed and merged into an ensemble score.
-    If the results are weak, the query may be rewritten (up to a max number of attempts).
-    Finally, the merged results are reranked with an LLM for optimal ordering.
-
-    Args:
-        user_input (str): The user’s query or message.
-        top_k (int, optional): Number of final chunks to return. Defaults to 5.
-
-    Returns:
-        list[str]: List of retrieved and reranked context chunks.
+    Retrieve relevant chunks with metadata (content, doc name, page, scores).
     """
     try:
         processor = EntityProcessor()
@@ -208,20 +142,17 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
             masked_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
         )
 
-        logger_info.info(f'[DEBUG] ner_result: {ner_result}')
-        
         exact_results = []
         for entity in ner_result["entities"]:
-            exact_list = searcher.search_exact(entity['text'], top_k * RetrievalConfig.OVERFETCH_MULTIPLIER)
-            for dict in exact_list:
-                exact_results.append(dict)  # flatten list of lists
+            exact_list = searcher.search_exact(
+                entity['text'], top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
+            )
+            for d in exact_list:
+                exact_results.append(d)
 
         model = st.session_state.models.get("low_temp")
 
-        logger_info.info(f"[retriever] Cosine hits: {cosine_results}")
-        logger_info.info(f"[retriever] Exact hits: {exact_results}")
-
-        # Ensemble + initial rerank, with query rewrites if low-confidence
+        # ensemble + possible rewrites
         attempts = 0
         current_query = user_input
         final_results = []
@@ -229,15 +160,10 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
             final_results = rerank_with_ensemble(
                 current_query, cosine_results, exact_results, model, top_k
             )
-            if (
-                final_results
-                and final_results[0][0]
-                >= RetrievalConfig.LOW_CONF_THRESHOLD
-            ):
+            if final_results and final_results[0][0] >= RetrievalConfig.LOW_CONF_THRESHOLD:
                 break
             if attempts == RetrievalConfig.MAX_REWRITES:
                 break
-            # Rewrite query and try again
             rewritten = rewrite_query(current_query, model)
             logger_info.info(f"[retriever] Triggered query rewrite → {rewritten}")
             current_query = rewritten
@@ -249,21 +175,20 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[str]:
             )
             attempts += 1
 
-        # Debug logs
-        logger_info.info(f"[retriever] Original: {user_input}")
-        logger_info.info(f"[retriever] Masked: {masked_input}")
-        if ner_result["entities"]:
-            logger_info.info(
-                "[retriever] Entities: "
-                + ", ".join(
-                    f"{e['text']} ({e['type']})" for e in ner_result["entities"]
-                )
-            )
+        # build structured results
+        results = []
+        for score, chunk in final_results:
+            results.append({
+            "content": chunk.get("content", ""),
+            "document_source": chunk.get("document_source", "Unknown"),
+            "chunk_id": chunk.get("chunk_id", None),
+            "chunk_metadata": chunk.get("chunk_metadata", {}),
+            "cosine_score": chunk.get("cosine_score", None), 
+            "rerank_score": score                               
+        })
 
-        logger_info.info(f"[retriever] {final_results}")
 
-
-        return [r[1] for r in final_results]
+        return results
 
     except Exception as e:
         logger_error.error(f"[retriever] Exception: {e}", exc_info=True)
