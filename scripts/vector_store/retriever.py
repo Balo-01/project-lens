@@ -17,6 +17,10 @@ class Reranked(BaseModel):
     score: float
 
 
+class RerankedList(BaseModel):
+    passages: list[Reranked]
+
+
 def rewrite_query(original_query: str, model) -> str:
     """
     Uses an LLM to rewrite a query into a more search-friendly form.
@@ -140,14 +144,15 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[Any, Any]
         input=[{"role": "user", "content": prompt}],
         temperature=0.0,
         max_output_tokens=RetrievalConfig.RERANK_MAX_OUTPUT_TOKENS,
-        text_format=Reranked
+        text_format=RerankedList
     )
 
     content = response.output_parsed.model_dump()
-    scores = json.loads(content['content'])
+
+    scores = content['passages']
 
     scored = []
-    for chunk in scores['passages']:
+    for chunk in scores:
         scored.append((chunk['score'], chunk['content']))
 
     return [(s, c) for s, c in sorted(scored, key=lambda x: x[0], reverse=True)]
