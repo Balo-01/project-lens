@@ -250,7 +250,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 )
             else:
                 if st.session_state.mode == "RAG":
-                    prompt_to_answer = build_prompt(context_chunks, st.session_state.last_user_message, current_prompt)
+                    only_text_chunks = [c["content"] for c in context_chunks]
+                    prompt_to_answer = build_prompt(only_text_chunks, st.session_state.last_user_message, current_prompt)
+
                 else:
                     prompt_to_answer = current_prompt
 
