@@ -10,7 +10,6 @@ if "tooltip_css" not in st.session_state:
       font-weight: 500;
       color: #2c3e50;
     }
-
     .tooltip .tooltiptext {
       visibility: hidden;
       width: max-content;
@@ -29,7 +28,6 @@ if "tooltip_css" not in st.session_state:
       transition: opacity 0.3s;
       font-size: 0.85em;
     }
-
     .tooltip:hover .tooltiptext {
       visibility: visible;
       opacity: 1;
@@ -40,12 +38,6 @@ if "tooltip_css" not in st.session_state:
 
 
 def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) -> str:
-    """
-    Build a Yes/No + conditions style answer for coverage queries.
-    Uses CSS tooltips for metadata + expanders for full content.
-    Returns only the verdict text for chat history.
-    """
-
     if not retrieved_chunks:
         return (
             "❓ I couldn’t find a clear answer in the available documents. "
@@ -61,7 +53,6 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
         elif "exclude" in text or "not covered" in text:
             coverage_no.append(chunk)
 
-    # Verdict
     if coverage_yes and not coverage_no:
         verdict = "✅ Yes, this coverage is included."
         conditions = coverage_yes
@@ -72,36 +63,32 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
         verdict = "⚖️ It depends – some conditions or exclusions may apply."
         conditions = retrieved_chunks
 
-    # Persona intro
     intro = {
         "POLICYHOLDER": "Here’s what I found, step by step:\n\n",
         "PROSPECT": "",
         "BROKER": "Professional summary of coverage terms:\n\n",
     }.get(persona, "")
 
-    # Verdict text 
     verdict_text = (
         f"{intro}**Answer:** {verdict}\n\n"
         "_Disclaimer: General info only, not a binding coverage decision._"
     )
 
-    # UI (tooltips + expanders)
     st.markdown("### Supporting references")
     for c in conditions:
         source = c.get("document_source", "Unknown document")
         cid = c.get("chunk_id", "?")
         page = c.get("chunk_metadata", {}).get("page", "?")
         cosine = c.get("cosine_score", None)
-        final_score = c.get("final_score", None)
+        ensemble = c.get("ensemble_score", None)
         snippet = c.get("content", "")
 
         tooltip = f"Doc: {source} | Chunk {cid} | Page {page}"
         if cosine is not None:
-            tooltip += f" | Cosine Score {cosine:.2f}"
-        if final_score is not None:
-            tooltip += f" | Final Score {final_score:.2f}"
+            tooltip += f" | Cosine {cosine:.2f}"
+        if ensemble is not None:
+            tooltip += f" | Ensemble {ensemble:.2f}"
 
-        # Tooltip inline
         st.markdown(
             f"""
             <div class="tooltip">📄 {source} (Chunk {cid})
@@ -111,13 +98,11 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
             unsafe_allow_html=True
         )
 
-        # Expander for details
-        title = f"See details from {source} (Chunk {cid}, Page {page})"
-        with st.expander(title):
+        with st.expander(f"See details from {source} (Chunk {cid}, Page {page})"):
             if cosine is not None:
                 st.markdown(f"**Cosine Score:** {cosine:.2f}")
-            if final_score is not None:
-                st.markdown(f"**Final Score:** {final_score:.2f}")
+            if ensemble is not None:
+                st.markdown(f"**Ensemble Score:** {ensemble:.2f}")
             st.markdown("---")
             st.markdown(snippet)
 

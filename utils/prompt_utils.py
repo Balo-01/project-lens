@@ -101,5 +101,7 @@ def reranking_prompt(query: str, chunk_texts: str) -> str:
     1. Evaluate each passage for its relevance to the query.
     2. Assign a relevance score from 1 (least relevant) to 10 (most relevant) to each passage.
 
-    Ensure that your JSON is properly formatted.
+    ALWAYS RESPECT THE GIVEN CLASS
+    Ensure that your JSON is properly formatted. The output will be a list of JSON objects that respects the given class.
+    Don't include any trailing score, just the list with the key passages.
     """
