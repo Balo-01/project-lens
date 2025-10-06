@@ -86,25 +86,37 @@ def rewrite_prompt(original_query: str) -> str:
     """
 
 def reranking_prompt(query: str, chunk_texts: str) -> str:
-    """Generate a prompt to rerank retrieved chunks by relevance."""
-    return f"""
-    You are given a query and a set of candidate passages.
-
-    Your task is to rank the passages based on their relevance to the query.
-
-    Query: "{query}"
-
-    Passages:
-    {chunk_texts}
-
-    Instructions:
-    1. Evaluate each passage for its relevance to the query.
-    2. Assign a relevance score from 1 (least relevant) to 10 (most relevant) to each passage.
-
-    ALWAYS RESPECT THE GIVEN CLASS
-    Ensure that your JSON is properly formatted. The output will be a list of JSON objects that respects the given class.
-    Don't include any trailing score, just the list with the key passages.
     """
+    Generate a clean, structured prompt for reranking retrieved chunks.
+    Forces the LLM to return valid JSON without markdown formatting.
+    """
+    return f"""
+You are an AI reranker. You will receive a user query and a list of passages.
+
+Your job is to assign a relevance score from 1 (least relevant) to 10 (most relevant)
+for each passage based on how well it helps answer the query.
+
+Return ONLY valid JSON (no markdown, no code blocks). The JSON must match this exact format:
+
+{{
+  "passages": [
+    {{"content": "...", "score": number}},
+    ...
+  ]
+}}
+
+Query:
+"{query}"
+
+Passages:
+{chunk_texts}
+
+Rules:
+- Never wrap the output in ```json or ``` code fences.
+- Do not include any commentary or text outside the JSON.
+- Keep "content" text unchanged, only add the "score".
+"""
+
 
 RAG_EXTRA_INSTRUCTIONS = """
 If the user asks about coverage (e.g. "Does car insurance cover windscreen?"):
