@@ -87,8 +87,8 @@ def rewrite_prompt(original_query: str) -> str:
 
 def reranking_prompt(query: str, chunk_texts: str) -> str:
     """
-    Generate a clean, structured prompt for reranking retrieved chunks.
-    Forces the LLM to return valid JSON without markdown formatting.
+    Generate a clean prompt for LLM-based reranking.
+    Forces the model to respond with strict JSON only.
     """
     return f"""
 You are an AI reranker. You will receive a user query and a list of passages.
@@ -96,7 +96,8 @@ You are an AI reranker. You will receive a user query and a list of passages.
 Your job is to assign a relevance score from 1 (least relevant) to 10 (most relevant)
 for each passage based on how well it helps answer the query.
 
-Return ONLY valid JSON (no markdown, no code blocks). The JSON must match this exact format:
+Return ONLY valid JSON (no markdown, no code fences, no explanations).
+The JSON must match this exact format:
 
 {{
   "passages": [
@@ -112,10 +113,11 @@ Passages:
 {chunk_texts}
 
 Rules:
-- Never wrap the output in ```json or ``` code fences.
-- Do not include any commentary or text outside the JSON.
-- Keep "content" text unchanged, only add the "score".
+- Do not include any text before or after the JSON.
+- Do not use ```json or ``` formatting.
+- Keep passage texts unchanged; only add "score".
 """
+
 
 
 RAG_EXTRA_INSTRUCTIONS = """

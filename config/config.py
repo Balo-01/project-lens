@@ -105,7 +105,7 @@ class RetrievalConfig:
 
     # Reranker params
     RERANK_OVERFETCH_MULTIPLIER = 2
-    RERANK_MAX_OUTPUT_TOKENS = 500
+    RERANK_MAX_OUTPUT_TOKENS = 2000
 
     # Rewrite params
     REWRITE_TEMPERATURE = 0.3

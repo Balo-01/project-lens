@@ -127,95 +127,95 @@ def merge_results(
 
 def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, dict]]:
     """
-    Uses an LLM to rerank retrieved chunks by relevance.
-    Handles both OpenAI Responses API and LangChain Chat models.
-    Cleans Markdown formatting from model outputs before parsing JSON.
+    Uses an LLM to rerank retrieved chunks by relevance to the query.
+    Stable version using Structured Outputs (responses.parse with Pydantic).
+    - Keeps logging for observability.
+    - Maps passages returned by the LLM back to the original chunk dicts.
+    - Falls back to ensemble ordering if parsing fails or no matches are found.
 
     Args:
-        query (str): The user query.
-        chunks (list[dict]): List of chunks to rerank.
-        model: The reranker model instance.
+        query (str): The user’s query.
+        chunks (list[dict]): Candidate chunks to be reranked.
+        model: The LLM model instance used for reranking (must support responses.parse).
 
     Returns:
-        list[tuple[float, dict]]: List of (score, chunk) tuples sorted by score.
+        list[tuple[float, dict]]: (score, chunk_dict) sorted desc by score.
     """
     if not chunks:
         logger_info.info("[rerank_chunks] No chunks to rerank.")
         return []
-    if not model:
-        logger_error.error("[rerank_chunks] Model is None — skipping rerank.")
-        return [(0.0, c) for c in chunks]
+    if not model or not hasattr(model, "responses"):
+        logger_error.error("[rerank_chunks] Model missing or does not support structured outputs — skipping rerank.")
+        return sorted(
+            [(c.get("final_score", 0.0), c) for c in chunks],
+            key=lambda x: x[0],
+            reverse=True
+        )
 
-    # Build rerank prompt
-    chunk_texts = "\n".join(f"[{i}] {chunk['content']}" for i, chunk in enumerate(chunks, start=1))
+    chunk_texts = "\n".join(
+        f"[{i}] {chunk.get('content','')[:800]}"
+        for i, chunk in enumerate(chunks, start=1)
+    )
     prompt = reranking_prompt(query, chunk_texts)
-    logger_info.info(f"[rerank_chunks] Prompt sent to LLM: {prompt[:250]}...")
-
-    scores = []
-    text_output = ""
+    logger_info.info(f"[rerank_chunks] Prompt sent to LLM (first 250 chars): {prompt[:250]}...")
 
     try:
-        # Handle model type
-        if hasattr(model, "responses"):  # OpenAI Responses API
-            response = model.responses.create(
-                model=model.model_name,
-                input=[{"role": "user", "content": prompt}],
-                temperature=0.0,
-                max_output_tokens=RetrievalConfig.RERANK_MAX_OUTPUT_TOKENS,
-            )
-            text_output = getattr(response, "output_text", "").strip()
-        else:  # LangChain model
-            response = model.invoke(prompt)
-            text_output = getattr(response, "content", str(response)).strip()
-
-        # Clean Markdown formatting
-        text_output = (
-            text_output.replace("```json", "")
-            .replace("```", "")
-            .replace("json", "", 1)
-            .strip()
+        response = model.responses.parse(
+            model=model.model_name,
+            input=[{"role": "user", "content": prompt}],
+            temperature=0.0,
+            max_output_tokens=RetrievalConfig.RERANK_MAX_OUTPUT_TOKENS,
+            text_format=RerankedList,
         )
 
-        logger_info.info(f"[rerank_chunks] Raw LLM output: {text_output[:400]}")
+        parsed: RerankedList = response.output_parsed
+        passages: list[Reranked] = parsed.passages or []
+        logger_info.info(f"[rerank_chunks] Parsed {len(passages)} passages from LLM structured output.")
 
-        try:
-            parsed = json.loads(text_output)
-        except json.JSONDecodeError:
-            logger_error.error(f"[rerank_chunks] Invalid JSON from LLM: {text_output[:400]}")
-            parsed = {}
+        def normalize(text: str) -> str:
+            return " ".join((text or "").lower().split())
 
-        # Extract scores
-        if isinstance(parsed, dict) and "passages" in parsed:
-            scores = parsed["passages"]
-        elif isinstance(parsed, list):
-            scores = parsed
-        else:
-            logger_error.error(f"[rerank_chunks] Unexpected JSON structure: {parsed}")
-            scores = []
+        PREFIX = 120
+        bucket: dict[str, list[dict]] = {}
+        for ch in chunks:
+            key = normalize(ch.get("content", "")[:PREFIX])
+            bucket.setdefault(key, []).append(ch)
+
+        scored: list[tuple[float, dict]] = []
+        used_ids = set()
+
+        for p in passages:
+            key = normalize(p.content[:PREFIX])
+            candidates = bucket.get(key, [])
+            # choose first unmatched candidate
+            chosen = None
+            for cand in candidates:
+                cid = cand.get("chunk_id")
+                if cid is None or cid not in used_ids:
+                    chosen = cand
+                    if cid is not None:
+                        used_ids.add(cid)
+                    break
+            if chosen is None and candidates:
+                chosen = candidates[0]
+            if chosen is not None:
+                scored.append((float(p.score or 0.0), chosen))
+
+        if not scored:
+            logger_error.error("[rerank_chunks] No passages mapped back to chunks. Falling back to ensemble order.")
+            scored = [(c.get("final_score", 0.0), c) for c in chunks]
+
+        logger_info.info(f"[rerank_chunks] Generated scored list: {[(s, len(c.get('content',''))) for s, c in scored]}")
+        return sorted(scored, key=lambda x: x[0], reverse=True)
 
     except Exception as e:
-        logger_error.error(f"[rerank_chunks] Exception during rerank: {e}", exc_info=True)
-        scores = []
+        logger_error.error(f"[rerank_chunks] Structured parsing failed: {e}", exc_info=True)
+        fallback = [(c.get("final_score", 0.0), c) for c in chunks]
+        logger_info.info(f"[rerank_chunks] Fallback ensemble produced {len(fallback)} items.")
+        return sorted(fallback, key=lambda x: x[0], reverse=True)
 
-    # Match chunks with their scores
-    def normalize(text: str) -> str:
-        return " ".join(text.lower().split())
 
-    scored = []
-    for chunk in chunks:
-        entry = next(
-            (
-                p for p in scores
-                if normalize(p.get("content", "")[:120]) in normalize(chunk["content"])
-                or normalize(chunk["content"][:120]) in normalize(p.get("content", ""))
-            ),
-            None
-        )
-        score_val = entry.get("score", 0.0) if entry else 0.0
-        scored.append((score_val, chunk))
 
-    logger_info.info(f"[rerank_chunks] Generated scored list: {[(s, len(c['content'])) for s, c in scored]}")
-    return sorted(scored, key=lambda x: x[0], reverse=True)
 
 
 def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
