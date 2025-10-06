@@ -37,45 +37,22 @@ if "tooltip_css" not in st.session_state:
     st.session_state.tooltip_css = True
 
 
-def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) -> str:
-    if not retrieved_chunks:
-        return (
-            "❓ I couldn’t find a clear answer in the available documents. "
-            "Would you like me to escalate this to a human agent?\n\n"
-            "_Disclaimer: General info only, not a binding coverage decision._"
-        )
+def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) -> None:
+    """
+    Display supporting references for RAG answers.
+    Shows tooltips with metadata and expanders with full chunk content.
+    """
 
-    coverage_yes, coverage_no = [], []
-    for chunk in retrieved_chunks:
-        text = chunk.get("content", "").lower()
-        if "cover" in text or "included" in text:
-            coverage_yes.append(chunk)
-        elif "exclude" in text or "not covered" in text:
-            coverage_no.append(chunk)
+    relevant_chunks = [
+        c for c in retrieved_chunks
+        if (c.get("cosine_score") or 0) >= 0.30 
+    ]
 
-    if coverage_yes and not coverage_no:
-        verdict = "✅ Yes, this coverage is included."
-        conditions = coverage_yes
-    elif coverage_no and not coverage_yes:
-        verdict = "❌ No, this coverage is excluded."
-        conditions = coverage_no
-    else:
-        verdict = "⚖️ It depends – some conditions or exclusions may apply."
-        conditions = retrieved_chunks
-
-    intro = {
-        "POLICYHOLDER": "Here’s what I found, step by step:\n\n",
-        "PROSPECT": "",
-        "BROKER": "Professional summary of coverage terms:\n\n",
-    }.get(persona, "")
-
-    verdict_text = (
-        f"{intro}**Answer:** {verdict}\n\n"
-        "_Disclaimer: General info only, not a binding coverage decision._"
-    )
+    if not relevant_chunks:
+        return
 
     st.markdown("### Supporting references")
-    for c in conditions:
+    for c in relevant_chunks:
         source = c.get("document_source", "Unknown document")
         cid = c.get("chunk_id", "?")
         page = c.get("chunk_metadata", {}).get("page", "?")
@@ -88,6 +65,7 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
             tooltip += f" | Cosine {cosine:.2f}"
         if ensemble is not None:
             tooltip += f" | Ensemble {ensemble:.2f}"
+    
 
         st.markdown(
             f"""
@@ -105,5 +83,3 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
                 st.markdown(f"**Ensemble Score:** {ensemble:.2f}")
             st.markdown("---")
             st.markdown(snippet)
-
-    return verdict_text

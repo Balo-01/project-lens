@@ -105,3 +105,19 @@ def reranking_prompt(query: str, chunk_texts: str) -> str:
     Ensure that your JSON is properly formatted. The output will be a list of JSON objects that respects the given class.
     Don't include any trailing score, just the list with the key passages.
     """
+
+RAG_EXTRA_INSTRUCTIONS = """
+If the user asks about coverage (e.g. "Does car insurance cover windscreen?"):
+- Answer clearly with YES or NO.
+- Always include explicit conditions, limits, and exclusions.
+- Always cite the relevant sections from the provided references.
+
+If the documents do not contain enough information, are unclear, or give conflicting information:
+- DO NOT assume or guess.
+- Say explicitly: "I'm not fully certain based on the available documents. Please escalate this to human review."
+- Never fabricate details or conditions that are not clearly stated in the retrieved context.
+
+Your tone must remain professional, concise, and transparent.
+"""
+
+    

@@ -1,13 +1,10 @@
 """
-This script sets up a simple chatbot interface using Streamlit.
-It allows users to interact with a chatbot, displaying messages in a chat format.
-The chatbot processes user input and generates responses using a custom function.
+ProjectLens Chatbot – RAG + Basic mode with clean reference handling
 """
 
 ############################################################
 # Imports #
 ############################################################
-
 
 import streamlit as st
 import uuid
@@ -23,6 +20,7 @@ from utils.prompt_utils import (
     Domain,
     PERSONA_WELCOME,
     PERSONA_CHANGING_MESSAGES,
+    RAG_EXTRA_INSTRUCTIONS
 )
 from config.config import LowTempModelConfig
 from utils.policy_setup import policy_prompt_builder
@@ -31,20 +29,15 @@ from utils.prompt_builder import build_prompt
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
 
-
 ############################################################
 # Page Configuration #
 ############################################################
 
-# Set the page title in browser tab
 st.set_page_config(page_title="Chatbot")
-
-# Display the main title on the page
 st.title("ProjectLens Chatbot")
 
-
 ############################################################
-# Session State for message history #
+# Session State Initialization #
 ############################################################
 
 if "session_id" not in st.session_state:
@@ -75,7 +68,7 @@ if "models" not in st.session_state:
     init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
 
 if "ner_model" not in st.session_state:
-    st.session_state.ner_model = None 
+    st.session_state.ner_model = None
 
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
@@ -98,35 +91,54 @@ if "rag_ready" not in st.session_state:
 if "mode_locked" not in st.session_state:
     st.session_state.mode_locked = False
 
-# Add a default assistant welcome message (only once at the beginning)
+############################################################
+# Default Assistant Welcome Message #
+############################################################
+
 if len(st.session_state.messages) == 0:
     welcome = {"role": "assistant", "content": PERSONA_WELCOME}
     st.session_state.messages.append(welcome)
     save_message(st.session_state.session_id, "assistant", welcome["content"])
 
 ############################################################
-# Chat Loop & Display #
+# Chat History Display #
 ############################################################
 
 for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):  # Chat bubbles depending on role
-        st.markdown(msg["content"])  # Display the content of the message
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
 
-# Dacă ultimul mesaj este coverage -> reafișăm UI-ul la fiecare rerun
-if st.session_state.messages and st.session_state.messages[-1]["role"] == "assistant":
-    last_msg = st.session_state.messages[-1]["content"]
-    if ("Answer:" in last_msg or "✅" in last_msg or "❌" in last_msg) and "last_context" in st.session_state:
+# If last message was RAG response → re-display references
+# --- Re-display references only if last reply was valid RAG answer ---
+if (
+    st.session_state.mode == "RAG"
+    and st.session_state.messages
+    and st.session_state.messages[-1]["role"] == "assistant"
+    and "last_context" in st.session_state
+    and not st.session_state.get("skip_references", False)
+):
+    last_reply = st.session_state.messages[-1]["content"].lower()
+    skip_phrases = [
+        "[fallback]",
+        "i can only assist",
+        "cannot answer",
+        "not related to insurance",
+        "outside insurance",
+        "not fully certain",
+        "please escalate this to human review"
+    ]
+    if not any(x in last_reply for x in skip_phrases):
         coverage_answer_builder(
             query=st.session_state.last_user_message or "",
             retrieved_chunks=st.session_state.last_context,
             persona=st.session_state.persona
         )
 
+
 ############################################################
-# Persona Option
+# Persona Configuration #
 ############################################################
 
-# Helper: persona config mapping
 PERSONA_CONFIG = {
     Persona.POLICYHOLDER: {
         "label": "Policyholder",
@@ -148,7 +160,6 @@ PERSONA_CONFIG = {
     },
 }
 
-
 def set_persona(persona):
     st.session_state.persona = persona.value
     st.session_state.system_prompt = generate_system_prompt(
@@ -157,6 +168,9 @@ def set_persona(persona):
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
 
+############################################################
+# Persona Selection UI #
+############################################################
 
 if st.session_state.persona is None:
     cols = st.columns([1, 2, 2, 2, 1])
@@ -165,68 +179,60 @@ if st.session_state.persona is None:
             if st.button(PERSONA_CONFIG[persona]["label"]):
                 set_persona(persona)
                 st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": PERSONA_CONFIG[persona]["greeting"],
-                    }
+                    {"role": "assistant", "content": PERSONA_CONFIG[persona]["greeting"]}
                 )
                 st.rerun()
 else:
     st.caption(f"Active persona: **{st.session_state.persona}**")
     st.caption(f"Mode: **{st.session_state.mode}**")
     if st.session_state.entities:
-        entities_display = ", ".join(st.session_state.entities)
-        st.caption(f"Used entities for exact match: **{entities_display}**")
+        st.caption(f"Used entities for exact match: {', '.join(st.session_state.entities)}")
 
 ############################################################
-# Handling new user input & response processing #
+# Input Handling #
 ############################################################
 
 if st.session_state.get("new_session_started"):
     st.success("✅ New conversation started.")
     del st.session_state["new_session_started"]
 
-# When the app is not currently processing, show an enabled chat input.
 if st.session_state.persona is None:
     st.chat_input("Please select a persona above to start chatting.", disabled=True)
 elif not st.session_state.disabled:
-    prompt = st.chat_input(
-        "Type your message...", disabled=False
-    )  # Prompt for user input
-
+    prompt = st.chat_input("Type your message...", disabled=False)
     if prompt:
-        # Save user's message to the session state
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
-
-        # Save the prompt for processing after rerun
         st.session_state.last_user_message = prompt
         st.session_state.disabled = True
         if not st.session_state.mode_locked:
             st.session_state.mode_locked = True
-        st.rerun()  # Rerun the app to update the chat display
+        st.rerun()
 else:
     st.chat_input("Processing your message, please wait...", disabled=True)
 
-    # Assistant reply area
-    # Process the last user message if input is disabled
+############################################################
+# Process Message #
+############################################################
+
 if st.session_state.disabled and st.session_state.last_user_message:
+    # --- Build base system prompt depending on persona ---
     persona_value_map = {p.value: p for p in PERSONA_CONFIG}
     persona_obj = persona_value_map.get(st.session_state.persona)
+
     if persona_obj:
-        current_prompt = generate_system_prompt(
+        base_prompt = generate_system_prompt(
             persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
             tone=PERSONA_CONFIG[persona_obj]["tone"],
             domain=Domain.INSURANCE_DOMAIN_PROMPT,
         )
     else:
-        current_prompt = st.session_state.system_prompt
+        base_prompt = st.session_state.system_prompt
 
     with st.chat_message("assistant"):
         container = st.empty()
         with st.spinner("Thinking..."):
-
-            # detectare persona change
+            # --- Check if user requested persona change ---
             persona_decision = check_persona_change(
                 model=st.session_state.models.get("low_temp"),
                 user_text=st.session_state.last_user_message,
@@ -234,44 +240,77 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 answer_function=answer_question,
             )
             if str(persona_decision).upper().startswith("YES:"):
-                # (codul de schimbare persona rămâne identic)
+                # handled by existing persona switch logic
                 ...
 
-            # întotdeauna ia context
+            # --- Retrieve RAG context ---
             context_chunks = retrieve_context(st.session_state.last_user_message)
             st.session_state.last_context = context_chunks
 
-            # path coverage
-            if "cover" in st.session_state.last_user_message.lower():
-                reply = coverage_answer_builder(
-                    query=st.session_state.last_user_message,
-                    retrieved_chunks=context_chunks,
-                    persona=st.session_state.persona,
+            # --- Build prompt depending on mode ---
+            if st.session_state.mode == "RAG":
+                rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+                only_text_chunks = [c["content"] for c in context_chunks]
+                prompt_to_answer = build_prompt(
+                    only_text_chunks,
+                    st.session_state.last_user_message,
+                    rag_system_prompt
                 )
             else:
-                if st.session_state.mode == "RAG":
-                    only_text_chunks = [c["content"] for c in context_chunks]
-                    prompt_to_answer = build_prompt(only_text_chunks, st.session_state.last_user_message, current_prompt)
+                prompt_to_answer = base_prompt
 
-                else:
-                    prompt_to_answer = current_prompt
+            # --- Query LLM and generate reply ---
+            reply = process_question(
+                st.session_state.last_user_message,
+                st.session_state.models,
+                prompt_to_answer,
+                st.session_state.messages,
+            )
 
-                reply = process_question(
-                    st.session_state.last_user_message,
-                    st.session_state.models,
-                    prompt_to_answer,
-                    st.session_state.messages,
+        # --- Normalize reply for keyword detection ---
+        normalized_reply = " ".join(reply.lower().split())
+
+        # --- Detect fallback / uncertainty messages ---
+        fallback_phrases = [
+            "[fallback]",
+            "i'm sorry",
+            "i can only assist",
+            "only answer",
+            "not related to insurance",
+            "cannot answer",
+            "outside insurance",
+            "not fully certain",
+            "please escalate this to human review"
+        ]
+
+        # --- Handle fallback or uncertain responses ---
+        if any(x in normalized_reply for x in fallback_phrases):
+            # Store flag to skip reference redraw on rerun
+            st.session_state["skip_references"] = True
+            container.markdown(reply, unsafe_allow_html=True)
+        else:
+            st.session_state["skip_references"] = False
+            # --- Show references only for valid RAG answers ---
+            if st.session_state.mode == "RAG" and st.session_state.last_context:
+                coverage_answer_builder(
+                    query=st.session_state.last_user_message,
+                    retrieved_chunks=context_chunks,
+                    persona=st.session_state.persona
                 )
+            container.markdown(reply, unsafe_allow_html=True)
 
-        container.markdown(reply, unsafe_allow_html=True)
-
+    # --- Save message history and reset UI state ---
     st.session_state.messages.append({"role": "assistant", "content": reply})
     save_message(st.session_state.session_id, "assistant", reply)
     st.session_state.disabled = False
     st.session_state.last_user_message = None
     st.rerun()
 
-#  Sidebar: Reset session
+
+############################################################
+# Sidebar Controls #
+############################################################
+
 with st.sidebar:
     st.subheader("Mode")
 
@@ -283,10 +322,10 @@ with st.sidebar:
         options=["Basic", "RAG"],
         index=0 if current_mode == "Basic" else 1,
         disabled=locked,
-    )    
-    
+    )
+
     if locked:
-        st.caption("Mode is locked for this conversation. To change it, start a new conversation.")
+        st.caption("Mode is locked for this conversation. To change it, start a new one.")
     else:
         if chosen != current_mode:
             st.session_state.mode = chosen
@@ -307,12 +346,10 @@ with st.sidebar:
 
         st.session_state.rag_ready = True
 
-
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
 
     if st.sidebar.button("🔄 Start new conversation"):
-        # Creates new session id and resets messages
         st.session_state.session_id = str(uuid.uuid4())
         st.session_state.messages = [{"role": "assistant", "content": PERSONA_WELCOME}]
         save_message(st.session_state.session_id, "assistant", PERSONA_WELCOME)
@@ -332,7 +369,6 @@ with st.sidebar:
 
         st.rerun()
 
-    # Change persona buttons (visible only after a persona is selected, refactored)
     if st.session_state.persona is not None:
         st.subheader("Change persona")
         persona_value_map = {p.value: p for p in PERSONA_CONFIG}

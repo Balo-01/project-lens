@@ -22,12 +22,8 @@ class RerankedList(BaseModel):
 
 
 def rewrite_query(original_query: str, model) -> str:
-    """
-    Uses an LLM to rewrite a query into a more search-friendly form.
-    """
     if not model:
         return original_query
-
     prompt = rewrite_prompt(original_query)
     response = model.responses.create(
         model=model.model_name,
@@ -39,9 +35,6 @@ def rewrite_query(original_query: str, model) -> str:
 
 
 def normalize_scores(exact_results: list[dict]) -> list[dict]:
-    """
-    Normalize exact match scores to [0,1].
-    """
     if not exact_results:
         return []
     max_score = max(r["count"] for r in exact_results) or 1
@@ -50,17 +43,10 @@ def normalize_scores(exact_results: list[dict]) -> list[dict]:
     return exact_results
 
 
-def merge_results(
-    cosine_results,
-    exact_results,
-    w_cos=RetrievalConfig.COSINE_WEIGHT,
-    w_ex=RetrievalConfig.EXACT_WEIGHT,
-):
-    """
-    Merge cosine and exact match scores into one combined final_score.
-    """
+def merge_results(cosine_results, exact_results,
+                  w_cos=RetrievalConfig.COSINE_WEIGHT,
+                  w_ex=RetrievalConfig.EXACT_WEIGHT):
     merged = {}
-    # cosine
     for r in cosine_results:
         merged[r["chunk_id"]] = {
             "content": r["content"],
@@ -70,7 +56,6 @@ def merge_results(
             "cosine_score": r["cosine_score"],
             "ex_score": 0.0,
         }
-    # exact
     for r in exact_results:
         if r["chunk_id"] in merged:
             merged[r["chunk_id"]]["ex_score"] = r["norm_score"]
@@ -83,17 +68,12 @@ def merge_results(
                 "cosine_score": 0.0,
                 "ex_score": r["norm_score"],
             }
-    # weighted score
     for m in merged.values():
         m["final_score"] = w_cos * m["cosine_score"] + w_ex * m["ex_score"]
     return list(merged.values())
 
 
 def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, dict]]:
-    """
-    Use LLM to rerank, but preserve full chunk metadata.
-    Returns (rerank_score, chunk_dict).
-    """
     if not chunks:
         return []
 
@@ -102,30 +82,41 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
     )
 
     prompt = reranking_prompt(query, chunk_texts)
-
-    response = model.responses.parse(
+    response = model.responses.create(
         model=model.model_name,
         input=[{"role": "user", "content": prompt}],
         temperature=0.0,
         max_output_tokens=RetrievalConfig.RERANK_MAX_OUTPUT_TOKENS,
-        text_format=RerankedList
     )
 
-    scores = response.output_parsed.model_dump()['passages']
+    text_output = response.output_text.strip()
+    try:
+        scores = json.loads(text_output)["passages"]
+    except Exception:
+        logger_error.error(f"[rerank_chunks] Invalid JSON from LLM: {text_output[:400]}")
+        scores = []
+
+    def normalize(text: str) -> str:
+        return " ".join(text.lower().split())
 
     scored = []
     for chunk in chunks:
-        entry = next((p for p in scores if p['content'] == chunk['content']), None)
-        score_val = entry['score'] if entry else 0.0
+        entry = next(
+            (
+                p for p in scores
+                if normalize(p["content"][:120]) in normalize(chunk["content"])
+                or normalize(chunk["content"][:120]) in normalize(p["content"])
+            ),
+            None
+        )
+        score_val = entry["score"] if entry and "score" in entry else 0.0
         scored.append((score_val, chunk))
 
+    logger_info.info(f"[rerank_chunks] Generated scored list: {[(s, len(c['content'])) for s, c in scored]}")
     return sorted(scored, key=lambda x: x[0], reverse=True)
 
 
 def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
-    """
-    Apply ensemble scoring and rerank with LLM.
-    """
     exact_results = normalize_scores(exact_results)
     combined = merge_results(cosine_results, exact_results)
     combined_sorted = sorted(combined, key=lambda x: x["final_score"], reverse=True)
@@ -134,9 +125,6 @@ def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
 
 
 def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
-    """
-    Retrieve relevant chunks with full metadata.
-    """
     try:
         processor = EntityProcessor()
         ner_result = processor.retrieve_and_mask_entities(user_input)
@@ -196,6 +184,7 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
                     "ensemble_score": None,
                     "rerank_score": score
                 })
+
 
         return results
 
