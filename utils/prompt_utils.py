@@ -34,14 +34,15 @@ PERSONA_CHANGING_MESSAGES = {
 class Tone(Enum):
     GENERAL_TONE_PROMPT = """Respond in a friendly, clear and concise manner.
     If you don't know the answer, admit that you don't know and ask more questions."""
-
     GENERAL_INSURANCE_DOMAIN_CHECKER_TONE_PROMPT = """Respond exactly as instructed. 
-	1. If the current message is a farewell or a greating respond with the same message.
-    2. If the current message is about insurance output the message as a clear question/statement.
-    3. If the current message enriches or references ANY previous insurance-related message output a complete question/statement combining current input with relevant context.
-    4. If NO connection to insurance exists in current OR previous messages output exactly "NO".
-    5. If mixed content extract and output only insurance-related parts.
-"""
+    1. If the current message is a farewell or greeting, respond with the same message.
+    2. If the current message explicitly mentions insurance topics, output it as a clear question/statement.
+    3. If the current message contains follow-up language (like "tell me more", "what about", "the last step", "this", "that", pronouns, or vague references) AND previous messages discussed insurance, treat it as insurance-related and output a complete question/statement with context.
+    4. Only output "NO" if both conditions are met: (a) current message has no insurance keywords AND (b) it's not a follow-up to previous insurance discussion.
+    5. If mixed content, extract only insurance-related parts.
+
+    Context matters: Always check if the current message is continuing a previous insurance conversation.
+    """
 
     GENERAL_INSURANCE_TONE_CHECKER_PROMPT = """You are responsible for tone checking the assistant's reply.
         - If the reply complies with the persona rules, answer ONLY with "YES".
