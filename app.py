@@ -146,6 +146,25 @@ def set_persona(persona):
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
 
+def mode_change_callback():
+    # change the mode in the session state to the selected radio button value
+    st.session_state.mode = st.session_state.radio_mode
+    if st.session_state.mode == "RAG" and not st.session_state.rag_ready:
+        try:
+            st.session_state.rag_repo = DocumentsRepository()
+            st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
+        except Exception:
+            st.session_state.rag_repo = None
+            st.session_state.searcher = None
+
+        if st.session_state.ner_model is None:
+            try:
+                st.session_state.ner_model = EntityProcessor()
+            except Exception:
+                st.session_state.ner_model = None
+
+        st.session_state.rag_ready = True
+
 
 if st.session_state.persona is None:
     cols = st.columns([1, 2, 2, 2, 1])
@@ -263,11 +282,6 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 prompt_to_answer,
                 st.session_state.messages,
             )
-            # test with commented rows
-#            reply = st.session_state.ner_model.retrieve_and_mask_entities(
-#                text=st.session_state.last_user_message,
-#                save_entities=True
-#            ).get("masked_text", "")
         container.markdown(reply) # Display the assistant’s response
 
         verdict = check_tone(
@@ -289,37 +303,21 @@ with st.sidebar:
     st.subheader("Mode")
 
     locked = st.session_state.get("mode_locked", False)
-    current_mode = st.session_state.mode
 
-    chosen = st.radio(
+    st.radio(
         "Select:",
         options=["Basic", "RAG"],
-        index=0 if current_mode == "Basic" else 1,
+        index=0 if st.session_state.mode == "Basic" else 1,
         disabled=locked,
+        on_change=mode_change_callback,  # Trigger the callback on change
+        key="radio_mode"  # Value is stored in st.session_state.mode
     )    
     
     if locked:
         st.caption("Mode is locked for this conversation. To change it, start a new conversation.")
-    else:
-        if chosen != current_mode:
-            st.session_state.mode = chosen
 
-    if st.session_state.mode == "RAG" and not st.session_state.rag_ready:
-        try:
-            st.session_state.rag_repo = DocumentsRepository()
-            st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
-        except Exception:
-            st.session_state.rag_repo = None
-            st.session_state.searcher = None
 
-        if st.session_state.ner_model is None:
-            try:
-                st.session_state.ner_model = EntityProcessor()
-            except Exception:
-                st.session_state.ner_model = None
-
-        st.session_state.rag_ready = True
-        st.rerun()
+    
 
 
     st.subheader("🧹 Session Controls")
