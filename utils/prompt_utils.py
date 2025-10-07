@@ -54,9 +54,8 @@ class Tone(Enum):
 
 
 class Domain(Enum):
-    INSURANCE_DOMAIN_PROMPT = """You should respond only to insurance-related queries. 
-    If the query is not related to insurance, politely inform the user that you can only assist with insurance-related questions.
-    Exceptions are greetings and farewells and thank you messages. In this case continue converation vithout warning user about your domain."""
+    INSURANCE_DOMAIN_PROMPT = """You should respond only using insurance-related information.
+    Exceptions are greetings and farewells and thank you messages."""
     GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
     """
 
