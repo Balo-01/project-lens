@@ -1,0 +1,37 @@
+What is insurance?,A contract that protects you financially against unexpected losses.
+What is a premium?,The amount you pay to the insurer to maintain your coverage.
+What is a deductible?,The fixed amount you pay before your insurer covers the rest of the claim.
+What is an exclusion?,A situation or item that the policy does not cover.
+Can I cancel my policy?,"Yes, you can cancel within a 14-day cooling-off period or with notice thereafter."
+What happens if I don't pay my premium?,"Your coverage may lapse, and claims may be denied until payment is resumed."
+Does household insurance cover earthquakes?,"Yes, if specifically included; otherwise excluded by default."
+Are valuables like jewelry covered?,"Yes, but usually up to a sub-limit. Items over 5,000 RON need to be declared."
+Are tenants covered?,"No, unless the policy specifically extends coverage to tenants."
+Does it cover accidental damage?,Only if you purchase the accidental damage add-on.
+Does household cover theft without forced entry?,"Usually no, theft must involve forced entry to be covered."
+Does car insurance cover roadside assistance?,"Yes, if purchased as an add-on."
+Does my car policy cover a rental car?,"No, unless optional rental coverage is included."
+Is business use covered under car insurance?,Only if declared and endorsed on the policy.
+Does my car policy cover flood damage?,"Yes, if you have comprehensive coverage."
+What happens if I drive under the influence?,Any claims will be denied and policy may be voided.
+Does car insurance cover accessories?,Only factory-fitted accessories are covered unless declared.
+Does travel insurance cover pandemics?,"No, unless explicitly stated in the policy."
+Does it cover lost passports?,"Yes, reasonable replacement costs are covered with proof."
+Are medical expenses abroad covered?,"Yes, emergency medical expenses are covered within policy limits."
+Is trip cancellation covered?,"Yes, if due to illness, injury, or severe weather."
+Are extreme sports covered?,Only if the extreme sports add-on is purchased.
+Does travel cover lost baggage?,"Yes, subject to sub-limits and proof of loss from carrier."
+How long does it take to process a claim?,"Car: 3 days, Household: 5 days, Trip: 10 days after receiving documents."
+What documents do I need for a household claim?,"ID, policy copy, photos, and repair estimates."
+What documents do I need for a car claim?,"ID, policy copy, police report, photos."
+What documents do I need for a travel claim?,"ID, policy copy, receipts, and medical reports."
+Can I appeal a rejected claim?,"Yes, you may submit an appeal within 30 days of rejection."
+What if I lose receipts?,You must provide alternative proof or the claim may be delayed/denied.
+Can I file a claim online?,"Yes, most claims can be filed via the insurer's online portal."
+What happens if I provide false information?,"Your claim will be denied, and your policy may be cancelled."
+What is the difference between buildings and contents insurance?,Buildings cover the structure; contents cover personal belongings inside.
+What is the difference between single-trip and annual travel insurance?,Single-trip covers one journey; annual covers multiple trips in a year.
+What is third-party liability?,It covers you for damages you cause to others or their property.
+What is comprehensive cover for cars?,"It includes own damage, theft, vandalism, natural events, and liability."
+What is excess/deductible refund?,It’s when the insurer refunds your deductible under certain conditions.
+Can I insure my pet under household insurance?,"No, pets are not covered under household insurance unless stated in a special add-on."
