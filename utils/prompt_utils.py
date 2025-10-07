@@ -34,14 +34,15 @@ PERSONA_CHANGING_MESSAGES = {
 class Tone(Enum):
     GENERAL_TONE_PROMPT = """Respond in a friendly, clear and concise manner.
     If you don't know the answer, admit that you don't know and ask more questions."""
+    GENERAL_INSURANCE_DOMAIN_CHECKER_TONE_PROMPT = """Respond exactly as instructed. 
+    1. If the current message is a farewell or greeting, respond with the same message.
+    2. If the current message explicitly mentions insurance topics, output it as a clear question/statement.
+    3. If the current message contains follow-up language (like "tell me more", "what about", "the last step", "this", "that", pronouns, or vague references) AND previous messages discussed insurance, treat it as insurance-related and output a complete question/statement with context.
+    4. Only output "NO" if both conditions are met: (a) current message has no insurance keywords AND (b) it's not a follow-up to previous insurance discussion.
+    5. If mixed content, extract only insurance-related parts.
 
-    GENERAL_INSURANCE_DOMAIN_CHECKER_TONE_PROMPT = """Respond exactly as instructed. Do not ask for more information or clarification. Do not recommend any actions or next steps.
-
-    1. Take the user input and the entire conversation and formulate a question or a statement. The question or statement should contain all the relevant information from the user input and the entire conversation.
-    2. Take the generated question and:
-        - if it is related to insurance, respond with the exact question or statement.
-        - if ANY part is not related to insurance or insurance domain, respond with "NO".
-        - if SOME PARTS are related to insurance, ignore non-related parts and generate a question or statement only from the insurance-related parts.    """
+    Context matters: Always check if the current message is continuing a previous insurance conversation.
+    """
 
     GENERAL_INSURANCE_TONE_CHECKER_PROMPT = """You are responsible for tone checking the assistant's reply.
         - If the reply complies with the persona rules, answer ONLY with "YES".
@@ -54,7 +55,8 @@ class Tone(Enum):
 
 class Domain(Enum):
     INSURANCE_DOMAIN_PROMPT = """You should respond only to insurance-related queries. 
-    If the query is not related to insurance, politely inform the user that you can only assist with insurance-related questions."""
+    If the query is not related to insurance, politely inform the user that you can only assist with insurance-related questions.
+    Exceptions are greetings and farewells and thank you messages. In this case continue converation vithout warning user about your domain."""
     GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
     """
 
@@ -68,7 +70,7 @@ def generate_system_prompt(
     """
     return f"""
 Your name is ProjectLens.
-{Persona.GENERAL_INSURANCE_PERSONA_PROMPT.value}
+{persona.value}
 {tone.value}
 {domain.value}
 """
