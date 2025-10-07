@@ -8,7 +8,7 @@ ProjectLens Chatbot – RAG + Basic mode with clean reference handling
 
 import streamlit as st
 import uuid
-from scripts.backend import save_message, load_history
+from scripts.backend import save_message, load_history, inject_policy_data
 from utils.chat_utils import process_question, init_chatbot, check_tone, answer_question
 from components.coverage_answer import coverage_answer_builder
 from utils.persona_change_checker import check_persona_change
@@ -28,6 +28,7 @@ from scripts.vector_store.retriever import retrieve_context
 from utils.prompt_builder import build_prompt
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
+
 
 ############################################################
 # Page Configuration #
@@ -374,6 +375,11 @@ with st.sidebar:
 
         st.rerun()
 
+    if st.sidebar.button("Inject policy records"):
+        n = inject_policy_data(st.session_state.session_id)
+        st.success(f"Injected {n} policies into the current conversation.")
+        st.rerun()
+
     if st.session_state.persona is not None:
         st.subheader("Change persona")
         persona_value_map = {p.value: p for p in PERSONA_CONFIG}
@@ -387,3 +393,6 @@ with st.sidebar:
                         {"role": "assistant", "content": config["changing"]}
                     )
                     st.rerun()
+
+
+
