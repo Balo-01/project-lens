@@ -1,16 +1,16 @@
-def build_prompt(context_chunks: list[str], user_input: str, system_prompt: str) -> str:
+def build_prompt(
+    context_chunks: list[str],
+    user_input: str,
+    system_prompt: str,
+    extra_context: str = ""
+) -> str:
     """
     Builds the final prompt for the LLM by combining the system prompt, retrieved context, and user question.
-
-        Args:
-            context_chunks (list[str]): Retrieved document chunks used as factual context.
-            user_input (str): The original question asked by the user.
-            system_prompt (str): Persona- and tone-aware prompt used to instruct the LLM's behavior.
-
-        Returns:
-            str: A complete prompt string ready to be sent to the LLM.
+    Optionally adds policy records or other fixed knowledge into extra_context.
     """
     context = "\n\n".join(context_chunks)
+    if extra_context:
+        context += "\n\n" + extra_context
 
     return f"""{system_prompt}
 

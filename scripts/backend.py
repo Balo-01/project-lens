@@ -145,28 +145,3 @@ def reset_session(session_id: str) -> int:
     """
     return _store.clear(session_id)
 
-def inject_policy_data(session_id: str, user_id: str = "system") -> int:
-    """
-    Loads policy_records.json and injects each record as a separate assistant message.
-    Returns the number of policies added.
-    """
-    from pathlib import Path
-    import json
-    from datetime import datetime
-
-    path = Path("data/policy_records.json")  # sau unde ai salvat fișierul
-    if not path.exists():
-        return 0
-
-    with open(path, "r") as f:
-        policies = json.load(f)
-
-    for record in policies:
-        msg = {
-            "role": "assistant",
-            "message": f"Policy Record:\n```json\n{json.dumps(record, indent=2)}\n```",
-            "timestamp": datetime.now().isoformat()
-        }
-        _store.append(user_id, session_id, msg)
-
-    return len(policies)

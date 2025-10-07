@@ -8,6 +8,8 @@ from utils.logging_setup import get_loggers
 from utils.prompt_utils import rewrite_prompt, reranking_prompt
 import streamlit as st
 from pydantic import BaseModel
+from pathlib import Path
+
 
 # Initialize loggers
 logger_info, logger_error = get_loggers(LoggerConfig())
@@ -242,6 +244,20 @@ def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
     return reranked[:top_k]
 
 
+def load_policies_for_prompt() -> str:
+    path = Path("data/policy_records.json")
+    if not path.exists():
+        return ""
+
+    with open(path, "r") as f:
+        policies = json.load(f)
+
+    lines = ["Available Policy Records:"]
+    for record in policies:
+        lines.append(json.dumps(record, indent=2))
+
+    return "\n\n".join(lines)
+
 def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
     """
     Retrieves relevant document chunks using semantic similarity, exact match,
@@ -318,3 +334,5 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
     except Exception as e:
         logger_error.error(f"[retriever] Exception: {e}", exc_info=True)
         return []
+
+    
