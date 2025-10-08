@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 from typing import Union, Tuple, Optional
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -16,6 +15,7 @@ _PERSONA_LABELS = {
     "PROSPECT": Persona.PROSPECT,
     "BROKER": Persona.BROKER,
 }
+
 
 def check_persona_change(
     model: Union[BaseChatModel, OpenAI],
@@ -55,6 +55,8 @@ def check_persona_change(
             system_prompt=system_prompt,
             question=payload,
             messages=messages,
+            guardrails_check_input=False,
+            guardrails_check_output=False,
         )
         verdict = (resp or "").strip().upper()
         logger_info.info("persona_change verdict=%s", verdict[:160])
