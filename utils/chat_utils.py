@@ -49,7 +49,6 @@ def answer_question(
 
         if ModelConfig.OPTION == "VANILLA":
             result = run_chat(
-                ModelConfig,
                 model,
                 logger_info,
                 logger_error,
@@ -60,7 +59,6 @@ def answer_question(
             return result["content"]
 
         result = run_chat_langchain(
-            ModelConfig,
             model,
             logger_info,
             logger_error,
@@ -135,7 +133,6 @@ def init_chatbot(
 
 
 def run_chat_langchain(
-    config: ModelConfig,
     model: BaseChatModel,
     logger_info: Logger,
     logger_error: Logger,
@@ -147,7 +144,6 @@ def run_chat_langchain(
     Runs a chat interaction using LangChain and NeMo guardrails for input and output safety, returns the model's output.
 
     Args:
-        config: The model configuration object.
         question (str): The user's input question.
         logger_info: The logger instance for logging info events.
         logger_error: The logger instance for logging error events.
@@ -186,9 +182,8 @@ def run_chat_langchain(
 
     except Exception as chatError:
         logger_error.error(
-            "Prompt: %s | Settings: %s | Error: %s: %s",
+            "Prompt: %s | Error: %s: %s",
             question,
-            config,
             chatError.__class__.__name__,
             str(chatError),
             exc_info=True,
