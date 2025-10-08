@@ -144,3 +144,4 @@ def reset_session(session_id: str) -> int:
     Clears the message history for the given session_id and returns the number of deleted messages.
     """
     return _store.clear(session_id)
+
