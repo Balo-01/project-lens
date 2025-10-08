@@ -55,8 +55,6 @@ def check_persona_change(
             system_prompt=system_prompt,
             question=payload,
             messages=messages,
-            guardrails_check_input=False,
-            guardrails_check_output=False,
         )
         verdict = (resp or "").strip().upper()
         logger_info.info("persona_change verdict=%s", verdict[:160])

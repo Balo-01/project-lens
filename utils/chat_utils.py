@@ -20,8 +20,6 @@ from utils.prompt_utils import Persona
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
 
-from utils.guardrails_utils import guardrails_check_output, guardrails_check_input
-
 load_dotenv()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
@@ -32,8 +30,6 @@ def answer_question(
     model: Union[BaseChatModel, OpenAI],
     system_prompt: str = "",
     messages: list[BaseMessage] = [],
-    guardrails_check_input: bool = True,
-    guardrails_check_output: bool = True,
 ) -> str:
     """
     Processes a user question using the selected model and system prompt, returning the chatbot's reply.
@@ -43,8 +39,6 @@ def answer_question(
         model: The model instance to use for generating a response.
         system_prompt (str): The system prompt to guide the model's behavior.
         messages (list): The chat history messages.
-        guardrails_check_input (bool, optional): Whether to apply input guardrails.
-        guardrails_check_output (bool, optional): Whether to apply output guardrails.
 
     Returns:
         str: The chatbot's reply to the question.
@@ -62,8 +56,6 @@ def answer_question(
                 question,
                 system_prompt,
                 messages,
-                guardrails_check_input,
-                guardrails_check_output,
             )
             return result["content"]
 
@@ -75,8 +67,6 @@ def answer_question(
             question,
             system_prompt,
             messages,
-            guardrails_check_input,
-            guardrails_check_output,
         )
         return result["content"]
 
@@ -152,8 +142,6 @@ def run_chat_langchain(
     question: str,
     system_prompt: str = "",
     chat_history: list[BaseMessage] = [],
-    guardrails_check_input: bool = True,
-    guardrails_check_output: bool = True,
 ) -> dict:
     """
     Runs a chat interaction using LangChain and NeMo guardrails for input and output safety, returns the model's output.
@@ -166,8 +154,6 @@ def run_chat_langchain(
         model: The LangChain model instance.
         system_prompt (str, optional): The system prompt for the model.
         chat_history (list[BaseMessage], optional): The chat history messages.
-        guardrails_check_input (bool, optional): Whether to apply input guardrails.
-        guardrails_check_output (bool, optional): Whether to apply output guardrails.
 
     Returns:
         dict: A dictionary with keys 'content' (str) and 'error' (str or None).
@@ -176,22 +162,6 @@ def run_chat_langchain(
         logger_info.info("Starting chat call using LangChain.")
 
         sanitized_question = question
-
-        # if guardrails_check_input:
-
-        #     blocked, sanitized_question = guardrails_check_input(
-        #         question,
-        #         logger_info,
-        #         lambda: _attempt_input_redirect_langchain(
-        #             model, system_prompt, question, logger_info
-        #         ),
-        #         config,
-        #     )
-        #     if blocked:
-        #         return {"content": sanitized_question}
-
-        # else:
-        #     sanitized_question = question
 
         prompt_template = ChatPromptTemplate.from_messages(
             [
@@ -212,18 +182,6 @@ def run_chat_langchain(
 
         output = getattr(output, "content", output)
 
-        # if guardrails_check_output:
-        #     is_blocked, fallback_out = guardrails_check_output(
-        #         sanitized_question, output, logger_info
-        #     )
-        #     if is_blocked:
-        #         return {
-        #             "content": fallback_out
-        #             or getattr(
-        #                 ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
-        #             )
-        #         }
-
         return {"content": output}
 
     except Exception as chatError:
@@ -239,15 +197,12 @@ def run_chat_langchain(
 
 
 def run_chat(
-    config: ModelConfig,
     model: OpenAI,
     logger_info: Logger,
     logger_error: Logger,
     question: str,
     system_prompt: str = "",
     messages: list[BaseMessage] = [],
-    guardrails_check_input: bool = True,
-    guardrails_check_output: bool = True,
 ) -> dict:
     """
     Runs a chat interaction using OpenAI vanilla and NeMo guardrails for input and output safety, returns the model's output.
@@ -260,8 +215,6 @@ def run_chat(
         model: The OpenAI model instance.
         system_prompt (str, optional): The system prompt for the model.
         chat_history (list[BaseMessage], optional): The chat history messages.
-        guardrails_check_input (bool, optional): Whether to apply input guardrails.
-        guardrails_check_output (bool, optional): Whether to apply output guardrails.
 
     Returns:
         dict: A dictionary with keys 'content' (str) and 'error' (str or None).
@@ -270,22 +223,6 @@ def run_chat(
         logger_info.info("Starting chat call using Vanilla OpenAI.")
 
         sanitized_question = question
-
-        # if guardrails_check_input:
-        #     blocked, sanitized_question = guardrails_check_input(
-        #         question,
-        #         logger_info,
-        #         lambda: _attempt_input_redirect_openai(
-        #             model, system_prompt, question, logger_info
-        #         ),
-        #         config,
-        #     )
-
-        #     if blocked:
-        #         return {"content": sanitized_question}
-
-        # else:
-        #     sanitized_question = question
 
         response = model.responses.create(
             model=model.model_name,
@@ -296,18 +233,6 @@ def run_chat(
             max_output_tokens=model.max_tokens,
             top_p=model.top_p,
         )
-
-        # if guardrails_check_output:
-        #     is_blocked, fallback_out = guardrails_check_output(
-        #         sanitized_question, response.output_text, logger_info
-        #     )
-        #     if is_blocked:
-        #         return {
-        #             "content": fallback_out
-        #             or getattr(
-        #                 ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
-        #             )
-        #         }
 
         # Log successful interaction
         logger_info.info(

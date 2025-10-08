@@ -45,8 +45,6 @@ def check_question_domain(
             system_prompt=system_prompt,
             question=question,
             messages=messages,
-            guardrails_check_input=False,
-            guardrails_check_output=False,
         )
         logger_info.info("Made chabot call to check domain of the question.")
         return response
