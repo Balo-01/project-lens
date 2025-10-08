@@ -20,4 +20,4 @@ torch==2.8.0
 numpy
 scipy
 deepeval
-
+langgraph
