@@ -20,15 +20,22 @@ from utils.prompt_utils import (
     Domain,
     PERSONA_WELCOME,
     PERSONA_CHANGING_MESSAGES,
-    RAG_EXTRA_INSTRUCTIONS
+    RAG_EXTRA_INSTRUCTIONS,
 )
-from config.config import LowTempModelConfig
+from config.config import LowTempModelConfig, ModelConfig, LoggerConfig
 from utils.policy_setup import policy_prompt_builder
 from scripts.vector_store.retriever import retrieve_context, load_policies_for_prompt
 from utils.prompt_builder import build_prompt
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
+from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
+from utils.logging_setup import get_loggers
+from utils.chat_utils import (
+    _attempt_input_redirect_openai,
+    _attempt_input_redirect_langchain,
+)
 
+logger_info, logger_error = get_loggers(LoggerConfig())
 
 
 ############################################################
@@ -66,8 +73,8 @@ if "messages_loaded" not in st.session_state:
     st.session_state.messages_loaded = True
 
 if "models" not in st.session_state:
-    init_chatbot(place='basic')
-    init_chatbot(mcnf=LowTempModelConfig(), place='low_temp')
+    init_chatbot(place="basic")
+    init_chatbot(mcnf=LowTempModelConfig(), place="low_temp")
 
 if "ner_model" not in st.session_state:
     st.session_state.ner_model = None
@@ -127,13 +134,13 @@ if (
         "not related to insurance",
         "outside insurance",
         "not fully certain",
-        "please escalate this to human review"
+        "please escalate this to human review",
     ]
     if not any(x in last_reply for x in skip_phrases):
         coverage_answer_builder(
             query=st.session_state.last_user_message or "",
             retrieved_chunks=st.session_state.last_context,
-            persona=st.session_state.persona
+            persona=st.session_state.persona,
         )
 
 
@@ -161,6 +168,7 @@ PERSONA_CONFIG = {
         "changing": PERSONA_CHANGING_MESSAGES[Persona.BROKER],
     },
 }
+
 
 def set_persona(persona):
     st.session_state.persona = persona.value
@@ -190,6 +198,7 @@ def mode_change_callback():
 
         st.session_state.rag_ready = True
 
+
 ############################################################
 # Persona Selection UI #
 ############################################################
@@ -201,14 +210,19 @@ if st.session_state.persona is None:
             if st.button(PERSONA_CONFIG[persona]["label"]):
                 set_persona(persona)
                 st.session_state.messages.append(
-                    {"role": "assistant", "content": PERSONA_CONFIG[persona]["greeting"]}
+                    {
+                        "role": "assistant",
+                        "content": PERSONA_CONFIG[persona]["greeting"],
+                    }
                 )
                 st.rerun()
 else:
     st.caption(f"Active persona: **{st.session_state.persona}**")
     st.caption(f"Mode: **{st.session_state.mode}**")
     if st.session_state.entities:
-        st.caption(f"Used entities for exact match: {', '.join(st.session_state.entities)}")
+        st.caption(
+            f"Used entities for exact match: {', '.join(st.session_state.entities)}"
+        )
 
 ############################################################
 # Input Handling #
@@ -254,46 +268,80 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty()
         with st.spinner("Thinking..."):
-            # --- Check if user requested persona change ---
-            persona_decision = check_persona_change(
-                model=st.session_state.models.get("low_temp"),
-                user_text=st.session_state.last_user_message,
-                messages=st.session_state.messages,
-                answer_function=answer_question,
+
+            if ModelConfig.OPTION == "VANILLA":
+                input_redirect_function = _attempt_input_redirect_openai
+            else:
+                input_redirect_function = _attempt_input_redirect_langchain
+
+            question = st.session_state.last_user_message
+
+            blocked, sanitized_question = guardrails_check_input(
+                question,
+                logger_info,
+                lambda: input_redirect_function(
+                    st.session_state.models.get("basic"),
+                    base_prompt,
+                    question,
+                    logger_info,
+                ),
+                ModelConfig,
             )
-            if str(persona_decision).upper().startswith("YES:"):
-                # handled by existing persona switch logic
-                ...
 
-            # --- Retrieve RAG context ---
-            context_chunks = retrieve_context(st.session_state.last_user_message)
-            st.session_state.last_context = context_chunks
-            extra_policy_context = load_policies_for_prompt()   
+            if blocked:
+                reply = sanitized_question
 
-            # --- Build prompt depending on mode ---
-            if st.session_state.mode == "RAG":
-                rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-                only_text_chunks = [c["content"] for c in context_chunks]
-                if extra_policy_context:
-                    only_text_chunks.append(extra_policy_context)  # injectam toate politele
+            else:
+                # --- Check if user requested persona change ---
+                persona_decision = check_persona_change(
+                    model=st.session_state.models.get("low_temp"),
+                    user_text=st.session_state.last_user_message,
+                    messages=st.session_state.messages,
+                    answer_function=answer_question,
+                )
+                if str(persona_decision).upper().startswith("YES:"):
+                    # handled by existing persona switch logic
+                    ...
 
-                prompt_to_answer = build_prompt(
-                    only_text_chunks,
+                # --- Retrieve RAG context ---
+                context_chunks = retrieve_context(st.session_state.last_user_message)
+                st.session_state.last_context = context_chunks
+                extra_policy_context = load_policies_for_prompt()
+
+                # --- Build prompt depending on mode ---
+                if st.session_state.mode == "RAG":
+                    rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+                    only_text_chunks = [c["content"] for c in context_chunks]
+                    if extra_policy_context:
+                        only_text_chunks.append(
+                            extra_policy_context
+                        )  # injectam toate politele
+
+                    prompt_to_answer = build_prompt(
+                        only_text_chunks,
+                        st.session_state.last_user_message,
+                        rag_system_prompt,
+                    )
+
+                else:
+                    prompt_to_answer = base_prompt + extra_policy_context
+
+                # --- Query LLM and generate reply ---
+                reply = process_question(
                     st.session_state.last_user_message,
-                    rag_system_prompt
+                    st.session_state.models,
+                    prompt_to_answer,
+                    st.session_state.messages,
                 )
 
-                
-            else:
-                prompt_to_answer = base_prompt + extra_policy_context
+                is_blocked, fallback_out = guardrails_check_output(
+                    sanitized_question, reply, logger_info
+                )
 
-            # --- Query LLM and generate reply ---
-            reply = process_question(
-                st.session_state.last_user_message,
-                st.session_state.models,
-                prompt_to_answer,
-                st.session_state.messages,
-            )
+                if is_blocked:
+                    reply = fallback_out or getattr(
+                        ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+                    )
 
         # --- Normalize reply for keyword detection ---
         normalized_reply = " ".join(reply.lower().split())
@@ -308,7 +356,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
             "cannot answer",
             "outside insurance",
             "not fully certain",
-            "please escalate this to human review"
+            "please escalate this to human review",
         ]
 
         # --- Handle fallback or uncertain responses ---
@@ -323,7 +371,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 coverage_answer_builder(
                     query=st.session_state.last_user_message,
                     retrieved_chunks=context_chunks,
-                    persona=st.session_state.persona
+                    persona=st.session_state.persona,
                 )
             container.markdown(reply, unsafe_allow_html=True)
 
@@ -350,14 +398,13 @@ with st.sidebar:
         index=0 if st.session_state.mode == "Basic" else 1,
         disabled=locked,
         on_change=mode_change_callback,  # Trigger the callback on change
-        key="radio_mode"  # Value is stored in st.session_state.mode
-    )    
-    
+        key="radio_mode",  # Value is stored in st.session_state.mode
+    )
+
     if locked:
-        st.caption("Mode is locked for this conversation. To change it, start a new conversation.")
-
-
-    
+        st.caption(
+            "Mode is locked for this conversation. To change it, start a new conversation."
+        )
 
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
@@ -395,6 +442,3 @@ with st.sidebar:
                         {"role": "assistant", "content": config["changing"]}
                     )
                     st.rerun()
-
-
-
