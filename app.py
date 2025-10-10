@@ -39,6 +39,22 @@ from utils.chat_utils import (
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
+def graph_retriever(query: str, top_k: int = 6) -> list[str]:
+    """Return plain text chunks for the graph."""
+    if not st.session_state.get("searcher"):
+        return []
+    # Use your ensemble search (cosine + exact) from your existing code if you want.
+    # For simplicity, just call the helper retriever you already wrote:
+    try:
+        from scripts.vector_store.retriever import retrieve_context as _retrieve
+
+        chunks = _retrieve(query, top_k=top_k)
+        # _retrieve returns list[str] already in your code; if it returns dicts, map to text.
+        return chunks
+    except Exception:
+        return []
+
+
 ############################################################
 # Page Configuration #
 ############################################################
@@ -271,14 +287,18 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
         with st.spinner("Thinking..."):
 
-            updated_messages, reply = run_chat_turn(
+            updated_messages, reply, used_ctx = run_chat_turn(
                 messages_dict=st.session_state.messages,
                 models=st.session_state.get("models"),
                 system_prompt=st.session_state.get("system_prompt"),
+                mode=st.session_state.get("mode", "Basic"),  # "Basic" or "RAG"
+                retriever=graph_retriever if st.session_state.mode == "RAG" else None,
+                top_k=6,
             )
-
             st.session_state.messages = updated_messages
 
+            # Keep the context for your reference UI:
+            st.session_state.last_context = used_ctx
             container.markdown(reply, unsafe_allow_html=True)
 
             # if ModelConfig.OPTION == "VANILLA":
@@ -391,81 +411,6 @@ if st.session_state.disabled and st.session_state.last_user_message:
     st.session_state.disabled = False
     st.session_state.last_user_message = None
     st.rerun()
-
-    #     with st.spinner("Thinking..."):
-    #         # --- Check if user requested persona change ---
-    #         persona_decision = check_persona_change(
-    #             model=st.session_state.models.get("low_temp"),
-    #             user_text=st.session_state.last_user_message,
-    #             messages=st.session_state.messages,
-    #             answer_function=answer_question,
-    #         )
-    #         if str(persona_decision).upper().startswith("YES:"):
-    #             # handled by existing persona switch logic
-    #             ...
-
-    #         # --- Retrieve RAG context ---
-    #         context_chunks = retrieve_context(st.session_state.last_user_message)
-    #         st.session_state.last_context = context_chunks
-
-    #         # --- Build prompt depending on mode ---
-    #         if st.session_state.mode == "RAG":
-    #             rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-    #             only_text_chunks = [c["content"] for c in context_chunks]
-    #             prompt_to_answer = build_prompt(
-    #                 only_text_chunks,
-    #                 st.session_state.last_user_message,
-    #                 rag_system_prompt
-    #             )
-    #         else:
-    #             prompt_to_answer = base_prompt
-
-    #         # --- Query LLM and generate reply ---
-    #         reply = process_question(
-    #             st.session_state.last_user_message,
-    #             st.session_state.models,
-    #             prompt_to_answer,
-    #             st.session_state.messages,
-    #         )
-
-    #     # --- Normalize reply for keyword detection ---
-    #     normalized_reply = " ".join(reply.lower().split())
-
-    #     # --- Detect fallback / uncertainty messages ---
-    #     fallback_phrases = [
-    #         "[fallback]",
-    #         "i'm sorry",
-    #         "i can only assist",
-    #         "only answer",
-    #         "not related to insurance",
-    #         "cannot answer",
-    #         "outside insurance",
-    #         "not fully certain",
-    #         "please escalate this to human review"
-    #     ]
-
-    #     # --- Handle fallback or uncertain responses ---
-    #     if any(x in normalized_reply for x in fallback_phrases):
-    #         # Store flag to skip reference redraw on rerun
-    #         st.session_state["skip_references"] = True
-    #         container.markdown(reply, unsafe_allow_html=True)
-    #     else:
-    #         st.session_state["skip_references"] = False
-    #         # --- Show references only for valid RAG answers ---
-    #         if st.session_state.mode == "RAG" and st.session_state.last_context:
-    #             coverage_answer_builder(
-    #                 query=st.session_state.last_user_message,
-    #                 retrieved_chunks=context_chunks,
-    #                 persona=st.session_state.persona
-    #             )
-    #         container.markdown(reply, unsafe_allow_html=True)
-
-    # # --- Save message history and reset UI state ---
-    # st.session_state.messages.append({"role": "assistant", "content": reply})
-    # save_message(st.session_state.session_id, "assistant", reply)
-    # st.session_state.disabled = False
-    # st.session_state.last_user_message = None
-    # st.rerun()
 
 
 ############################################################
