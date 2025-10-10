@@ -271,120 +271,121 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
         with st.spinner("Thinking..."):
 
-            if ModelConfig.OPTION == "VANILLA":
-                input_redirect_function = _attempt_input_redirect_openai
-            else:
-                input_redirect_function = _attempt_input_redirect_langchain
-
-            question = st.session_state.last_user_message
-
-            blocked, sanitized_question = guardrails_check_input(
-                question,
-                logger_info,
-                lambda: input_redirect_function(
-                    st.session_state.models.get("basic"),
-                    base_prompt,
-                    question,
-                    logger_info,
-                ),
-                ModelConfig,
+            updated_messages, reply = run_chat_turn(
+                messages_dict=st.session_state.messages,
+                models=st.session_state.get("models"),
+                system_prompt=st.session_state.get("system_prompt"),
             )
 
-            if blocked:
-                reply = sanitized_question
+            st.session_state.messages = updated_messages
 
-            else:
-                # --- Check if user requested persona change ---
-                persona_decision = check_persona_change(
-                    model=st.session_state.models.get("low_temp"),
-                    user_text=st.session_state.last_user_message,
-                    messages=st.session_state.messages,
-                    answer_function=answer_question,
-                )
-                if str(persona_decision).upper().startswith("YES:"):
-                    # handled by existing persona switch logic
-                    ...
-
-                # --- Retrieve RAG context ---
-                context_chunks = retrieve_context(st.session_state.last_user_message)
-                st.session_state.last_context = context_chunks
-                extra_policy_context = load_policies_for_prompt()
-
-                # --- Build prompt depending on mode ---
-                if st.session_state.mode == "RAG":
-                    rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-                    only_text_chunks = [c["content"] for c in context_chunks]
-                    if extra_policy_context:
-                        only_text_chunks.append(
-                            extra_policy_context
-                        )  # injectam toate politele
-
-                    prompt_to_answer = build_prompt(
-                        only_text_chunks,
-                        st.session_state.last_user_message,
-                        rag_system_prompt,
-                    )
-
-                else:
-                    prompt_to_answer = base_prompt + extra_policy_context
-
-                # --- Query LLM and generate reply ---
-                reply = process_question(
-                    st.session_state.last_user_message,
-                    st.session_state.models,
-                    prompt_to_answer,
-                    st.session_state.messages,
-                )
-
-                is_blocked, fallback_out = guardrails_check_output(
-                    sanitized_question, reply, logger_info
-                )
-
-                if is_blocked:
-                    reply = fallback_out or getattr(
-                        ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
-                    )
-
-        # --- Normalize reply for keyword detection ---
-        normalized_reply = " ".join(reply.lower().split())
-
-        # --- Detect fallback / uncertainty messages ---
-        fallback_phrases = [
-            "[fallback]",
-            "i'm sorry",
-            "i can only assist",
-            "only answer",
-            "not related to insurance",
-            "cannot answer",
-            "outside insurance",
-            "not fully certain",
-            "please escalate this to human review",
-        ]
-
-        # --- Handle fallback or uncertain responses ---
-        if any(x in normalized_reply for x in fallback_phrases):
-            # Store flag to skip reference redraw on rerun
-            st.session_state["skip_references"] = True
             container.markdown(reply, unsafe_allow_html=True)
-        else:
-            st.session_state["skip_references"] = False
-            # --- Show references only for valid RAG answers ---
-            if st.session_state.mode == "RAG" and st.session_state.last_context:
-                coverage_answer_builder(
-                    query=st.session_state.last_user_message,
-                    retrieved_chunks=context_chunks,
-                    persona=st.session_state.persona,
-                )
-            container.markdown(reply, unsafe_allow_html=True)
-        #     updated_messages, reply = run_chat_turn(
-        #         messages_dict=st.session_state.messages,
-        #         models=st.session_state.get("models"),
-        #         system_prompt=st.session_state.get("system_prompt"),
-        #     )
 
-        # st.session_state.messages = updated_messages
+            # if ModelConfig.OPTION == "VANILLA":
+            #     input_redirect_function = _attempt_input_redirect_openai
+            # else:
+            #     input_redirect_function = _attempt_input_redirect_langchain
 
-        # container.markdown(reply, unsafe_allow_html=True)
+            # question = st.session_state.last_user_message
+
+            # blocked, sanitized_question = guardrails_check_input(
+            #     question,
+            #     logger_info,
+            #     lambda: input_redirect_function(
+            #         st.session_state.models.get("basic"),
+            #         base_prompt,
+            #         question,
+            #         logger_info,
+            #     ),
+            #     ModelConfig,
+            # )
+
+            # if blocked:
+            #     reply = sanitized_question
+
+            # else:
+            #     # --- Check if user requested persona change ---
+            #     persona_decision = check_persona_change(
+            #         model=st.session_state.models.get("low_temp"),
+            #         user_text=st.session_state.last_user_message,
+            #         messages=st.session_state.messages,
+            #         answer_function=answer_question,
+            #     )
+            #     if str(persona_decision).upper().startswith("YES:"):
+            #         # handled by existing persona switch logic
+            #         ...
+
+            #     # --- Retrieve RAG context ---
+            #     context_chunks = retrieve_context(st.session_state.last_user_message)
+            #     st.session_state.last_context = context_chunks
+            #     extra_policy_context = load_policies_for_prompt()
+
+            #     # --- Build prompt depending on mode ---
+            #     if st.session_state.mode == "RAG":
+            #         rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+            #         only_text_chunks = [c["content"] for c in context_chunks]
+            #         if extra_policy_context:
+            #             only_text_chunks.append(
+            #                 extra_policy_context
+            #             )  # injectam toate politele
+
+            #         prompt_to_answer = build_prompt(
+            #             only_text_chunks,
+            #             st.session_state.last_user_message,
+            #             rag_system_prompt,
+            #         )
+
+            #     else:
+            #         prompt_to_answer = base_prompt + extra_policy_context
+
+            #     # --- Query LLM and generate reply ---
+            #     reply = process_question(
+            #         st.session_state.last_user_message,
+            #         st.session_state.models,
+            #         prompt_to_answer,
+            #         st.session_state.messages,
+            #     )
+
+            #     is_blocked, fallback_out = guardrails_check_output(
+            #         sanitized_question, reply, logger_info
+            #     )
+
+            #     if is_blocked:
+            #         reply = fallback_out or getattr(
+            #             ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+            #         )
+
+        # # --- Normalize reply for keyword detection ---
+        # normalized_reply = " ".join(reply.lower().split())
+
+        # # --- Detect fallback / uncertainty messages ---
+        # fallback_phrases = [
+        #     "[fallback]",
+        #     "i'm sorry",
+        #     "i can only assist",
+        #     "only answer",
+        #     "not related to insurance",
+        #     "cannot answer",
+        #     "outside insurance",
+        #     "not fully certain",
+        #     "please escalate this to human review",
+        # ]
+
+        # # --- Handle fallback or uncertain responses ---
+        # if any(x in normalized_reply for x in fallback_phrases):
+        #     # Store flag to skip reference redraw on rerun
+        #     st.session_state["skip_references"] = True
+        #     container.markdown(reply, unsafe_allow_html=True)
+        # else:
+        #     st.session_state["skip_references"] = False
+        #     # --- Show references only for valid RAG answers ---
+        #     if st.session_state.mode == "RAG" and st.session_state.last_context:
+        #         coverage_answer_builder(
+        #             query=st.session_state.last_user_message,
+        #             retrieved_chunks=context_chunks,
+        #             persona=st.session_state.persona,
+        #         )
+        #     container.markdown(reply, unsafe_allow_html=True)
 
     save_message(st.session_state.session_id, "assistant", reply)
     st.session_state.disabled = False
