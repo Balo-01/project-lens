@@ -58,6 +58,15 @@ def on_request_error(request, exception):
     }
     _write_log(record)
 
+def on_new_message(message, persona, mode):
+    record = {
+        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "persona": persona,
+        "mode": mode,
+        "message": message,
+    }
+    _write_log(record)
+
 
 def instrument_openai_client():
     global _client_instrumented

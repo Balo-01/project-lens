@@ -34,7 +34,7 @@ from utils.chat_utils import (
     _attempt_input_redirect_openai,
     _attempt_input_redirect_langchain,
 )
-from utils.openai_monitor import instrument_openai_client
+from utils.openai_monitor import instrument_openai_client, on_new_message
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -242,6 +242,8 @@ if st.session_state.persona is None:
 elif not st.session_state.disabled:
     prompt = st.chat_input("Type your message...", disabled=False)
     if prompt:
+        on_new_message(prompt, st.session_state.persona, st.session_state.mode)
+
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
         st.session_state.last_user_message = prompt
