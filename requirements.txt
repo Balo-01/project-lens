@@ -21,3 +21,5 @@ numpy
 scipy
 deepeval
 langgraph
+unstructured
+

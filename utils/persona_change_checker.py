@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 from typing import Union, Tuple, Optional
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -16,6 +15,7 @@ _PERSONA_LABELS = {
     "PROSPECT": Persona.PROSPECT,
     "BROKER": Persona.BROKER,
 }
+
 
 def check_persona_change(
     model: Union[BaseChatModel, OpenAI],

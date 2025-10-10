@@ -12,6 +12,10 @@ services:
       - DB_USER=${DB_USER}
       - DB_PASSWORD=${DB_PASSWORD}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
+    volumes:
+      - ./documents:/app/documents
+      - ./data:/app/data
+      - ./logs:/app/logs
 
   db:
     image: pgvector/pgvector:0.8.1-pg15
