@@ -1,0 +1,87 @@
+import httpx
+import openai
+import time
+import datetime
+import json
+import threading
+from pathlib import Path
+from utils.logging_setup import get_loggers
+from config.config import LoggerConfig
+
+
+_client_instrumented = False
+
+
+base_dir = Path('logs')
+base_dir.mkdir(parents=True, exist_ok=True)
+LOG_FILE = base_dir / 'openai_monitor.log'
+
+
+lock = threading.Lock()
+
+
+logging_info, logging_error = get_loggers(LoggerConfig())
+
+
+def _write_log(record: dict):
+    with lock:
+        with open(LOG_FILE, "a") as f:
+            f.write(json.dumps(record) + "\n")
+
+
+def on_request_start(request):
+    request.extensions["start_time"] = time.perf_counter()
+
+
+def on_request_end(response):
+    start = response.request.extensions.get("start_time", None)
+    duration = time.perf_counter() - start if start else 0.0
+    record = {
+        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "method": response.request.method,
+        "endpoint": response.request.url.path,
+        "duration": f"{duration:.2f}s",
+        "status_code": response.status_code,
+        "error": "",
+    }
+    _write_log(record)
+
+
+def on_request_error(request, exception):
+    record = {
+        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "method": request.method,
+        "endpoint": request.url.path,
+        "duration": "0.00s",
+        "status_code": 500,
+        "error": str(exception),
+    }
+    _write_log(record)
+
+
+def instrument_openai_client():
+    global _client_instrumented
+
+    if _client_instrumented:
+        logging_info.info("[openai_monitor] Client already instrumented — skipping re-init.")
+        return
+
+    instrumented_client = httpx.Client(
+        event_hooks={
+            "request": [on_request_start],
+            "response": [on_request_end],
+            "exception": [on_request_error],
+        },
+        limits=httpx.Limits(max_keepalive_connections=0, max_connections=10)
+    )
+
+    original_init = openai.OpenAI.__init__
+
+    def patched_init(self, *args, **kwargs):
+        kwargs['http_client'] = instrumented_client
+        original_init(self, *args, **kwargs)
+
+    openai.OpenAI.__init__ = patched_init
+    _client_instrumented = True
+
+    logging_info.info(f"[openai_monitor] Logging OpenAI calls to {LOG_FILE}")

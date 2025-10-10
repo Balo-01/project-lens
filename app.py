@@ -34,6 +34,7 @@ from utils.chat_utils import (
     _attempt_input_redirect_openai,
     _attempt_input_redirect_langchain,
 )
+from utils.openai_monitor import instrument_openai_client
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -48,6 +49,10 @@ st.title("ProjectLens Chatbot")
 ############################################################
 # Session State Initialization #
 ############################################################
+
+if "openai_instrumented" not in st.session_state:
+    instrument_openai_client()
+    st.session_state.openai_instrumented = True
 
 if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
