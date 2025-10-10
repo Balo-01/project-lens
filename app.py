@@ -40,16 +40,16 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 
 
 def graph_retriever(query: str, top_k: int = 6) -> list[str]:
-    """Return plain text chunks for the graph."""
     if not st.session_state.get("searcher"):
         return []
-    # Use your ensemble search (cosine + exact) from your existing code if you want.
-    # For simplicity, just call the helper retriever you already wrote:
     try:
+        # your existing helper already merges cosine/exact and reranks
         from scripts.vector_store.retriever import retrieve_context as _retrieve
 
         chunks = _retrieve(query, top_k=top_k)
-        # _retrieve returns list[str] already in your code; if it returns dicts, map to text.
+        # If it returns dicts, convert to strings:
+        if chunks and isinstance(chunks[0], dict) and "content" in chunks[0]:
+            return [c["content"] for c in chunks]
         return chunks
     except Exception:
         return []
@@ -287,19 +287,33 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
         with st.spinner("Thinking..."):
 
-            updated_messages, reply, used_ctx = run_chat_turn(
+            updated_messages, reply, used_ctx, show_refs = run_chat_turn(
                 messages_dict=st.session_state.messages,
                 models=st.session_state.get("models"),
                 system_prompt=st.session_state.get("system_prompt"),
-                mode=st.session_state.get("mode", "Basic"),  # "Basic" or "RAG"
+                mode=st.session_state.get("mode", "Basic"),
                 retriever=graph_retriever if st.session_state.mode == "RAG" else None,
+                load_policies_for_prompt=load_policies_for_prompt,
                 top_k=6,
             )
-            st.session_state.messages = updated_messages
 
-            # Keep the context for your reference UI:
-            st.session_state.last_context = used_ctx
+            st.session_state.messages = updated_messages
+            st.session_state.last_context = used_ctx  # keep for reference panel
+
             container.markdown(reply, unsafe_allow_html=True)
+
+            # Reference panel logic now uses the flag from the graph:
+            st.session_state["skip_references"] = not show_refs
+            if st.session_state.mode == "RAG" and show_refs and used_ctx:
+                coverage_answer_builder(
+                    query=st.session_state.last_user_message or "",
+                    retrieved_chunks=(
+                        used_ctx
+                        if isinstance(used_ctx[0], dict)
+                        else [{"content": t} for t in used_ctx]
+                    ),
+                    persona=st.session_state.persona,
+                )
 
             # if ModelConfig.OPTION == "VANILLA":
             #     input_redirect_function = _attempt_input_redirect_openai
