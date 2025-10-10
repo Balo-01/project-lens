@@ -35,6 +35,7 @@ from utils.chat_utils import (
     _attempt_input_redirect_langchain,
 )
 from utils.openai_monitor import instrument_openai_client, on_new_message
+from components.log_container import render_log_container
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -449,3 +450,5 @@ with st.sidebar:
                         {"role": "assistant", "content": config["changing"]}
                     )
                     st.rerun()
+
+    render_log_container()

@@ -67,7 +67,6 @@ def on_new_message(message, persona, mode):
     }
     _write_log(record)
 
-
 def instrument_openai_client():
     global _client_instrumented
 
