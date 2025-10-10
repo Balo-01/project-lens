@@ -342,39 +342,41 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     reply = fallback_out or getattr(
                         ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
                     )
+                else:
+                    # --- Normalize reply for keyword detection ---
+                    normalized_reply = " ".join(reply.lower().split())
 
-        # --- Normalize reply for keyword detection ---
-        normalized_reply = " ".join(reply.lower().split())
+                    # --- Detect fallback / uncertainty messages ---
+                    fallback_phrases = [
+                        "[fallback]",
+                        "i'm sorry",
+                        "i can only assist",
+                        "only answer",
+                        "not related to insurance",
+                        "cannot answer",
+                        "outside insurance",
+                        "not fully certain",
+                        "please escalate this to human review",
+                    ]
 
-        # --- Detect fallback / uncertainty messages ---
-        fallback_phrases = [
-            "[fallback]",
-            "i'm sorry",
-            "i can only assist",
-            "only answer",
-            "not related to insurance",
-            "cannot answer",
-            "outside insurance",
-            "not fully certain",
-            "please escalate this to human review",
-        ]
+                    # --- Handle fallback or uncertain responses ---
+                    if any(x in normalized_reply for x in fallback_phrases):
+                        # Store flag to skip reference redraw on rerun
+                        st.session_state["skip_references"] = True
+                    else:
+                        st.session_state["skip_references"] = False
+                        # --- Show references only for valid RAG answers ---
+                        if (
+                            st.session_state.mode == "RAG"
+                            and st.session_state.last_context
+                        ):
+                            coverage_answer_builder(
+                                query=st.session_state.last_user_message,
+                                retrieved_chunks=context_chunks,
+                                persona=st.session_state.persona,
+                            )
 
-        # --- Handle fallback or uncertain responses ---
-        if any(x in normalized_reply for x in fallback_phrases):
-            # Store flag to skip reference redraw on rerun
-            st.session_state["skip_references"] = True
-            container.markdown(reply, unsafe_allow_html=True)
-        else:
-            st.session_state["skip_references"] = False
-            # --- Show references only for valid RAG answers ---
-            if st.session_state.mode == "RAG" and st.session_state.last_context:
-                coverage_answer_builder(
-                    query=st.session_state.last_user_message,
-                    retrieved_chunks=context_chunks,
-                    persona=st.session_state.persona,
-                )
-            container.markdown(reply, unsafe_allow_html=True)
-
+    container.markdown(reply, unsafe_allow_html=True)
     # --- Save message history and reset UI state ---
     st.session_state.messages.append({"role": "assistant", "content": reply})
     save_message(st.session_state.session_id, "assistant", reply)
