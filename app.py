@@ -34,7 +34,7 @@ from utils.chat_utils import (
     _attempt_input_redirect_openai,
     _attempt_input_redirect_langchain,
 )
-from utils.openai_monitor import instrument_openai_client, on_new_message
+from utils.openai_monitor import instrument_openai_client, on_new_message, on_new_conversation
 from components.log_container import render_log_container
 
 logger_info, logger_error = get_loggers(LoggerConfig())
@@ -57,6 +57,7 @@ if "openai_instrumented" not in st.session_state:
 
 if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
+    on_new_conversation(st.session_state.session_id)
 
 if "system_prompt" not in st.session_state:
     main_prompt = generate_system_prompt(
@@ -419,6 +420,7 @@ with st.sidebar:
 
     if st.sidebar.button("🔄 Start new conversation"):
         st.session_state.session_id = str(uuid.uuid4())
+        on_new_conversation(st.session_state.session_id)
         st.session_state.messages = [{"role": "assistant", "content": PERSONA_WELCOME}]
         save_message(st.session_state.session_id, "assistant", PERSONA_WELCOME)
 

@@ -69,6 +69,13 @@ def on_new_message(message, persona, mode):
     }
     _write_log(record)
 
+def on_new_conversation(conversation_id):
+    record = {
+        "timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "conversation_id": conversation_id,
+    }
+    _write_log(record)
+
 def instrument_openai_client():
     global _client_instrumented
 
