@@ -9,9 +9,8 @@ ProjectLens Chatbot – RAG + Basic mode with clean reference handling
 import streamlit as st
 import uuid
 from scripts.backend import save_message, load_history
-from utils.chat_utils import process_question, init_chatbot, check_tone, answer_question
+from utils.chat_utils import init_chatbot
 from components.coverage_answer import coverage_answer_builder
-from utils.persona_change_checker import check_persona_change
 from utils.prompt_utils import (
     Persona,
     GREETING_MESSAGES,
@@ -20,21 +19,13 @@ from utils.prompt_utils import (
     Domain,
     PERSONA_WELCOME,
     PERSONA_CHANGING_MESSAGES,
-    RAG_EXTRA_INSTRUCTIONS,
 )
-from config.config import LowTempModelConfig, ModelConfig, LoggerConfig
+from config.config import LowTempModelConfig, LoggerConfig
 from utils.policy_setup import policy_prompt_builder
-from scripts.vector_store.retriever import retrieve_context, load_policies_for_prompt
-from utils.prompt_builder import build_prompt
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.langgraph.main_agent import get_agent_graph
-from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from utils.logging_setup import get_loggers
-from utils.chat_utils import (
-    _attempt_input_redirect_openai,
-    _attempt_input_redirect_langchain,
-)
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 

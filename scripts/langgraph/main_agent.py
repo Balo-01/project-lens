@@ -1,11 +1,3 @@
-# main_agent.py
-# LangGraph-based RAG agent for ProjectLens Chatbot
-# - Preserves your existing RAG and LLM call logic (retrieve_context, load_policies_for_prompt,
-#   build_prompt, process_question, guardrails in/out).
-# - Adds a minimal StateGraph with clear nodes and human-in-the-loop via interrupt().
-# - Uses ONLY MemorySaver (no SqliteSaver), as requested.
-# - Exposes simple helpers to run a user turn and to resume after a human clarification.
-
 from __future__ import annotations
 
 from typing import TypedDict, Optional, List, Dict, Literal, Any, Callable
@@ -48,7 +40,7 @@ class AgentState(TypedDict, total=False):
     persona: Optional[str]
     base_system_prompt: Optional[str]
 
-    # conversation history (your format: list[{"role": "...", "content": "..."}])
+    # conversation history
     history: List[Dict[str, str]]
 
     # guardrails (input)
@@ -72,11 +64,8 @@ class AgentState(TypedDict, total=False):
 
 
 # ============== Helpers ==============
-def _make_system_prompt(persona: Optional[str]) -> str:
-    """
-    Build a default system prompt (English) if one is not provided by the app.
-    Mirrors your app.py behavior and injects policy text.
-    """
+def _make_system_prompt() -> str:
+
     main_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
         tone=Tone.GENERAL_TONE_PROMPT,
@@ -132,7 +121,6 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
     state["sanitized_question"] = sanitized if sanitized else question
 
     if state["blocked"]:
-        # Mirror app.py behavior: if blocked, reply with sanitized output
         state["answer"] = state["sanitized_question"]
         state["show_references"] = False
     return state
@@ -140,7 +128,7 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
 def n_retrieve(state: AgentState) -> AgentState:
     """
-    Run your existing RAG retrieval functions.
+    Run existing RAG retrieval functions.
     """
     q = state["sanitized_question"]
     state["context_chunks"] = retrieve_context(q) or []
@@ -164,7 +152,7 @@ def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
         "vague or missing key entities/dates/policy details, ask for them clearly "
         "in <= 20 words."
     )
-    # Reuse your existing model pipeline to generate the clarifier question.
+
     clarifier = process_question(
         state["sanitized_question"],
         models,
@@ -173,7 +161,6 @@ def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
     )
     state["clarifier_prompt"] = clarifier
 
-    # Pause the graph and surface a payload your UI can display.
     value = interrupt(
         {
             "type": "clarification",
@@ -341,49 +328,3 @@ def get_agent_graph(
         return graph.invoke(Command(resume=human_value), config=cfg)
 
     return graph, run_user_message, resume_with_human_input
-
-
-# ============== Minimal integration example for app.py ==============
-"""
-# In app.py, AFTER models are initialized and you built st.session_state.system_prompt:
-
-from main_agent import get_agent_graph
-
-graph, run_step, resume_step = get_agent_graph(
-    models=st.session_state.models,
-    mode=st.session_state.mode,                        # "RAG" or "Basic"
-    persona=st.session_state.persona,                  # optional
-    base_system_prompt=st.session_state.system_prompt  # keep your existing prompt
-)
-
-# 1) Handling a new user message:
-result = run_step(
-    st.session_state.last_user_message,
-    thread_id=st.session_state.session_id,
-    history=st.session_state.messages,
-)
-
-# If an interrupt occurs, show the clarifying question and wait for user input:
-if "__interrupt__" in result:
-    intr = result["__interrupt__"][0]           # first interrupt envelope
-    clar_q = intr.value.get("question", "Could you clarify?")
-    st.session_state.pending_interrupt = True
-    st.session_state.pending_thread_id = st.session_state.session_id
-    st.session_state.pending_question = clar_q
-    # Render clar_q in UI and collect user's clarification.
-    # When the user submits the clarification:
-    #   resume_result = resume_step(
-    #       thread_id=st.session_state.pending_thread_id,
-    #       human_value=<user_clarification_text>
-    #   )
-    # Then use resume_result like below to display answer + references.
-
-# 2) When there is no interrupt (or after resume):
-reply = result.get("answer", "")
-if result.get("show_references") and result.get("context_chunks"):
-    coverage_answer_builder(
-        query=st.session_state.last_user_message or "",
-        retrieved_chunks=result["context_chunks"],
-        persona=st.session_state.persona,
-    )
-"""
