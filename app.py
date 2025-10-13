@@ -24,7 +24,7 @@ from utils.prompt_utils import (
 )
 from config.config import LowTempModelConfig, ModelConfig, LoggerConfig
 from utils.policy_setup import policy_prompt_builder
-from scripts.vector_store.retriever import retrieve_context, load_policies_for_prompt
+from scripts.vector_store.retriever import retrieve_context
 from utils.prompt_builder import build_prompt
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
@@ -306,17 +306,13 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 # --- Retrieve RAG context ---
                 context_chunks = retrieve_context(st.session_state.last_user_message)
                 st.session_state.last_context = context_chunks
-                extra_policy_context = load_policies_for_prompt()
+                
 
                 # --- Build prompt depending on mode ---
                 if st.session_state.mode == "RAG":
                     rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
                     only_text_chunks = [c["content"] for c in context_chunks]
-                    if extra_policy_context:
-                        only_text_chunks.append(
-                            extra_policy_context
-                        )  # injectam toate politele
-
+                   
                     prompt_to_answer = build_prompt(
                         only_text_chunks,
                         st.session_state.last_user_message,
@@ -324,7 +320,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     )
 
                 else:
-                    prompt_to_answer = base_prompt + extra_policy_context
+                    prompt_to_answer = base_prompt
 
                 # --- Query LLM and generate reply ---
                 reply = process_question(
