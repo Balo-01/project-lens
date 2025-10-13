@@ -1,14 +1,16 @@
 import httpx
 import openai
 import time
-import datetime
 import json
 import threading
+from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
 from pathlib import Path
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 
 
+romania_tz = ZoneInfo("Europe/Bucharest")
 _client_instrumented = False
 
 
@@ -37,7 +39,7 @@ def on_request_end(response):
     start = response.request.extensions.get("start_time", None)
     duration = time.perf_counter() - start if start else 0.0
     record = {
-        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
         "method": response.request.method,
         "endpoint": response.request.url.path,
         "duration": f"{duration:.2f}s",
@@ -49,7 +51,7 @@ def on_request_end(response):
 
 def on_request_error(request, exception):
     record = {
-        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
         "method": request.method,
         "endpoint": request.url.path,
         "duration": "0.00s",
@@ -60,7 +62,7 @@ def on_request_error(request, exception):
 
 def on_new_message(message, persona, mode):
     record = {
-        "timestamp": datetime.datetime.utcnow().isoformat(),
+        "timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
         "persona": persona,
         "mode": mode,
         "message": message,
