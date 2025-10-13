@@ -56,6 +56,15 @@ class State(TypedDict, total=False):
 
 graph = StateGraph(State)
 
+# general. agent x, y. cat mai putini tokeni. dupa cifre. 0, 1, 2.
+# de la agentul general, edge spre router, intrebare generala => agent RAG => raspuns => returneaza la router.
+# outputul se intoarce la router.
+# human in the loop = prompt pt mai mult. kinda freeze graph.
+
+# ai primul nod care e guardrails pt input.
+# dupa care primul nod e router-ul, care decide daca raspunsul e done sau daca mai are nevoie de human,
+# daca mai are nevoie de human, ii da cumva freeze la graf, intra human in the loop, dupa care se deblocheaza grafu si merge mai departe.
+
 
 # ---------- Nodes ----------
 def get_last_user(state: State) -> str:
@@ -66,12 +75,7 @@ def get_last_user(state: State) -> str:
 
 
 def route(state: State, config: RunnableConfig):
-    cfg = (config or {}).get("configurable", {})
-    state["mode"] = cfg.get("mode") or "Basic"
-    state["last_user_text"] = get_last_user(state)
-    state["should_show_refs"] = False
-    if not state["last_user_text"].strip():
-        return {"messages": [AIMessage(content="Could you share your question?")]}
+
     return {}
 
 
@@ -135,24 +139,12 @@ graph.add_node("persona_switch", persona_switch)
 
 
 def retrieve(state: State, config: RunnableConfig):
+
     cfg = (config or {}).get("configurable", {})
-    retriever: Callable[[str, int], List[str]] = cfg.get("retriever")
-    top_k = int(cfg.get("top_k") or 6)
+    retriever = cfg.get("retriever")
 
-    chunks: List[str] = []
-    if state.get("mode") == "RAG" and callable(retriever):
-        try:
-            chunks = retriever(
-                state.get("sanitized_question") or state.get("last_user_text", ""),
-                top_k,
-            )
-        except Exception as e:
-            logger_error.error("retrieve failed: %s", e, exc_info=True)
+    #
 
-    state["context"] = chunks
-    state["can_answer"] = bool(chunks)
-    state["reason"] = "rag_ok" if chunks else "no_context"
-    logger_info.info("retrieve: %d chunks", len(chunks))
     return {}
 
 
@@ -180,27 +172,21 @@ def respond(state: State, config: RunnableConfig):
     cfg = (config or {}).get("configurable", {})
     models = cfg.get("models")
     system_prompt: str = cfg.get("system_prompt") or ""
-    mode = cfg.get("mode", "Basic")
 
     # messages for LLM call
     dict_messages = [msg_to_dict(m) for m in state["messages"]]
 
-    if mode == "RAG":
-        rag_sys = (system_prompt or "") + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-        chunks = state.get("context", []) or []
-        extra = state.get("extra_policy_context", "")
-        only_text_chunks = list(chunks)
-        if extra:
-            only_text_chunks.append(extra)
-        prompt_to_answer = build_prompt(
-            only_text_chunks,
-            state.get("sanitized_question") or state.get("last_user_text", ""),
-            rag_sys,
-        )
-    else:
-        prompt_to_answer = (system_prompt or "") + (
-            state.get("extra_policy_context", "") or ""
-        )
+    rag_sys = (system_prompt or "") + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+    chunks = state.get("context", []) or []
+    extra = state.get("extra_policy_context", "")
+    only_text_chunks = list(chunks)
+    if extra:
+        only_text_chunks.append(extra)
+    prompt_to_answer = build_prompt(
+        only_text_chunks,
+        state.get("sanitized_question") or state.get("last_user_text", ""),
+        rag_sys,
+    )
 
     reply = process_question(
         state.get("sanitized_question") or state.get("last_user_text", ""),
@@ -224,10 +210,9 @@ def respond(state: State, config: RunnableConfig):
         "not fully certain",
         "please escalate this to human review",
     ]
-    state["should_show_refs"] = (
-        (mode == "RAG")
-        and bool(state.get("context"))
-        and not any(x in low for x in fallback_phrases)
+
+    state["should_show_refs"] = bool(state.get("context")) and not any(
+        x in low for x in fallback_phrases
     )
 
     return {"messages": [reply]}
@@ -259,56 +244,14 @@ def output_guard(state: State, config: RunnableConfig):
 
 graph.add_node("output_guard", output_guard)
 
-
-def fallback(state: State, config: RunnableConfig):
-    txt = (
-        "I don't have the information to answer that directly. "
-        "If you can share more details or a policy reference, I can try again. "
-        "Otherwise I can connect you with a human colleague."
-    )
-    state["should_show_refs"] = False
-    return {"messages": [AIMessage(content=f"[fallback] {txt}")]}
-
-
-graph.add_node("fallback", fallback)
-
-
 # ---------- Edges ----------
 graph.add_edge(START, "route")
 graph.add_edge("route", "input_guard")
-graph.add_edge("input_guard", "persona_switch")
-
-
-def after_persona(state: State) -> str:
-    return (
-        "retrieve"
-        if state.get("mode") == "RAG" and not state.get("blocked_input")
-        else "respond" if not state.get("blocked_input") else END
-    )
-
-
-graph.add_conditional_edges(
-    "persona_switch",
-    after_persona,
-    path_map={"retrieve": "retrieve", "respond": "respond"},
-)
-
+graph.add_edge("input_guard", "retrieve")
 graph.add_edge("retrieve", "extra_policy")
-
-
-def after_retrieve(state: State) -> str:
-    return "respond" if state.get("can_answer") else "fallback"
-
-
-graph.add_conditional_edges(
-    "extra_policy",
-    after_retrieve,
-    path_map={"respond": "respond", "fallback": "fallback"},
-)
-
+graph.add_edge("extra_policy", "respond")
 graph.add_edge("respond", "output_guard")
 graph.add_edge("output_guard", END)
-graph.add_edge("fallback", END)
 
 _compiled = graph.compile()
 
@@ -319,9 +262,9 @@ def run_chat_turn(
     *,
     models=None,
     system_prompt: str | None = None,
-    mode: str = "Basic",
-    retriever: Callable[[str, int], List[str]] | None = None,
-    load_policies_for_prompt: Callable[[], str] | None = None,
+    retriever: Callable[[str, int], List[str]],
+    load_policies_for_prompt: Callable[[], str],
+    question: str,
     top_k: int = 6,
 ) -> Tuple[List[Dict[str, str]], str, List[str], bool]:
     """
@@ -332,13 +275,12 @@ def run_chat_turn(
         "configurable": {
             "models": models,
             "system_prompt": system_prompt,
-            "mode": mode,
             "retriever": retriever,
             "load_policies_for_prompt": load_policies_for_prompt,
             "top_k": top_k,
         }
     }
-    state = _compiled.invoke({"messages": lg_messages}, cfg)
+    state = _compiled.invoke({"messages": lg_messages, "last_user_text": question}, cfg)
     out_msgs = [msg_to_dict(m) for m in state["messages"]]
     last_ai = next(
         (m for m in reversed(state["messages"]) if isinstance(m, AIMessage)), None

@@ -39,20 +39,27 @@ from utils.chat_utils import (
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
-def graph_retriever(query: str, top_k: int = 6) -> list[str]:
-    if not st.session_state.get("searcher"):
-        return []
-    try:
-        # your existing helper already merges cosine/exact and reranks
-        from scripts.vector_store.retriever import retrieve_context as _retrieve
+def retriever(query: str, top_k: int = 6) -> list[str]:
 
-        chunks = _retrieve(query, top_k=top_k)
-        # If it returns dicts, convert to strings:
-        if chunks and isinstance(chunks[0], dict) and "content" in chunks[0]:
-            return [c["content"] for c in chunks]
-        return chunks
-    except Exception:
-        return []
+    # --- Retrieve RAG context ---
+    context_chunks = retrieve_context(st.session_state.last_user_message)
+    st.session_state.last_context = context_chunks
+    extra_policy_context = load_policies_for_prompt()
+
+    # --- Build prompt depending on mode ---
+    rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+    only_text_chunks = [c["content"] for c in context_chunks]
+
+    if extra_policy_context:
+        only_text_chunks.append(extra_policy_context)  # injectam toate politele
+
+    prompt_to_answer = build_prompt(
+        only_text_chunks,
+        st.session_state.last_user_message,
+        rag_system_prompt,
+    )
+
+    return prompt_to_answer
 
 
 ############################################################
@@ -198,8 +205,7 @@ def set_persona(persona):
 
 def mode_change_callback():
     # change the mode in the session state to the selected radio button value
-    st.session_state.mode = st.session_state.radio_mode
-    if st.session_state.mode == "RAG" and not st.session_state.rag_ready:
+    if not st.session_state.rag_ready:
         try:
             st.session_state.rag_repo = DocumentsRepository()
             st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
@@ -291,9 +297,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 messages_dict=st.session_state.messages,
                 models=st.session_state.get("models"),
                 system_prompt=st.session_state.get("system_prompt"),
-                mode=st.session_state.get("mode", "Basic"),
-                retriever=graph_retriever if st.session_state.mode == "RAG" else None,
+                retriever=retriever,
                 load_policies_for_prompt=load_policies_for_prompt,
+                question=st.session_state.last_user_message,
                 top_k=6,
             )
 
@@ -465,7 +471,7 @@ with st.sidebar:
         st.session_state.persona = None
 
         st.session_state.mode_locked = False
-        st.session_state.mode = "Basic"
+        st.session_state.mode = "RAG"
         st.session_state.rag_ready = False
         st.session_state.rag_repo = None
         st.session_state.searcher = None
