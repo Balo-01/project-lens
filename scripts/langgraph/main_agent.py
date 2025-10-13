@@ -1,204 +1,254 @@
-# scripts/langgraph/rag_agent.py
-from typing import Annotated, List, Dict, Any, Callable, Tuple
-from typing_extensions import TypedDict
+# main_agent.py
+# LangGraph-based RAG agent for ProjectLens Chatbot
+# - Preserves your existing RAG and LLM call logic (retrieve_context, load_policies_for_prompt,
+#   build_prompt, process_question, guardrails in/out).
+# - Adds a minimal StateGraph with clear nodes and human-in-the-loop via interrupt().
+# - Uses ONLY MemorySaver (no SqliteSaver), as requested.
+# - Exposes simple helpers to run a user turn and to resume after a human clarification.
 
+from __future__ import annotations
+
+from typing import TypedDict, Optional, List, Dict, Literal, Any, Callable
+
+# LangGraph core
 from langgraph.graph import StateGraph, START, END
-from langgraph.graph.message import add_messages
-from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
-from langchain_core.runnables import RunnableConfig
+from langgraph.types import interrupt, Command
+from langgraph.checkpoint.memory import MemorySaver
 
-from utils.prompt_utils import RAG_EXTRA_INSTRUCTIONS
+# ----- Your project imports (unchanged) -----
+from utils.prompt_utils import (
+    RAG_EXTRA_INSTRUCTIONS,
+    generate_system_prompt,
+    Persona,
+    Tone,
+    Domain,
+)
+from utils.policy_setup import policy_prompt_builder
 from utils.prompt_builder import build_prompt
+from scripts.vector_store.retriever import retrieve_context, load_policies_for_prompt
 from utils.chat_utils import (
     process_question,
-    answer_question,
-)  # answer_question for persona-check helper
+    _attempt_input_redirect_openai,
+    _attempt_input_redirect_langchain,
+)
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
-from utils.persona_change_checker import check_persona_change
+from config.config import ModelConfig, LoggerConfig
 from utils.logging_setup import get_loggers
-from config.config import LoggerConfig, ModelConfig
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
-# ---------- Adapters ----------
-def dict_to_msg(d: Dict[str, Any]) -> BaseMessage:
-    role = d.get("role")
-    content = d.get("content", "")
-    if role == "user":
-        from langchain_core.messages import HumanMessage
+# ============== Graph State ==============
+class AgentState(TypedDict, total=False):
+    # input
+    user_input: str
 
-        return HumanMessage(content=content)
-    else:
-        from langchain_core.messages import AIMessage
+    # config
+    mode: Literal["RAG", "Basic"]
+    persona: Optional[str]
+    base_system_prompt: Optional[str]
 
-        return AIMessage(content=content)
+    # conversation history (your format: list[{"role": "...", "content": "..."}])
+    history: List[Dict[str, str]]
 
-
-def msg_to_dict(m: BaseMessage) -> Dict[str, str]:
-    role = "assistant" if m.type == "ai" else "user" if m.type == "human" else m.type
-    return {"role": role, "content": m.content}
-
-
-# ---------- Agent State ----------
-class State(TypedDict, total=False):
-    messages: Annotated[List[BaseMessage], add_messages]
-    context: List[str]
-    extra_policy_context: str
-    mode: str
-    can_answer: bool
-    last_user_text: str
-    reason: str
-    blocked_input: bool
+    # guardrails (input)
+    blocked: bool
     sanitized_question: str
-    should_show_refs: bool
+
+    # retrieval
+    context_chunks: List[Dict[str, Any]]
+    extra_policy_context: Optional[str]
+
+    # human-in-the-loop
+    clarifier_prompt: Optional[str]
+    clarification_value: Optional[str]
+
+    # generation
+    prompt_to_answer: str
+    answer: str
+
+    # UI signal for references
+    show_references: bool
 
 
-graph = StateGraph(State)
-
-# general. agent x, y. cat mai putini tokeni. dupa cifre. 0, 1, 2.
-# de la agentul general, edge spre router, intrebare generala => agent RAG => raspuns => returneaza la router.
-# outputul se intoarce la router.
-# human in the loop = prompt pt mai mult. kinda freeze graph.
-
-# ai primul nod care e guardrails pt input.
-# dupa care primul nod e router-ul, care decide daca raspunsul e done sau daca mai are nevoie de human,
-# daca mai are nevoie de human, ii da cumva freeze la graf, intra human in the loop, dupa care se deblocheaza grafu si merge mai departe.
-
-
-# ---------- Nodes ----------
-def get_last_user(state: State) -> str:
-    last_human = next(
-        (m for m in reversed(state["messages"]) if isinstance(m, HumanMessage)), None
+# ============== Helpers ==============
+def _make_system_prompt(persona: Optional[str]) -> str:
+    """
+    Build a default system prompt (English) if one is not provided by the app.
+    Mirrors your app.py behavior and injects policy text.
+    """
+    main_prompt = generate_system_prompt(
+        persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
+        tone=Tone.GENERAL_TONE_PROMPT,
+        domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
-    return last_human.content if last_human else ""
+    policy_prompt = policy_prompt_builder(
+        pdf_paths=["./data/projectlens_master_expanded.pdf"],
+        max_pages=None,
+        size_cap_mb=80,
+        clean=True,
+        band_lines=3,
+    )
+    return main_prompt + "\n\n" + policy_prompt
 
 
-def route(state: State, config: RunnableConfig):
+def _choose_input_redirect_fn() -> Callable[..., str]:
+    return (
+        _attempt_input_redirect_openai
+        if ModelConfig.OPTION == "VANILLA"
+        else _attempt_input_redirect_langchain
+    )
 
-    return {}
+
+# ============== Nodes ==============
+def n_prepare(state: AgentState) -> AgentState:
+    """Ensure a base system prompt exists."""
+    if not state.get("base_system_prompt"):
+        state["base_system_prompt"] = _make_system_prompt(state.get("persona"))
+    return state
 
 
-graph.add_node("route", route)
-
-
-def input_guard(state: State, config: RunnableConfig):
-    """Replicates your guardrails_check_input block, including model routing."""
-    cfg = (config or {}).get("configurable", {})
-    models = cfg.get("models")
-    system_prompt = cfg.get("system_prompt") or ""
-    question = state.get("last_user_text", "")
-
-    # last_user_text doesn't exist
-
-    # Choose the redirector function exactly like your commented code
-    if getattr(ModelConfig, "OPTION", "VANILLA") == "VANILLA":
-        from utils.chat_utils import _attempt_input_redirect_openai as redirect_fn
-    else:
-        from utils.chat_utils import _attempt_input_redirect_langchain as redirect_fn
+def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
+    """
+    Run input guardrails. If blocked, return sanitized message as the final answer
+    and end the flow early.
+    """
+    question = state["user_input"]
+    base_prompt = state.get("base_system_prompt") or ""
+    input_redirect_fn = _choose_input_redirect_fn()
 
     blocked, sanitized = guardrails_check_input(
         question,
         logger_info,
-        lambda: redirect_fn(
-            models.get("basic") if models else None,
-            system_prompt,
+        lambda: input_redirect_fn(
+            models.get("basic"),
+            base_prompt,
             question,
             logger_info,
         ),
         ModelConfig,
     )
+    state["blocked"] = bool(blocked)
+    state["sanitized_question"] = sanitized if sanitized else question
 
-    state["blocked_input"] = bool(blocked)
-    state["sanitized_question"] = sanitized if sanitized is not None else question
-    if blocked:
-        return {"messages": [AIMessage(content=sanitized)]}
-    return {}
+    if state["blocked"]:
+        # Mirror app.py behavior: if blocked, reply with sanitized output
+        state["answer"] = state["sanitized_question"]
+        state["show_references"] = False
+    return state
 
 
-graph.add_node("input_guard", input_guard)
+def n_retrieve(state: AgentState) -> AgentState:
+    """
+    Run your existing RAG retrieval functions.
+    """
+    q = state["sanitized_question"]
+    state["context_chunks"] = retrieve_context(q) or []
+    state["extra_policy_context"] = load_policies_for_prompt() or ""
+    return state
 
 
-def persona_switch(state: State, config: RunnableConfig):
-    """If user asked to change persona, your existing flow will handle message + UI, so we just check."""
-    cfg = (config or {}).get("configurable", {})
-    models = cfg.get("models")
-    msg_dicts = [msg_to_dict(m) for m in state["messages"]]
-    decision = check_persona_change(
-        model=models.get("low_temp") if models else None,
-        user_text=state.get("last_user_text", ""),
-        messages=msg_dicts,
-        answer_function=answer_question,
+def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
+    """
+    Minimal human-in-the-loop:
+    - If retrieval returned no chunks, ask for one short clarification.
+    - Use interrupt(...) to pause and wait for human input.
+    - On resume, re-run retrieval with the added clarification.
+    """
+    if state.get("context_chunks"):
+        return state
+
+    clarifier_sys = (
+        "You are an assistant that asks for exactly one short clarification needed "
+        "to correctly answer an insurance-related question. If the question is too "
+        "vague or missing key entities/dates/policy details, ask for them clearly "
+        "in <= 20 words."
     )
-    # We don’t mutate persona here (UI/streamlit handles it); node left for parity & logging.
-    logger_info.info("persona_switch: %s", str(decision))
-    return {}
-
-
-graph.add_node("persona_switch", persona_switch)
-
-
-def retrieve(state: State, config: RunnableConfig):
-
-    cfg = (config or {}).get("configurable", {})
-    retriever = cfg.get("retriever")
-
-    #
-
-    return {}
-
-
-graph.add_node("retrieve", retrieve)
-
-
-def extra_policy(state: State, config: RunnableConfig):
-    """Load additional policy text (if any) and attach it. Mirrors your load_policies_for_prompt()."""
-    cfg = (config or {}).get("configurable", {})
-    loader: Callable[[], str] = cfg.get("load_policies_for_prompt")
-    extra = ""
-    if callable(loader):
-        try:
-            extra = loader() or ""
-        except Exception as e:
-            logger_error.error("extra_policy failed: %s", e, exc_info=True)
-    state["extra_policy_context"] = extra
-    return {}
-
-
-graph.add_node("extra_policy", extra_policy)
-
-
-def respond(state: State, config: RunnableConfig):
-    cfg = (config or {}).get("configurable", {})
-    models = cfg.get("models")
-    system_prompt: str = cfg.get("system_prompt") or ""
-
-    # messages for LLM call
-    dict_messages = [msg_to_dict(m) for m in state["messages"]]
-
-    rag_sys = (system_prompt or "") + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-    chunks = state.get("context", []) or []
-    extra = state.get("extra_policy_context", "")
-    only_text_chunks = list(chunks)
-    if extra:
-        only_text_chunks.append(extra)
-    prompt_to_answer = build_prompt(
-        only_text_chunks,
-        state.get("sanitized_question") or state.get("last_user_text", ""),
-        rag_sys,
-    )
-
-    reply = process_question(
-        state.get("sanitized_question") or state.get("last_user_text", ""),
+    # Reuse your existing model pipeline to generate the clarifier question.
+    clarifier = process_question(
+        state["sanitized_question"],
         models,
-        prompt_to_answer,
-        dict_messages,
+        clarifier_sys,
+        state.get("history", []),
     )
-    if not isinstance(reply, AIMessage):
-        reply = AIMessage(content=str(reply))
+    state["clarifier_prompt"] = clarifier
 
-    # Mark whether references should be shown (only if RAG and no explicit fallbacky phrasing)
-    low = reply.content.lower()
+    # Pause the graph and surface a payload your UI can display.
+    value = interrupt(
+        {
+            "type": "clarification",
+            "question": clarifier,
+            "reason": "No relevant passages were found in internal documentation.",
+        }
+    )
+
+    # When resumed, attach the human clarification and retry retrieval.
+    state["clarification_value"] = value if isinstance(value, str) else str(value)
+    state["sanitized_question"] = (
+        state["sanitized_question"]
+        + "\n\nUser clarification: "
+        + state["clarification_value"]
+    )
+    state["context_chunks"] = retrieve_context(state["sanitized_question"]) or []
+    state["extra_policy_context"] = load_policies_for_prompt() or ""
+    return state
+
+
+def n_build_prompt(state: AgentState) -> AgentState:
+    """Assemble the final prompt according to mode."""
+    base_prompt = state.get("base_system_prompt") or ""
+    mode = state.get("mode", "RAG")
+    question = state["sanitized_question"]
+    extra_policy = state.get("extra_policy_context") or ""
+
+    if mode == "RAG":
+        rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+        only_text_chunks = [
+            c.get("content", "") for c in state.get("context_chunks", [])
+        ]
+        if extra_policy:
+            only_text_chunks.append(extra_policy)  # inject full policy context
+        state["prompt_to_answer"] = build_prompt(
+            only_text_chunks,
+            question,
+            rag_system_prompt,
+        )
+    else:
+        # Basic mode: simple prompt + policies injected
+        state["prompt_to_answer"] = base_prompt + "\n\n" + extra_policy
+
+    return state
+
+
+def n_generate(state: AgentState, models: Dict[str, Any]) -> AgentState:
+    """
+    Call your LLM path exactly as in app.py via process_question(...).
+    """
+    reply = process_question(
+        state["sanitized_question"],
+        models,
+        state["prompt_to_answer"],
+        state.get("history", []),
+    )
+    state["answer"] = reply
+    return state
+
+
+def n_guardrails_out(state: AgentState) -> AgentState:
+    """
+    Output guardrails and reference visibility logic.
+    """
+    is_blocked, fallback_out = guardrails_check_output(
+        state["sanitized_question"], state["answer"], logger_info
+    )
+    if is_blocked:
+        state["answer"] = fallback_out or getattr(
+            ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+        )
+        state["show_references"] = False
+        return state
+
+    normalized = " ".join((state["answer"] or "").lower().split())
     fallback_phrases = [
         "[fallback]",
         "i'm sorry",
@@ -210,82 +260,130 @@ def respond(state: State, config: RunnableConfig):
         "not fully certain",
         "please escalate this to human review",
     ]
-
-    state["should_show_refs"] = bool(state.get("context")) and not any(
-        x in low for x in fallback_phrases
-    )
-
-    return {"messages": [reply]}
+    state["show_references"] = not any(x in normalized for x in fallback_phrases)
+    return state
 
 
-graph.add_node("respond", respond)
-
-
-def output_guard(state: State, config: RunnableConfig):
-    """Replicates guardrails_check_output and replaces reply if blocked."""
-    # Find last AI message
-    last_ai = next(
-        (m for m in reversed(state["messages"]) if isinstance(m, AIMessage)), None
-    )
-    if not last_ai:
-        return {}
-
-    question = state.get("sanitized_question") or state.get("last_user_text", "")
-    reply = last_ai.content
-
-    is_blocked, fallback_out = guardrails_check_output(question, reply, logger_info)
-    if is_blocked:
-        replacement = fallback_out or getattr(
-            ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
-        )
-        return {"messages": [AIMessage(content=replacement)]}
-    return {}
-
-
-graph.add_node("output_guard", output_guard)
-
-# ---------- Edges ----------
-graph.add_edge(START, "route")
-graph.add_edge("route", "input_guard")
-graph.add_edge("input_guard", "retrieve")
-graph.add_edge("retrieve", "extra_policy")
-graph.add_edge("extra_policy", "respond")
-graph.add_edge("respond", "output_guard")
-graph.add_edge("output_guard", END)
-
-_compiled = graph.compile()
-
-
-# ---------- Public entrypoint ----------
-def run_chat_turn(
-    messages_dict: List[Dict[str, str]],
+# ============== Public Builder / API ==============
+def get_agent_graph(
+    models: Dict[str, Any],
     *,
-    models=None,
-    system_prompt: str | None = None,
-    retriever: Callable[[str, int], List[str]],
-    load_policies_for_prompt: Callable[[], str],
-    question: str,
-    top_k: int = 6,
-) -> Tuple[List[Dict[str, str]], str, List[str], bool]:
+    mode: Literal["RAG", "Basic"] = "RAG",
+    persona: Optional[str] = None,
+    base_system_prompt: Optional[str] = None,
+):
     """
-    Returns: (updated_messages_as_dicts, last_ai_text, used_context_chunks, should_show_refs)
+    Build and compile the LangGraph workflow using an in-memory checkpointer.
     """
-    lg_messages = [dict_to_msg(m) for m in messages_dict]
-    cfg: RunnableConfig = {
-        "configurable": {
-            "models": models,
-            "system_prompt": system_prompt,
-            "retriever": retriever,
-            "load_policies_for_prompt": load_policies_for_prompt,
-            "top_k": top_k,
+    builder = StateGraph(AgentState)
+
+    # Register nodes
+    builder.add_node("prepare", n_prepare)
+    builder.add_node("guardrails_in", lambda s: n_guardrails_in(s, models))
+    builder.add_node("retrieve", n_retrieve)
+    builder.add_node("maybe_clarify", lambda s: n_maybe_clarify(s, models))
+    builder.add_node("build_prompt", n_build_prompt)
+    builder.add_node("generate", lambda s: n_generate(s, models))
+    builder.add_node("guardrails_out", n_guardrails_out)
+
+    # Edges
+    builder.add_edge(START, "prepare")
+    builder.add_edge("prepare", "guardrails_in")
+
+    def _route_after_input(state: AgentState) -> str:
+        # If input was blocked, we already set `answer` -> go to END.
+        return END if state.get("blocked") else "retrieve"
+
+    builder.add_conditional_edges("guardrails_in", _route_after_input)
+    builder.add_edge("retrieve", "maybe_clarify")
+    builder.add_edge("maybe_clarify", "build_prompt")
+    builder.add_edge("build_prompt", "generate")
+    builder.add_edge("generate", "guardrails_out")
+    builder.add_edge("guardrails_out", END)
+
+    # Memory-only checkpointer (no SqliteSaver).
+    checkpointer = MemorySaver()
+
+    graph = builder.compile(checkpointer=checkpointer)
+
+    # Convenience wrappers for app.py
+    def run_user_message(
+        user_text: str,
+        *,
+        thread_id: str,
+        history: Optional[List[Dict[str, str]]] = None,
+        persona_val: Optional[str] = None,
+        mode_val: Optional[Literal["RAG", "Basic"]] = None,
+        base_prompt: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Run a single user turn. If the graph interrupts, the result will include a
+        special '__interrupt__' envelope (depending on LangGraph version).
+        """
+        state_in: AgentState = {
+            "user_input": user_text,
+            "history": history or [],
+            "mode": mode_val or mode,
+            "persona": persona_val or persona,
+            "base_system_prompt": base_prompt or base_system_prompt,
         }
-    }
-    state = _compiled.invoke({"messages": lg_messages, "last_user_text": question}, cfg)
-    out_msgs = [msg_to_dict(m) for m in state["messages"]]
-    last_ai = next(
-        (m for m in reversed(state["messages"]) if isinstance(m, AIMessage)), None
+        cfg = {"configurable": {"thread_id": thread_id}}
+        return graph.invoke(state_in, config=cfg)
+
+    def resume_with_human_input(
+        thread_id: str,
+        human_value: str,
+    ) -> Dict[str, Any]:
+        """
+        Resume the graph after an interrupt by injecting the human-provided value.
+        """
+        cfg = {"configurable": {"thread_id": thread_id}}
+        return graph.invoke(Command(resume=human_value), config=cfg)
+
+    return graph, run_user_message, resume_with_human_input
+
+
+# ============== Minimal integration example for app.py ==============
+"""
+# In app.py, AFTER models are initialized and you built st.session_state.system_prompt:
+
+from main_agent import get_agent_graph
+
+graph, run_step, resume_step = get_agent_graph(
+    models=st.session_state.models,
+    mode=st.session_state.mode,                        # "RAG" or "Basic"
+    persona=st.session_state.persona,                  # optional
+    base_system_prompt=st.session_state.system_prompt  # keep your existing prompt
+)
+
+# 1) Handling a new user message:
+result = run_step(
+    st.session_state.last_user_message,
+    thread_id=st.session_state.session_id,
+    history=st.session_state.messages,
+)
+
+# If an interrupt occurs, show the clarifying question and wait for user input:
+if "__interrupt__" in result:
+    intr = result["__interrupt__"][0]           # first interrupt envelope
+    clar_q = intr.value.get("question", "Could you clarify?")
+    st.session_state.pending_interrupt = True
+    st.session_state.pending_thread_id = st.session_state.session_id
+    st.session_state.pending_question = clar_q
+    # Render clar_q in UI and collect user's clarification.
+    # When the user submits the clarification:
+    #   resume_result = resume_step(
+    #       thread_id=st.session_state.pending_thread_id,
+    #       human_value=<user_clarification_text>
+    #   )
+    # Then use resume_result like below to display answer + references.
+
+# 2) When there is no interrupt (or after resume):
+reply = result.get("answer", "")
+if result.get("show_references") and result.get("context_chunks"):
+    coverage_answer_builder(
+        query=st.session_state.last_user_message or "",
+        retrieved_chunks=result["context_chunks"],
+        persona=st.session_state.persona,
     )
-    last_ai_text = last_ai.content if last_ai else ""
-    used_ctx = state.get("context", [])
-    show_refs = bool(state.get("should_show_refs"))
-    return out_msgs, last_ai_text, used_ctx, show_refs
+"""

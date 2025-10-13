@@ -28,7 +28,7 @@ from scripts.vector_store.retriever import retrieve_context, load_policies_for_p
 from utils.prompt_builder import build_prompt
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
-from scripts.langgraph.main_agent import run_chat_turn  # <-- import the graph runner
+from scripts.langgraph.main_agent import get_agent_graph
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from utils.logging_setup import get_loggers
 from utils.chat_utils import (
@@ -37,29 +37,6 @@ from utils.chat_utils import (
 )
 
 logger_info, logger_error = get_loggers(LoggerConfig())
-
-
-def retriever(query: str, top_k: int = 6) -> list[str]:
-
-    # --- Retrieve RAG context ---
-    context_chunks = retrieve_context(st.session_state.last_user_message)
-    st.session_state.last_context = context_chunks
-    extra_policy_context = load_policies_for_prompt()
-
-    # --- Build prompt depending on mode ---
-    rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-    only_text_chunks = [c["content"] for c in context_chunks]
-
-    if extra_policy_context:
-        only_text_chunks.append(extra_policy_context)  # injectam toate politele
-
-    prompt_to_answer = build_prompt(
-        only_text_chunks,
-        st.session_state.last_user_message,
-        rag_system_prompt,
-    )
-
-    return prompt_to_answer
 
 
 ############################################################
@@ -123,6 +100,23 @@ if "rag_ready" not in st.session_state:
 
 if "mode_locked" not in st.session_state:
     st.session_state.mode_locked = False
+
+# --- LangGraph interrupt/resume session flags ---
+if "pending_interrupt" not in st.session_state:
+    st.session_state.pending_interrupt = False
+if "pending_question" not in st.session_state:
+    st.session_state.pending_question = None
+if "use_resume" not in st.session_state:
+    st.session_state.use_resume = False
+
+# --- Persist the compiled LangGraph + helpers across reruns ---
+if "lg_graph" not in st.session_state:
+    st.session_state.lg_graph = None
+if "lg_run_step" not in st.session_state:
+    st.session_state.lg_run_step = None
+if "lg_resume_step" not in st.session_state:
+    st.session_state.lg_resume_step = None
+
 
 ############################################################
 # Default Assistant Welcome Message #
@@ -193,6 +187,18 @@ PERSONA_CONFIG = {
     },
 }
 
+# Build graph only once per session (kept in session_state)
+if st.session_state.models and st.session_state.lg_graph is None:
+    g, run_step, resume_step = get_agent_graph(
+        models=st.session_state.models,
+        mode=st.session_state.mode,  # "RAG" or "Basic"
+        persona=st.session_state.persona,  # optional
+        base_system_prompt=st.session_state.system_prompt,
+    )
+    st.session_state.lg_graph = g
+    st.session_state.lg_run_step = run_step
+    st.session_state.lg_resume_step = resume_step
+
 
 def set_persona(persona):
     st.session_state.persona = persona.value
@@ -205,7 +211,8 @@ def set_persona(persona):
 
 def mode_change_callback():
     # change the mode in the session state to the selected radio button value
-    if not st.session_state.rag_ready:
+    st.session_state.mode = st.session_state.radio_mode
+    if st.session_state.mode == "RAG" and not st.session_state.rag_ready:
         try:
             st.session_state.rag_repo = DocumentsRepository()
             st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
@@ -258,10 +265,24 @@ if st.session_state.get("new_session_started"):
 if st.session_state.persona is None:
     st.chat_input("Please select a persona above to start chatting.", disabled=True)
 elif not st.session_state.disabled:
-    prompt = st.chat_input("Type your message...", disabled=False)
+    # If we’re in an interrupt flow, prompt for clarification explicitly.
+    placeholder = (
+        st.session_state.pending_question
+        if st.session_state.pending_interrupt and st.session_state.pending_question
+        else "Type your message..."
+    )
+    prompt = st.chat_input(placeholder, disabled=False)
     if prompt:
+        # Append user message (standard history)
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
+
+        # If we are answering a clarification, use resume mode.
+        if st.session_state.pending_interrupt:
+            st.session_state.use_resume = True
+        else:
+            st.session_state.use_resume = False
+
         st.session_state.last_user_message = prompt
         st.session_state.disabled = True
         if not st.session_state.mode_locked:
@@ -275,7 +296,6 @@ else:
 ############################################################
 
 if st.session_state.disabled and st.session_state.last_user_message:
-    # --- Build base system prompt depending on persona ---
     persona_value_map = {p.value: p for p in PERSONA_CONFIG}
     persona_obj = persona_value_map.get(st.session_state.persona)
 
@@ -290,144 +310,70 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
     with st.chat_message("assistant"):
         container = st.empty()
-
         with st.spinner("Thinking..."):
 
-            updated_messages, reply, used_ctx, show_refs = run_chat_turn(
-                messages_dict=st.session_state.messages,
-                models=st.session_state.get("models"),
-                system_prompt=st.session_state.get("system_prompt"),
-                retriever=retriever,
-                load_policies_for_prompt=load_policies_for_prompt,
-                question=st.session_state.last_user_message,
-                top_k=6,
+            # ---- Run or Resume using persisted helpers ----
+            if st.session_state.use_resume and st.session_state.pending_interrupt:
+                result = st.session_state.lg_resume_step(
+                    thread_id=st.session_state.session_id,
+                    human_value=st.session_state.last_user_message,
+                )
+                # Clear interrupt flags now that we resumed
+                st.session_state.pending_interrupt = False
+                st.session_state.pending_question = None
+                st.session_state.use_resume = False
+            else:
+                result = st.session_state.lg_run_step(
+                    st.session_state.last_user_message,
+                    thread_id=st.session_state.session_id,
+                    history=st.session_state.messages,
+                    persona_val=st.session_state.persona,
+                    mode_val=st.session_state.mode,
+                    base_prompt=base_prompt or st.session_state.system_prompt,
+                )
+
+            # ---- Handle interrupt (clarification) ----
+            interrupts = result.get("__interrupt__") or []
+            if interrupts:
+                intr = interrupts[0]
+                clar_q = intr.value.get("question", "Could you clarify your question?")
+                container.markdown(clar_q, unsafe_allow_html=True)
+
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": clar_q}
+                )
+                save_message(st.session_state.session_id, "assistant", clar_q)
+
+                st.session_state.pending_interrupt = True
+                st.session_state.pending_question = clar_q
+
+                st.session_state["skip_references"] = True
+                st.session_state.disabled = False
+                st.session_state.last_user_message = None
+                st.rerun()
+
+            # ---- Normal answer path ----
+            reply = result.get("answer", "")
+
+            if result.get("context_chunks"):
+                st.session_state.last_context = result["context_chunks"]
+
+            st.session_state["skip_references"] = not result.get(
+                "show_references", False
             )
 
-            st.session_state.messages = updated_messages
-            st.session_state.last_context = used_ctx  # keep for reference panel
-
-            container.markdown(reply, unsafe_allow_html=True)
-
-            # Reference panel logic now uses the flag from the graph:
-            st.session_state["skip_references"] = not show_refs
-            if st.session_state.mode == "RAG" and show_refs and used_ctx:
+            if result.get("show_references") and result.get("context_chunks"):
                 coverage_answer_builder(
                     query=st.session_state.last_user_message or "",
-                    retrieved_chunks=(
-                        used_ctx
-                        if isinstance(used_ctx[0], dict)
-                        else [{"content": t} for t in used_ctx]
-                    ),
+                    retrieved_chunks=result["context_chunks"],
                     persona=st.session_state.persona,
                 )
 
-            # if ModelConfig.OPTION == "VANILLA":
-            #     input_redirect_function = _attempt_input_redirect_openai
-            # else:
-            #     input_redirect_function = _attempt_input_redirect_langchain
+    container.markdown(reply, unsafe_allow_html=True)
+    st.session_state.messages.append({"role": "assistant", "content": reply})
+    if reply:
+        save_message(st.session_state.session_id, "assistant", reply)
 
-            # question = st.session_state.last_user_message
-
-            # blocked, sanitized_question = guardrails_check_input(
-            #     question,
-            #     logger_info,
-            #     lambda: input_redirect_function(
-            #         st.session_state.models.get("basic"),
-            #         base_prompt,
-            #         question,
-            #         logger_info,
-            #     ),
-            #     ModelConfig,
-            # )
-
-            # if blocked:
-            #     reply = sanitized_question
-
-            # else:
-            #     # --- Check if user requested persona change ---
-            #     persona_decision = check_persona_change(
-            #         model=st.session_state.models.get("low_temp"),
-            #         user_text=st.session_state.last_user_message,
-            #         messages=st.session_state.messages,
-            #         answer_function=answer_question,
-            #     )
-            #     if str(persona_decision).upper().startswith("YES:"):
-            #         # handled by existing persona switch logic
-            #         ...
-
-            #     # --- Retrieve RAG context ---
-            #     context_chunks = retrieve_context(st.session_state.last_user_message)
-            #     st.session_state.last_context = context_chunks
-            #     extra_policy_context = load_policies_for_prompt()
-
-            #     # --- Build prompt depending on mode ---
-            #     if st.session_state.mode == "RAG":
-            #         rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-            #         only_text_chunks = [c["content"] for c in context_chunks]
-            #         if extra_policy_context:
-            #             only_text_chunks.append(
-            #                 extra_policy_context
-            #             )  # injectam toate politele
-
-            #         prompt_to_answer = build_prompt(
-            #             only_text_chunks,
-            #             st.session_state.last_user_message,
-            #             rag_system_prompt,
-            #         )
-
-            #     else:
-            #         prompt_to_answer = base_prompt + extra_policy_context
-
-            #     # --- Query LLM and generate reply ---
-            #     reply = process_question(
-            #         st.session_state.last_user_message,
-            #         st.session_state.models,
-            #         prompt_to_answer,
-            #         st.session_state.messages,
-            #     )
-
-            #     is_blocked, fallback_out = guardrails_check_output(
-            #         sanitized_question, reply, logger_info
-            #     )
-
-            #     if is_blocked:
-            #         reply = fallback_out or getattr(
-            #             ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
-            #         )
-
-        # # --- Normalize reply for keyword detection ---
-        # normalized_reply = " ".join(reply.lower().split())
-
-        # # --- Detect fallback / uncertainty messages ---
-        # fallback_phrases = [
-        #     "[fallback]",
-        #     "i'm sorry",
-        #     "i can only assist",
-        #     "only answer",
-        #     "not related to insurance",
-        #     "cannot answer",
-        #     "outside insurance",
-        #     "not fully certain",
-        #     "please escalate this to human review",
-        # ]
-
-        # # --- Handle fallback or uncertain responses ---
-        # if any(x in normalized_reply for x in fallback_phrases):
-        #     # Store flag to skip reference redraw on rerun
-        #     st.session_state["skip_references"] = True
-        #     container.markdown(reply, unsafe_allow_html=True)
-        # else:
-        #     st.session_state["skip_references"] = False
-        #     # --- Show references only for valid RAG answers ---
-        #     if st.session_state.mode == "RAG" and st.session_state.last_context:
-        #         coverage_answer_builder(
-        #             query=st.session_state.last_user_message,
-        #             retrieved_chunks=context_chunks,
-        #             persona=st.session_state.persona,
-        #         )
-        #     container.markdown(reply, unsafe_allow_html=True)
-
-    save_message(st.session_state.session_id, "assistant", reply)
     st.session_state.disabled = False
     st.session_state.last_user_message = None
     st.rerun()
@@ -471,11 +417,18 @@ with st.sidebar:
         st.session_state.persona = None
 
         st.session_state.mode_locked = False
-        st.session_state.mode = "RAG"
+        st.session_state.mode = "Basic"
         st.session_state.rag_ready = False
         st.session_state.rag_repo = None
         st.session_state.searcher = None
         st.session_state.ner_model = None
+
+        st.session_state.lg_graph = None
+        st.session_state.lg_run_step = None
+        st.session_state.lg_resume_step = None
+        st.session_state.pending_interrupt = False
+        st.session_state.pending_question = None
+        st.session_state.use_resume = False
 
         st.rerun()
 
