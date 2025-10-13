@@ -19,8 +19,42 @@ from utils.prompt_utils import Persona
 
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
-
+import json
 load_dotenv()
+TOOLS = [
+    {
+        "type": "function",
+        "name": "get_policy_details",
+        "description": "Get all details about an insurance policy by its policy_id.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "policy_id": {
+                    "type": "string",
+                    "description": "The unique policy identifier (e.g., POL-0004)"
+                }
+            },
+            "required": ["policy_id"],
+            "additionalProperties": False
+        }
+    }
+]
+
+def get_policy_details(policy_id: str) -> str:
+    import csv
+    logger_info, logger_error = get_loggers(LoggerConfig())
+    logger_info.info('debug:sunt in policy details')
+    with open("data/insurance_policies_modf.csv") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            if row["policy_number"] == policy_id:
+                # Returnează detaliile ca JSON
+                return json.dumps({
+                    "policy_number": row["policy_number"],
+                    "status": row["policy_status"],
+                    "claims": row["claims"]
+                })
+    return json.dumps({"error": "Policy not found."})
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
@@ -191,6 +225,7 @@ def run_chat_langchain(
         return {"content": "Something went wrong in the conversation."}
 
 
+
 def run_chat(
     model: OpenAI,
     logger_info: Logger,
@@ -199,59 +234,143 @@ def run_chat(
     system_prompt: str = "",
     messages: list[BaseMessage] = [],
 ) -> dict:
-    """
-    Runs a chat interaction using OpenAI vanilla and NeMo guardrails for input and output safety, returns the model's output.
+    import json
 
-    Args:
-        config: The model configuration object.
-        question (str): The user's input question.
-        logger_info: The logger instance for logging info events.
-        logger_error: The logger instance for logging error events.
-        model: The OpenAI model instance.
-        system_prompt (str, optional): The system prompt for the model.
-        chat_history (list[BaseMessage], optional): The chat history messages.
-
-    Returns:
-        dict: A dictionary with keys 'content' (str) and 'error' (str or None).
-    """
+    # Compose system prompt with extra instructions for function calling
+    system_prompt_extra_guide = (
+        system_prompt
+        + "If the user asks about an insurance policy, always use the get_policy_details function and extract the policy_id from the user's message (e.g., POL-0004). "
+        + "After calling the function, always explain the result to the user in a clear sentence."
+    )
     try:
-        logger_info.info("Starting chat call using Vanilla OpenAI.")
+        logger_info.info("[run_chat] Starting chat call using Vanilla OpenAI.")
 
+        # Sanitize user question (could add more cleaning here)
         sanitized_question = question
+        logger_info.info("[run_chat] Sanitized user question: %s", sanitized_question)
 
+        # Send initial request to OpenAI with tools enabled
         response = model.responses.create(
             model=model.model_name,
-            input=[{"role": "system", "content": system_prompt}]
+            input=[{"role": "system", "content": system_prompt_extra_guide}]
             + messages
             + [{"role": "user", "content": sanitized_question}],
             temperature=model.temperature,
             max_output_tokens=model.max_tokens,
             top_p=model.top_p,
+            tools=TOOLS,
+            tool_choice="auto"
         )
+        logger_info.info("[run_chat] Initial OpenAI response received.")
 
-        # Log successful interaction
+        # Detect if there are tool-calls in response.output
+        tool_calls = [
+            call for call in getattr(response, "output", [])
+            if getattr(call, "type", None) == "function_call"
+        ]
+        logger_info.info("[run_chat] Tool calls detected: %d", len(tool_calls))
+
+        # If model requested a function call, execute the function and make a second call to OpenAI
+        if tool_calls:
+            for call in tool_calls:
+                if call.name == "get_policy_details":
+                    logger_info.info("[run_chat] Executing get_policy_details function call.")
+                    try:
+                        args = json.loads(call.arguments or "{}")
+                    except Exception as ex:
+                        logger_info.error("[run_chat] Failed to parse function arguments: %s", ex)
+                        args = {}
+                    policy_id = args.get("policy_id", "")
+                    logger_info.info("[run_chat] Extracted policy_id: %s", policy_id)
+
+                    result = get_policy_details(policy_id)
+                    logger_info.info("[run_chat] Result of get_policy_details: %s", result)
+
+                    # Build a new message history including the function call and its output
+                    messages_new = (
+                        [{"role": "system", "content": system_prompt_extra_guide}]
+                        + messages
+                        + [{"role": "user", "content": sanitized_question}]
+                        + [{
+                            "type": "function_call",
+                            "call_id": call.call_id,
+                            "name": call.name,
+                            "arguments": call.arguments
+                        }]
+                        + [{
+                            "type": "function_call_output",
+                            "call_id": call.call_id,
+                            "output": result
+                        }]
+                    )
+                    logger_info.info("[run_chat] Sending second request to OpenAI with function output.")
+
+                    response2 = model.responses.create(
+                        model=model.model_name,
+                        input=messages_new,
+                        temperature=model.temperature,
+                        max_output_tokens=model.max_tokens,
+                        top_p=model.top_p,
+                        tools=TOOLS,
+                        tool_choice="auto"
+                    )
+                    logger_info.info("[run_chat] Second OpenAI response received.")
+
+                    # Extract the final text from the model's response
+                    final_text = getattr(response2, "output_text", None)
+                    logger_info.info("[run_chat] Final text after function call: %s", final_text)
+                    if not final_text or not isinstance(final_text, str) or not final_text.strip():
+                        # Fallback: format the function output for the user
+                        try:
+                            details = json.loads(result or "{}")
+                            if "error" in details:
+                                final_text = "Policy not found. Please check the ID (e.g., POL-0004)."
+                            else:
+                                final_text = (
+                                    f"Policy number: {details.get('policy_number', '-')}, "
+                                    f"Status: {details.get('status', '-')}, "
+                                    f"Claims: {details.get('claims', '-')}"
+                                )
+                        except Exception as ex:
+                            logger_info.error("[run_chat] Error formatting fallback output: %s", ex)
+                            final_text = result or "Sorry, I could not generate a response."
+
+                    logger_info.info(
+                        "[run_chat] Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | Reply: %s",
+                        question,
+                        model.model_name,
+                        model.temperature,
+                        model.max_tokens,
+                        model.top_p,
+                        final_text,
+                    )
+                    return {"content": final_text}
+
+        # If no function call, extract the normal model response
+        final_text = getattr(response, "output_text", None)
+        logger_info.info("[run_chat] Final text (no function call): %s", final_text)
+        if not final_text or not isinstance(final_text, str) or not final_text.strip():
+            final_text = "Sorry, I could not generate a response."
+
         logger_info.info(
-            "Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | Reply: %s",
+            "[run_chat] Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | Reply: %s",
             question,
             model.model_name,
             model.temperature,
             model.max_tokens,
             model.top_p,
-            response.output_text,
+            final_text,
         )
 
-        return {"content": response.output_text}
+        return {"content": final_text}
 
     except OpenAIError as e:
-        # API-specific error (like invalid key or wrong model)
-        logger_error.error("OpenAIError - Prompt: %s | Error: %s", question, str(e))
+        logger_error.error("[run_chat] OpenAIError - Prompt: %s | Error: %s", question, str(e))
         return {"content": " Sorry, an OpenAI error occurred.", "error": str(e)}
 
     except Exception as e:
-        # Catch any other errors (network, runtime, etc.)
-        logger_error.exception("Unexpected error during request: %s", question)
+        logger_error.exception("[run_chat] Unexpected error during request: %s", question)
         return {"content": " An unexpected error occurred.", "error": str(e)}
-
 
 REWRITE_INSTRUCTIONS = (
     "You are ProjectLens, an insurance assistant. The user's message may be out of scope. "
