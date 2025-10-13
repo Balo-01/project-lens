@@ -2,7 +2,27 @@ import json
 import streamlit as st
 from pathlib import Path
 
+
+@st.dialog("Full Log")
+def show_log_modal():
+    st.markdown(
+        "<b>Here the whole log conversation will be shown</b><br><br>",
+        unsafe_allow_html=True,
+    )
+    if st.button("Close", key="close_log_modal"):
+        st.session_state['show_log_modal'] = False
+        st.rerun()
+
+
 def render_log_container():
+    # Show Full Log button in sidebar
+    if st.sidebar.button("Show Full Log"):
+        st.session_state['show_log_modal'] = True
+
+    # Show modal if flag is set
+    if st.session_state.get('show_log_modal', False):
+        show_log_modal()
+
     st.sidebar.markdown(
         """
         <style>
