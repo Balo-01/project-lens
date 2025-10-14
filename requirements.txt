@@ -21,4 +21,4 @@ numpy
 scipy
 deepeval
 unstructured
-
+httpx
