@@ -48,10 +48,16 @@ def render_log_container():
     #     if lines:
     #         groups = []
     #         current_group = []
+    #
     #         for line in lines:
     #             try:
     #                 record = json.loads(line)
-    #                 if all(k in record for k in ("persona", "mode", "message")):
+    #
+    #                 if all(k in record for k in ("timestamp", "conversation_id")):
+    #                     if current_group:
+    #                         groups.append(current_group)
+    #                     current_group = [record]
+    #                 elif all(k in record for k in ("persona", "mode", "message")):
     #                     if current_group:
     #                         groups.append(current_group)
     #                     current_group = [record]
@@ -60,6 +66,7 @@ def render_log_container():
     #                         current_group.append(record)
     #             except Exception:
     #                 continue
+    #
     #         if current_group:
     #             groups.append(current_group)
     #
