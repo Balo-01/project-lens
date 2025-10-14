@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from typing import TypedDict, Optional, List, Dict, Literal, Any, Callable
 
-# LangGraph core
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import interrupt, Command
 from langgraph.checkpoint.memory import MemorySaver
 
-# ----- Your project imports (unchanged) -----
 from utils.prompt_utils import (
     RAG_EXTRA_INSTRUCTIONS,
     generate_system_prompt,
@@ -65,7 +63,13 @@ class AgentState(TypedDict, total=False):
 
 # ============== Helpers ==============
 def _make_system_prompt() -> str:
+    """
+    Build the base system prompt used by the agent.
 
+    Returns:
+        str: The final system prompt string combining persona/tone/domain
+        guidance and the extracted policy text.
+    """
     main_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
         tone=Tone.GENERAL_TONE_PROMPT,
@@ -82,6 +86,13 @@ def _make_system_prompt() -> str:
 
 
 def _choose_input_redirect_fn() -> Callable[..., str]:
+    """
+    Choose the input-redirect helper used by guardrails to probe the model.
+
+    Returns:
+        Callable[..., str]: A callable that accepts `(model, system_prompt, user_text, logger)`
+        and returns a model-computed string used by the input guardrails.
+    """
     return (
         _attempt_input_redirect_openai
         if ModelConfig.OPTION == "VANILLA"
@@ -91,7 +102,18 @@ def _choose_input_redirect_fn() -> Callable[..., str]:
 
 # ============== Nodes ==============
 def n_prepare(state: AgentState) -> AgentState:
-    """Ensure a base system prompt exists."""
+    """
+    Ensure the state contains a base system prompt.
+
+    If `state['base_system_prompt']` is missing, this function builds one
+    using `_make_system_prompt()` and stores it back into the state.
+
+    Args:
+        state (AgentState): The mutable graph state.
+
+    Returns:
+        AgentState: The updated state with `base_system_prompt` guaranteed.
+    """
     if not state.get("base_system_prompt"):
         state["base_system_prompt"] = _make_system_prompt(state.get("persona"))
     return state
@@ -99,8 +121,25 @@ def n_prepare(state: AgentState) -> AgentState:
 
 def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
     """
-    Run input guardrails. If blocked, return sanitized message as the final answer
-    and end the flow early.
+    Run input guardrails and optionally short-circuit the flow.
+
+    This step:
+      1) Uses input guardrails (`guardrails_check_input`) to validate/sanitize the
+         incoming user question.
+      2) Stores the sanitized question in `state['sanitized_question']`.
+      3) If blocked, sets `state['answer']` to the sanitized content, disables
+         references with `state['show_references'] = False`, and leaves the flow
+         (the routing logic will send the graph to END).
+
+    Args:
+        state (AgentState): The mutable graph state containing at least `user_input`
+            and optionally `base_system_prompt`.
+        models (Dict[str, Any]): The model registry used to perform the light probe
+            for guardrails (e.g., `models['basic']`).
+
+    Returns:
+        AgentState: The updated state with guardrail results (`blocked`, `sanitized_question`,
+        and possibly `answer` and `show_references`).
     """
     question = state["user_input"]
     base_prompt = state.get("base_system_prompt") or ""
@@ -128,7 +167,20 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
 def n_retrieve(state: AgentState) -> AgentState:
     """
-    Run existing RAG retrieval functions.
+    Retrieve context from internal knowledge sources.
+
+    This node uses the existing project retrieval utilities to:
+      - Fetch relevant chunks via `retrieve_context(...)` based on
+        `state['sanitized_question']`.
+      - Load any static policy context via `load_policies_for_prompt(...)`.
+
+    Args:
+        state (AgentState): The mutable graph state that already includes
+            `sanitized_question`.
+
+    Returns:
+        AgentState: The updated state with `context_chunks` and `extra_policy_context`
+        set (empty values if nothing is found).
     """
     q = state["sanitized_question"]
     state["context_chunks"] = retrieve_context(q) or []
@@ -138,10 +190,25 @@ def n_retrieve(state: AgentState) -> AgentState:
 
 def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
     """
-    Minimal human-in-the-loop:
-    - If retrieval returned no chunks, ask for one short clarification.
-    - Use interrupt(...) to pause and wait for human input.
-    - On resume, re-run retrieval with the added clarification.
+    Optionally trigger a human-in-the-loop clarification if no context was found.
+
+    Behavior:
+      - If `context_chunks` is empty, generate a single concise clarifying question
+        using the existing model pipeline (`process_question` with a short system prompt).
+      - Call `interrupt({...})` to pause the graph and surface the clarifying question
+        to the UI.
+      - When the graph is resumed with `Command(resume=<text>)`, append the provided
+        clarification to the sanitized question, then re-run retrieval.
+
+    Args:
+        state (AgentState): The mutable graph state with `sanitized_question`
+            and (possibly empty) `context_chunks`.
+        models (Dict[str, Any]): The model registry used to generate the clarifier prompt.
+
+    Returns:
+        AgentState: The updated state. Before the interrupt, it contains `clarifier_prompt`.
+        After resume, it includes `clarification_value`, updated `sanitized_question`,
+        and refreshed `context_chunks` / `extra_policy_context`.
     """
     if state.get("context_chunks"):
         return state
@@ -182,7 +249,25 @@ def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
 
 def n_build_prompt(state: AgentState) -> AgentState:
-    """Assemble the final prompt according to mode."""
+    """
+    Assemble the model prompt based on the selected mode.
+
+    For `"RAG"` mode:
+      - Compose a system prompt from `base_system_prompt` + `RAG_EXTRA_INSTRUCTIONS`.
+      - Build the final prompt with `build_prompt(...)`, mixing retrieved chunks
+        and the extra policy context.
+
+    For `"Basic"` mode:
+      - Concatenate the base prompt with the extra policy context only.
+
+    Args:
+        state (AgentState): The mutable graph state that must contain
+            `base_system_prompt`, `sanitized_question`, and optionally
+            `context_chunks` / `extra_policy_context`.
+
+    Returns:
+        AgentState: The updated state with `prompt_to_answer` set.
+    """
     base_prompt = state.get("base_system_prompt") or ""
     mode = state.get("mode", "RAG")
     question = state["sanitized_question"]
@@ -209,7 +294,20 @@ def n_build_prompt(state: AgentState) -> AgentState:
 
 def n_generate(state: AgentState, models: Dict[str, Any]) -> AgentState:
     """
-    Call your LLM path exactly as in app.py via process_question(...).
+    Generate the final answer using the existing model call path.
+
+    This node calls `process_question(...)` with:
+      - `sanitized_question`
+      - the compiled `prompt_to_answer`
+      - the conversation `history`
+
+    Args:
+        state (AgentState): The mutable graph state containing `prompt_to_answer`,
+            `sanitized_question`, and optionally `history`.
+        models (Dict[str, Any]): The model registry used by `process_question(...)`.
+
+    Returns:
+        AgentState: The updated state with the generated `answer`.
     """
     reply = process_question(
         state["sanitized_question"],
@@ -223,7 +321,20 @@ def n_generate(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
 def n_guardrails_out(state: AgentState) -> AgentState:
     """
-    Output guardrails and reference visibility logic.
+    Apply output guardrails and decide whether to show references.
+
+    Steps:
+      1) Run `guardrails_check_output(...)`. If blocked, replace `answer` with a fallback
+         and turn off references.
+      2) Otherwise, detect common fallback phrases in the answer to decide if references
+         should be displayed (sets `show_references` accordingly).
+
+    Args:
+        state (AgentState): The mutable graph state with `sanitized_question` and `answer`.
+
+    Returns:
+        AgentState: The updated state, possibly with a sanitized fallback `answer` and
+        `show_references` boolean.
     """
     is_blocked, fallback_out = guardrails_check_output(
         state["sanitized_question"], state["answer"], logger_info
@@ -260,7 +371,31 @@ def get_agent_graph(
     base_system_prompt: Optional[str] = None,
 ):
     """
-    Build and compile the LangGraph workflow using an in-memory checkpointer.
+    Build and compile the LangGraph workflow (MemorySaver checkpointer).
+
+    The graph contains the following nodes:
+      - `prepare` → ensure a base system prompt.
+      - `guardrails_in` → run input guardrails; may short-circuit on block.
+      - `retrieve` → run RAG retrieval.
+      - `maybe_clarify` → ask for one clarification if no context; uses `interrupt(...)`.
+      - `build_prompt` → assemble the final LLM prompt (RAG or Basic).
+      - `generate` → call the LLM via `process_question(...)`.
+      - `guardrails_out` → output guardrails + reference visibility.
+
+    Args:
+        models (Dict[str, Any]): The model registry used by various nodes.
+        mode (Literal["RAG","Basic"], optional): Default mode for the graph. Defaults to "RAG".
+        persona (Optional[str], optional): Persona identifier propagated into state. Defaults to None.
+        base_system_prompt (Optional[str], optional): If provided, overrides the internally built prompt.
+
+    Returns:
+        tuple: `(graph, run_user_message, resume_with_human_input)` where:
+            - `graph`: The compiled LangGraph.
+            - `run_user_message(user_text, thread_id, history, persona_val, mode_val, base_prompt) -> dict`:
+                Runs a standard user turn and returns the resulting state dict. If the
+                flow is interrupted, a special `__interrupt__` payload is included.
+            - `resume_with_human_input(thread_id, human_value) -> dict`:
+                Resumes from an `interrupt(...)` by injecting the human-provided value.
     """
     builder = StateGraph(AgentState)
 
@@ -278,6 +413,18 @@ def get_agent_graph(
     builder.add_edge("prepare", "guardrails_in")
 
     def _route_after_input(state: AgentState) -> str:
+        """
+        Decide the next step after input guardrails.
+
+        If the input was blocked (`state['blocked']` is truthy), the graph
+        should end immediately; otherwise proceed to retrieval.
+
+        Args:
+            state (AgentState): The current mutable graph state.
+
+        Returns:
+            str: `END` when blocked; `"retrieve"` otherwise.
+        """
         # If input was blocked, we already set `answer` -> go to END.
         return END if state.get("blocked") else "retrieve"
 
@@ -304,8 +451,24 @@ def get_agent_graph(
         base_prompt: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Run a single user turn. If the graph interrupts, the result will include a
-        special '__interrupt__' envelope (depending on LangGraph version).
+        Run a single user turn through the graph.
+
+        If the graph triggers a human-in-the-loop clarification, the returned
+        dict includes a special `__interrupt__` entry that the UI can render
+        and then resume later via `resume_with_human_input(...)`.
+
+        Args:
+            user_text (str): The latest user message to process.
+            thread_id (str): A stable conversation/session identifier used by the checkpointer.
+            history (Optional[List[Dict[str, str]]], optional): Chat history in your existing
+                `{"role": "...", "content": "..."}` format. Defaults to None.
+            persona_val (Optional[str], optional): Persona to inject into state for this turn.
+            mode_val (Optional[Literal["RAG","Basic"]], optional): Mode override for this turn.
+            base_prompt (Optional[str], optional): Prompt override for this turn.
+
+        Returns:
+            Dict[str, Any]: The resulting state dict (e.g., `answer`, `context_chunks`,
+            `show_references`, and possibly `__interrupt__`).
         """
         state_in: AgentState = {
             "user_input": user_text,
@@ -322,7 +485,18 @@ def get_agent_graph(
         human_value: str,
     ) -> Dict[str, Any]:
         """
-        Resume the graph after an interrupt by injecting the human-provided value.
+        Resume the graph after a human-in-the-loop interrupt.
+
+        This injects the human response (`human_value`) that answers the clarifying
+        question raised by `interrupt(...)`, allowing the graph to continue.
+
+        Args:
+            thread_id (str): The same conversation/session identifier used at interrupt time.
+            human_value (str): The clarification text provided by the user.
+
+        Returns:
+            Dict[str, Any]: The resulting state dict after resuming (e.g., `answer`,
+            `context_chunks`, `show_references`).
         """
         cfg = {"configurable": {"thread_id": thread_id}}
         return graph.invoke(Command(resume=human_value), config=cfg)
