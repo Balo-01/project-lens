@@ -33,17 +33,15 @@ def show_log_modal():
     else:
         st.info("No trace found for this conversation.")
 
-    if st.button("Close", key="close_log_modal"):
-        st.session_state['show_log_modal'] = False
-        st.rerun()
-
-
 def render_log_container():
-    # Show Full Log button in sidebar
+    st.subheader("🧭 Traces log")
+
+    if st.session_state.get('show_log_modal', False) and not st.session_state.get('_dialog_full_log', False):
+        st.session_state['show_log_modal'] = False
+
     if st.sidebar.button("Show Full Log"):
         st.session_state['show_log_modal'] = True
 
-    # Show modal if flag is set
     if st.session_state.get('show_log_modal', False):
         show_log_modal()
 
