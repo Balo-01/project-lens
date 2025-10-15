@@ -30,6 +30,25 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 
 # ============== Graph State ==============
 class AgentState(TypedDict, total=False):
+    """
+    Typed structure persisted between LangGraph nodes.
+
+    Keys:
+        user_input (str): Latest user message.
+        persona (Optional[str]): Persona identifier (string value).
+        base_system_prompt (Optional[str]): Full system prompt used for generation.
+        history (List[Dict[str, str]]): Conversation history in {"role","content"} format.
+        blocked (bool): Input guardrail decision.
+        sanitized_question (str): The sanitized/normalized version of the user question.
+        context_chunks (List[Dict[str, Any]]): Retrieved, schema-safe chunks for RAG.
+        extra_policy_context (Optional[str]): Additional policy context text.
+        clarifier_prompt (Optional[str]): Auto-generated clarifier question for HITL.
+        clarification_value (Optional[str]): User’s clarification captured on resume.
+        prompt_to_answer (str): Final prompt passed to the model.
+        answer (str): Generated assistant reply.
+        show_references (bool): Whether UI should display RAG references.
+    """
+
     # input
     user_input: str
 
@@ -58,6 +77,88 @@ class AgentState(TypedDict, total=False):
 
     # UI signal for references
     show_references: bool
+
+
+# ============== RAG Chunk Schema (JSON-safe) ==============
+class ChunkDict(TypedDict, total=False):
+    """
+    Minimal, JSON/msgpack-safe representation of a retrieved chunk.
+
+    Keys:
+        content (str): Text content of the chunk.
+        source (Optional[str]): Document/source identifier (e.g., path or title).
+        page (Optional[int]): Page number if available.
+        score (Optional[float]): Retrieval score (cast to float).
+    """
+
+    content: str
+    source: Optional[str]
+    page: Optional[int]
+    score: Optional[float]
+
+
+def _pack_chunk(c: Dict[str, Any]) -> ChunkDict:
+    """
+    Convert a raw retriever chunk into a compact, serializable `ChunkDict`.
+
+    Args:
+        c (Dict[str, Any]): Raw chunk from `retrieve_context(...)`.
+
+    Returns:
+        ChunkDict: Safe, minimal dict used by the graph and UI.
+    """
+    md = c.get("metadata") or {}
+    source = md.get("source")
+    page = md.get("page")
+    score = c.get("score")
+
+    return {
+        "content": str(c.get("content", "")),
+        "source": str(source) if source is not None else None,
+        "page": (
+            int(page)
+            if isinstance(page, (int, float))
+            else (int(page) if page is not None and str(page).isdigit() else None)
+        ),
+        "score": (
+            float(score)
+            if isinstance(score, (int, float))
+            else (float(score) if score is not None else None)
+        ),
+    }
+
+
+def _pack_chunks(chunks: List[Dict[str, Any]]) -> List[ChunkDict]:
+    """
+    Map a list of raw chunks to a list of `ChunkDict`, ensuring msgpack safety.
+
+    Args:
+        chunks (List[Dict[str, Any]]): Raw chunks list.
+
+    Returns:
+        List[ChunkDict]: Serialized and normalized chunk list.
+    """
+    return [_pack_chunk(c) for c in chunks]
+
+
+def _normalize_history(hist: Optional[List[Dict[str, Any]]]) -> List[Dict[str, str]]:
+    """
+    Ensure chat history is a list of tiny dicts with string `role` and `content`.
+
+    Args:
+        hist (Optional[List[Dict[str, Any]]]): Potentially mixed-type history.
+
+    Returns:
+        List[Dict[str, str]]: Cleaned history suitable for serialization and prompts.
+    """
+    if not hist:
+        return []
+    out: List[Dict[str, str]] = []
+    for m in hist:
+        role = str(m.get("role", "user"))
+        content = str(m.get("content", ""))
+        out.append({"role": role, "content": content})
+    return out
 
 
 # ============== Helpers ==============
@@ -114,7 +215,7 @@ def n_prepare(state: AgentState) -> AgentState:
         AgentState: The updated state with `base_system_prompt` guaranteed.
     """
     if not state.get("base_system_prompt"):
-        state["base_system_prompt"] = _make_system_prompt(state.get("persona"))
+        state["base_system_prompt"] = _make_system_prompt()
     return state
 
 
@@ -140,7 +241,7 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
         AgentState: The updated state with guardrail results (`blocked`, `sanitized_question`,
         and possibly `answer` and `show_references`).
     """
-    question = state["user_input"]
+    question = state.get("user_input", "")
     base_prompt = state.get("base_system_prompt") or ""
     input_redirect_fn = _choose_input_redirect_fn()
 
@@ -179,10 +280,11 @@ def n_retrieve(state: AgentState) -> AgentState:
 
     Returns:
         AgentState: The updated state with `context_chunks` and `extra_policy_context`
-        set (empty values if nothing is found).
+        set (empty values if nothing is found). Chunks are normalized to a safe schema.
     """
     q = state["sanitized_question"]
-    state["context_chunks"] = retrieve_context(q) or []
+    raw_chunks = retrieve_context(q) or []
+    state["context_chunks"] = _pack_chunks(raw_chunks)  # JSON-safe chunks
     state["extra_policy_context"] = load_policies_for_prompt() or ""
     return state
 
@@ -242,7 +344,8 @@ def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
         + "\n\nUser clarification: "
         + state["clarification_value"]
     )
-    state["context_chunks"] = retrieve_context(state["sanitized_question"]) or []
+    raw_chunks = retrieve_context(state["sanitized_question"]) or []
+    state["context_chunks"] = _pack_chunks(raw_chunks)  # JSON-safe chunks
     state["extra_policy_context"] = load_policies_for_prompt() or ""
     return state
 
@@ -253,7 +356,7 @@ def n_build_prompt(state: AgentState) -> AgentState:
 
     - Compose a system prompt from `base_system_prompt` + `RAG_EXTRA_INSTRUCTIONS`.
     - Build the final prompt with `build_prompt(...)`, mixing retrieved chunks
-    and the extra policy context.
+      and the extra policy context.
 
     Args:
         state (AgentState): The mutable graph state that must contain
@@ -365,7 +468,7 @@ def get_agent_graph(
       - `guardrails_in` → run input guardrails; may short-circuit on block.
       - `retrieve` → run RAG retrieval.
       - `maybe_clarify` → ask for one clarification if no context; uses `interrupt(...)`.
-      - `build_prompt` → assemble the final LLM prompt (RAG or Basic).
+      - `build_prompt` → assemble the final LLM prompt (RAG flow).
       - `generate` → call the LLM via `process_question(...)`.
       - `guardrails_out` → output guardrails + reference visibility.
 
@@ -421,7 +524,7 @@ def get_agent_graph(
     builder.add_edge("generate", "guardrails_out")
     builder.add_edge("guardrails_out", END)
 
-    # Memory-only checkpointer (no SqliteSaver).
+    # Memory-only checkpointer (no SQLite).
     checkpointer = MemorySaver()
 
     graph = builder.compile(checkpointer=checkpointer)
@@ -431,7 +534,7 @@ def get_agent_graph(
         user_text: str,
         *,
         thread_id: str,
-        history: Optional[List[Dict[str, str]]] = None,
+        history: Optional[List[Dict[str, Any]]] = None,
         persona_val: Optional[str] = None,
         base_prompt: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -445,7 +548,7 @@ def get_agent_graph(
         Args:
             user_text (str): The latest user message to process.
             thread_id (str): A stable conversation/session identifier used by the checkpointer.
-            history (Optional[List[Dict[str, str]]], optional): Chat history in your existing
+            history (Optional[List[Dict[str, Any]]], optional): Chat history in your existing
                 `{"role": "...", "content": "..."}` format. Defaults to None.
             persona_val (Optional[str], optional): Persona to inject into state for this turn.
             base_prompt (Optional[str], optional): Prompt override for this turn.
@@ -455,8 +558,8 @@ def get_agent_graph(
             `show_references`, and possibly `__interrupt__`).
         """
         state_in: AgentState = {
-            "user_input": user_text,
-            "history": history or [],
+            "user_input": str(user_text),
+            "history": _normalize_history(history),
             "persona": persona_val or persona,
             "base_system_prompt": base_prompt or base_system_prompt,
         }
@@ -482,6 +585,6 @@ def get_agent_graph(
             `context_chunks`, `show_references`).
         """
         cfg = {"configurable": {"thread_id": thread_id}}
-        return graph.invoke(Command(resume=human_value), config=cfg)
+        return graph.invoke(Command(resume=str(human_value)), config=cfg)
 
     return graph, run_user_message, resume_with_human_input
