@@ -34,7 +34,6 @@ class AgentState(TypedDict, total=False):
     user_input: str
 
     # config
-    mode: Literal["RAG", "Basic"]
     persona: Optional[str]
     base_system_prompt: Optional[str]
 
@@ -250,15 +249,11 @@ def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
 def n_build_prompt(state: AgentState) -> AgentState:
     """
-    Assemble the model prompt based on the selected mode.
+    Assemble the model prompt.
 
-    For `"RAG"` mode:
-      - Compose a system prompt from `base_system_prompt` + `RAG_EXTRA_INSTRUCTIONS`.
-      - Build the final prompt with `build_prompt(...)`, mixing retrieved chunks
-        and the extra policy context.
-
-    For `"Basic"` mode:
-      - Concatenate the base prompt with the extra policy context only.
+    - Compose a system prompt from `base_system_prompt` + `RAG_EXTRA_INSTRUCTIONS`.
+    - Build the final prompt with `build_prompt(...)`, mixing retrieved chunks
+    and the extra policy context.
 
     Args:
         state (AgentState): The mutable graph state that must contain
@@ -269,25 +264,18 @@ def n_build_prompt(state: AgentState) -> AgentState:
         AgentState: The updated state with `prompt_to_answer` set.
     """
     base_prompt = state.get("base_system_prompt") or ""
-    mode = state.get("mode", "RAG")
     question = state["sanitized_question"]
     extra_policy = state.get("extra_policy_context") or ""
 
-    if mode == "RAG":
-        rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-        only_text_chunks = [
-            c.get("content", "") for c in state.get("context_chunks", [])
-        ]
-        if extra_policy:
-            only_text_chunks.append(extra_policy)  # inject full policy context
-        state["prompt_to_answer"] = build_prompt(
-            only_text_chunks,
-            question,
-            rag_system_prompt,
-        )
-    else:
-        # Basic mode: simple prompt + policies injected
-        state["prompt_to_answer"] = base_prompt + "\n\n" + extra_policy
+    rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+    only_text_chunks = [c.get("content", "") for c in state.get("context_chunks", [])]
+    if extra_policy:
+        only_text_chunks.append(extra_policy)  # inject full policy context
+    state["prompt_to_answer"] = build_prompt(
+        only_text_chunks,
+        question,
+        rag_system_prompt,
+    )
 
     return state
 
@@ -366,7 +354,6 @@ def n_guardrails_out(state: AgentState) -> AgentState:
 def get_agent_graph(
     models: Dict[str, Any],
     *,
-    mode: Literal["RAG", "Basic"] = "RAG",
     persona: Optional[str] = None,
     base_system_prompt: Optional[str] = None,
 ):
@@ -384,14 +371,13 @@ def get_agent_graph(
 
     Args:
         models (Dict[str, Any]): The model registry used by various nodes.
-        mode (Literal["RAG","Basic"], optional): Default mode for the graph. Defaults to "RAG".
         persona (Optional[str], optional): Persona identifier propagated into state. Defaults to None.
         base_system_prompt (Optional[str], optional): If provided, overrides the internally built prompt.
 
     Returns:
         tuple: `(graph, run_user_message, resume_with_human_input)` where:
             - `graph`: The compiled LangGraph.
-            - `run_user_message(user_text, thread_id, history, persona_val, mode_val, base_prompt) -> dict`:
+            - `run_user_message(user_text, thread_id, history, persona_val, base_prompt) -> dict`:
                 Runs a standard user turn and returns the resulting state dict. If the
                 flow is interrupted, a special `__interrupt__` payload is included.
             - `resume_with_human_input(thread_id, human_value) -> dict`:
@@ -447,7 +433,6 @@ def get_agent_graph(
         thread_id: str,
         history: Optional[List[Dict[str, str]]] = None,
         persona_val: Optional[str] = None,
-        mode_val: Optional[Literal["RAG", "Basic"]] = None,
         base_prompt: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
@@ -463,7 +448,6 @@ def get_agent_graph(
             history (Optional[List[Dict[str, str]]], optional): Chat history in your existing
                 `{"role": "...", "content": "..."}` format. Defaults to None.
             persona_val (Optional[str], optional): Persona to inject into state for this turn.
-            mode_val (Optional[Literal["RAG","Basic"]], optional): Mode override for this turn.
             base_prompt (Optional[str], optional): Prompt override for this turn.
 
         Returns:
@@ -473,7 +457,6 @@ def get_agent_graph(
         state_in: AgentState = {
             "user_input": user_text,
             "history": history or [],
-            "mode": mode_val or mode,
             "persona": persona_val or persona,
             "base_system_prompt": base_prompt or base_system_prompt,
         }
