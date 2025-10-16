@@ -285,6 +285,7 @@ def n_prepare(state: AgentState) -> AgentState:
     """
     if not state.get("base_system_prompt"):
         state["base_system_prompt"] = _make_system_prompt()
+        state["base_system_prompt"] = _make_system_prompt()
     return state
 
 
@@ -303,6 +304,7 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
     Returns:
         AgentState: Updated state with guardrail results. If blocked, graph will end.
     """
+    question = state.get("user_input", "")
     question = state.get("user_input", "")
     base_prompt = state.get("base_system_prompt") or ""
     input_redirect_fn = _choose_input_redirect_fn()
@@ -799,6 +801,7 @@ def get_agent_graph(
         *,
         thread_id: str,
         history: Optional[List[Dict[str, Any]]] = None,
+        history: Optional[List[Dict[str, Any]]] = None,
         persona_val: Optional[str] = None,
         base_prompt: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -822,6 +825,8 @@ def get_agent_graph(
         state_in: AgentState = {
             "user_input": str(user_text),
             "history": _normalize_history(history),
+            "user_input": str(user_text),
+            "history": _normalize_history(history),
             "persona": persona_val or persona,
             "base_system_prompt": base_prompt or base_system_prompt,
         }
@@ -842,6 +847,7 @@ def get_agent_graph(
             dict: Final state snapshot after resuming (e.g., `answer`, `context_chunks`).
         """
         cfg = {"configurable": {"thread_id": thread_id}}
+        return graph.invoke(Command(resume=str(human_value)), config=cfg)
         return graph.invoke(Command(resume=str(human_value)), config=cfg)
 
     return graph, run_user_message, resume_with_human_input
