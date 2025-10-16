@@ -1,5 +1,27 @@
+"""
+LangGraph workflow for an insurance assistant with a SUPERVISOR router.
+
+Overview:
+    - A SUPERVISOR node classifies each user input into one of:
+        * "claim"     → future claim workflow (placeholder node here)
+        * "policy"    → future policy workflow (placeholder node here)
+        * "insurance" → routes to the RAG pipeline (retrieve → clarify → build → generate)
+        * "basic"     → small talk/meta/help responses without RAG
+        * "clarify"   → Human-in-the-loop (HITL) clarification; supervisor asks 1 question,
+                         waits for user input, then re-classifies and proceeds.
+    - HITL is supported via `langgraph.types.interrupt` / resume flow.
+    - Input/output guardrails are applied at the boundaries.
+    - The RAG flow reuses your existing retrieval/build/generate utilities.
+
+Public API:
+    get_agent_graph(models, persona=None, base_system_prompt=None) -> (graph, run_user_message, resume_with_human_input)
+
+"""
+
 from __future__ import annotations
 
+import json
+import re
 from typing import TypedDict, Optional, List, Dict, Literal, Any, Callable
 
 from langgraph.graph import StateGraph, START, END
@@ -28,13 +50,38 @@ from utils.logging_setup import get_loggers
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
-# ============== Graph State ==============
+# ======================== Types & State ========================
+
+# NOTE: Type alias for routing decisions emitted by the supervisor.
+Direction = Literal["claim", "policy", "insurance", "basic", "clarify"]
+
+
 class AgentState(TypedDict, total=False):
+    """Mutable state persisted and passed between LangGraph nodes.
+
+    Keys:
+        user_input: Raw user message (latest utterance).
+        persona: Optional persona identifier (string value).
+        base_system_prompt: Full system prompt used for generation and RAG context.
+        history: Conversation history in `{"role": "...", "content": "..."}` format.
+        blocked: Whether the input guardrails blocked the message.
+        sanitized_question: Sanitized/normalized question (guardrails output).
+        supervisor_answer: Short answer or clarification question emitted by the supervisor.
+        supervisor_direction: Routing decision from the supervisor, one of:
+            "claim" | "policy" | "insurance" | "basic" | "clarify".
+        context_chunks: Retrieved RAG chunks in a JSON-safe format (see `ChunkDict`).
+        extra_policy_context: Additional policy text included in RAG prompts.
+        clarifier_prompt: Clarification question to the user (HITL).
+        clarification_value: User-provided answer to the clarifier (resume payload).
+        prompt_to_answer: The full prompt given to the LLM to produce the final answer.
+        answer: Final assistant reply.
+        show_references: Whether the UI should display references for the last RAG answer.
+    """
+
     # input
     user_input: str
 
     # config
-    mode: Literal["RAG", "Basic"]
     persona: Optional[str]
     base_system_prompt: Optional[str]
 
@@ -44,6 +91,10 @@ class AgentState(TypedDict, total=False):
     # guardrails (input)
     blocked: bool
     sanitized_question: str
+
+    # SUPERVISOR structured output
+    supervisor_answer: Optional[str]
+    supervisor_direction: Optional[Direction]
 
     # retrieval
     context_chunks: List[Dict[str, Any]]
@@ -61,14 +112,90 @@ class AgentState(TypedDict, total=False):
     show_references: bool
 
 
-# ============== Helpers ==============
-def _make_system_prompt() -> str:
+class ChunkDict(TypedDict, total=False):
+    """JSON-safe representation of a retrieved chunk for RAG.
+
+    Keys:
+        content: Text content of the chunk.
+        source: Optional document/source identifier (e.g., path or title).
+        page: Optional page number (if available).
+        score: Optional retrieval score.
     """
-    Build the base system prompt used by the agent.
+
+    content: str
+    source: Optional[str]
+    page: Optional[int]
+    score: Optional[float]
+
+
+# ======================== Helpers ========================
+
+
+def _pack_chunk(c: Dict[str, Any]) -> ChunkDict:
+    """Convert a raw retriever chunk to a compact, serializable dict.
+
+    Args:
+        c: Raw chunk as returned by the retriever.
 
     Returns:
-        str: The final system prompt string combining persona/tone/domain
-        guidance and the extracted policy text.
+        ChunkDict: Normalized, JSON-safe dictionary with keys {content, source, page, score}.
+    """
+    md = c.get("metadata") or {}
+    source = md.get("source")
+    page = md.get("page")
+    score = c.get("score")
+    return {
+        "content": str(c.get("content", "")),
+        "source": str(source) if source is not None else None,
+        "page": (
+            int(page)
+            if isinstance(page, (int, float))
+            else (int(page) if page is not None and str(page).isdigit() else None)
+        ),
+        "score": (
+            float(score)
+            if isinstance(score, (int, float))
+            else (float(score) if score is not None else None)
+        ),
+    }
+
+
+def _pack_chunks(chunks: List[Dict[str, Any]]) -> List[ChunkDict]:
+    """Map a list of raw chunks to a list of `ChunkDict`.
+
+    Args:
+        chunks: List of raw chunk dictionaries from the retriever.
+
+    Returns:
+        List[ChunkDict]: JSON-safe list of chunk dictionaries.
+    """
+    return [_pack_chunk(c) for c in chunks]
+
+
+def _normalize_history(hist: Optional[List[Dict[str, Any]]]) -> List[Dict[str, str]]:
+    """Normalize chat history to tiny dicts with string-typed fields.
+
+    Args:
+        hist: Possibly mixed-type history items.
+
+    Returns:
+        List[Dict[str, str]]: Clean list of messages as {"role": str, "content": str}.
+    """
+    if not hist:
+        return []
+    out: List[Dict[str, str]] = []
+    for m in hist:
+        role = str(m.get("role", "user"))
+        content = str(m.get("content", ""))
+        out.append({"role": role, "content": content})
+    return out
+
+
+def _make_system_prompt() -> str:
+    """Build the base system prompt combining persona/tone/domain and policy text.
+
+    Returns:
+        str: Full system prompt used by the agent and RAG flow.
     """
     main_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
@@ -86,12 +213,10 @@ def _make_system_prompt() -> str:
 
 
 def _choose_input_redirect_fn() -> Callable[..., str]:
-    """
-    Choose the input-redirect helper used by guardrails to probe the model.
+    """Choose the input-redirect probe for input guardrails.
 
     Returns:
-        Callable[..., str]: A callable that accepts `(model, system_prompt, user_text, logger)`
-        and returns a model-computed string used by the input guardrails.
+        Callable[..., str]: Function that probes a model to assist input guardrails.
     """
     return (
         _attempt_input_redirect_openai
@@ -100,48 +225,85 @@ def _choose_input_redirect_fn() -> Callable[..., str]:
     )
 
 
-# ============== Nodes ==============
-def n_prepare(state: AgentState) -> AgentState:
-    """
-    Ensure the state contains a base system prompt.
+def _safe_json_from_text(text: str) -> Dict[str, Any]:
+    """Best-effort JSON extraction from an LLM text response.
 
-    If `state['base_system_prompt']` is missing, this function builds one
-    using `_make_system_prompt()` and stores it back into the state.
+    Strategy:
+        1) Try to parse the entire text as JSON.
+        2) Fallback: find the first {...} block and parse.
+        3) Fallback: regex for "direction" and "answer" keys.
 
     Args:
-        state (AgentState): The mutable graph state.
+        text: Raw model output.
 
     Returns:
-        AgentState: The updated state with `base_system_prompt` guaranteed.
+        dict: Parsed key/values if possible; otherwise a partial dict.
+    """
+    text = text.strip()
+    # Direct attempt
+    try:
+        if text.startswith("{") and text.endswith("}"):
+            return json.loads(text)
+    except Exception:
+        pass
+
+    # Find first JSON object in text
+    try:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            cand = text[start : end + 1]
+            return json.loads(cand)
+    except Exception:
+        pass
+
+    # Minimal salvage: regex for keys
+    direction_match = re.search(r'"direction"\s*:\s*"([^"]+)"', text)
+    answer_match = re.search(r'"answer"\s*:\s*"([^"]+)"', text)
+    out: Dict[str, Any] = {}
+    if answer_match:
+        out["answer"] = answer_match.group(1)
+    if direction_match:
+        out["direction"] = direction_match.group(1)
+    return out
+
+
+# ======================== Nodes ========================
+
+
+def n_prepare(state: AgentState) -> AgentState:
+    """Ensure `base_system_prompt` exists in state.
+
+    Mutation:
+        - Sets `base_system_prompt` if missing.
+
+    Args:
+        state: Current agent state.
+
+    Returns:
+        AgentState: The updated state (same object) with system prompt guaranteed.
     """
     if not state.get("base_system_prompt"):
-        state["base_system_prompt"] = _make_system_prompt(state.get("persona"))
+        state["base_system_prompt"] = _make_system_prompt()
     return state
 
 
 def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
-    """
-    Run input guardrails and optionally short-circuit the flow.
+    """Apply input guardrails and optionally short-circuit.
 
-    This step:
-      1) Uses input guardrails (`guardrails_check_input`) to validate/sanitize the
-         incoming user question.
-      2) Stores the sanitized question in `state['sanitized_question']`.
-      3) If blocked, sets `state['answer']` to the sanitized content, disables
-         references with `state['show_references'] = False`, and leaves the flow
-         (the routing logic will send the graph to END).
+    Behavior:
+        - Invokes input guardrails with a light model probe.
+        - Sets `sanitized_question` and `blocked`.
+        - If blocked: sets `answer` and `show_references=False`.
 
     Args:
-        state (AgentState): The mutable graph state containing at least `user_input`
-            and optionally `base_system_prompt`.
-        models (Dict[str, Any]): The model registry used to perform the light probe
-            for guardrails (e.g., `models['basic']`).
+        state: Current agent state (must include `user_input`).
+        models: Model registry used for guardrail probe.
 
     Returns:
-        AgentState: The updated state with guardrail results (`blocked`, `sanitized_question`,
-        and possibly `answer` and `show_references`).
+        AgentState: Updated state with guardrail results. If blocked, graph will end.
     """
-    question = state["user_input"]
+    question = state.get("user_input", "")
     base_prompt = state.get("base_system_prompt") or ""
     input_redirect_fn = _choose_input_redirect_fn()
 
@@ -165,50 +327,169 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def n_retrieve(state: AgentState) -> AgentState:
-    """
-    Retrieve context from internal knowledge sources.
+# ---------------- Supervisor (Router with HITL) ----------------
 
-    This node uses the existing project retrieval utilities to:
-      - Fetch relevant chunks via `retrieve_context(...)` based on
-        `state['sanitized_question']`.
-      - Load any static policy context via `load_policies_for_prompt(...)`.
+SUPERVISOR_SYSTEM = """You are SUPERVISOR, a strict router for an insurance assistant.
+
+Your task:
+1) Classify the user's message into EXACTLY ONE of:
+   - "claim"     → Filing a claim, claim status, payout, adjuster, incident/accident, claim number.
+   - "policy"    → Policy details/number, coverage limits, endorsements, premium, renew/cancel/bind, billing/account.
+   - "insurance" → General insurance or product knowledge that should use the RAG agent (docs retrieval).
+   - "basic"     → Greetings/small talk/meta-chat like "hi", "thanks", "who are you", etc.
+2) If the user message is missing critical details (e.g., dates, policy or claim identifiers) and you cannot proceed, set direction to "clarify" and produce ONE short question asking for the exact missing detail.
+3) Output STRICT JSON ONLY, no extra text.
+
+Schema:
+{
+  "answer": "<short response or single clarification question>",
+  "direction": "claim" | "policy" | "insurance" | "basic" | "clarify"
+}
+
+Rules:
+- If "basic": "answer" MUST be the final short reply (no follow-ups needed).
+- If "clarify": "answer" MUST be ONE crisp question (<= 20 words).
+- If "claim" or "policy": keep "answer" short acknowledgment like "Got it—I'll handle your claim/policy request."
+- If "insurance": keep "answer" short acknowledgment like "I'll look that up."
+
+Be terse, neutral, and compliant.
+"""
+"""System prompt used by the supervisor to perform classification and decide routing.
+
+This string is a concrete prompt handed to the LLM. It enforces:
+    - single-class classification,
+    - structured JSON output: {"answer": str, "direction": str},
+    - a 'clarify' mode that triggers HITL.
+"""
+
+
+def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
+    """Route the turn by classifying the sanitized question.
+
+    Behavior:
+        - Calls the LLM with `SUPERVISOR_SYSTEM` to get structured JSON:
+            {"answer": str, "direction": "claim"|"policy"|"insurance"|"basic"|"clarify"}
+        - If direction == "clarify": interrupts graph to request missing info,
+          appends the user clarification into `sanitized_question`, and re-classifies.
+
+    Writes:
+        - supervisor_answer
+        - supervisor_direction
+        - clarifier_prompt / clarification_value (when HITL occurs)
 
     Args:
-        state (AgentState): The mutable graph state that already includes
-            `sanitized_question`.
+        state: Current agent state (requires `sanitized_question` and optional `history`).
+        models: Model registry for `process_question`.
 
     Returns:
-        AgentState: The updated state with `context_chunks` and `extra_policy_context`
-        set (empty values if nothing is found).
+        AgentState: Updated state including supervisor outputs (direction/answer).
+    """
+
+    def _classify(q: str) -> Dict[str, Any]:
+        """Inner helper to classify a single string with structured JSON output.
+
+        Args:
+            q: Question to classify.
+
+        Returns:
+            dict: {"answer": str, "direction": str}
+        """
+        raw = process_question(
+            q,
+            models,
+            SUPERVISOR_SYSTEM,
+            state.get("history", []),
+        )
+        data = _safe_json_from_text(raw)
+        direction = (data.get("direction") or "").strip().lower()
+        answer = (data.get("answer") or "").strip()
+
+        # Guardrail direction if malformed
+        valid: set = {"claim", "policy", "insurance", "basic", "clarify"}
+        if direction not in valid:
+            lower = q.lower()
+            if re.search(r"\bclaim|accident|incident|adjuster|payout|loss\b", lower):
+                direction = "claim"
+            elif re.search(
+                r"\bpolicy|premium|renew|cancel|endorsement|coverage|policy\s*#|policy\s*number\b",
+                lower,
+            ):
+                direction = "policy"
+            elif re.search(
+                r"\bhi|hello|hey|thanks|thank you|who are you|help\b", lower
+            ):
+                direction = "basic"
+            else:
+                direction = "insurance"
+        return {"answer": answer, "direction": direction}
+
+    # First pass classification
+    result = _classify(state["sanitized_question"])
+    direction: Direction = result["direction"]  # type: ignore
+    answer = result["answer"]
+
+    # If clarification is required, ask and then re-classify with appended info
+    if direction == "clarify":
+        state["clarifier_prompt"] = (
+            answer or "Could you clarify with the missing detail?"
+        )
+        value = interrupt(
+            {
+                "type": "clarification",
+                "question": state["clarifier_prompt"],
+                "reason": "Supervisor requires additional detail.",
+            }
+        )
+        state["clarification_value"] = value if isinstance(value, str) else str(value)
+        state["sanitized_question"] = (
+            state["sanitized_question"]
+            + "\n\nUser clarification: "
+            + state["clarification_value"]
+        )
+        result = _classify(state["sanitized_question"])
+        direction = result["direction"]  # type: ignore
+        answer = result["answer"]
+
+    state["supervisor_direction"] = direction
+    state["supervisor_answer"] = answer
+    return state
+
+
+def n_retrieve(state: AgentState) -> AgentState:
+    """Retrieve RAG context and optional static policy context.
+
+    Behavior:
+        - Calls `retrieve_context` using `sanitized_question`.
+        - Normalizes chunks to `ChunkDict`.
+        - Loads extra static policy context.
+
+    Args:
+        state: Current agent state (requires `sanitized_question`).
+
+    Returns:
+        AgentState: Updated state with `context_chunks` and `extra_policy_context`.
     """
     q = state["sanitized_question"]
-    state["context_chunks"] = retrieve_context(q) or []
+    raw_chunks = retrieve_context(q) or []
+    state["context_chunks"] = _pack_chunks(raw_chunks)
     state["extra_policy_context"] = load_policies_for_prompt() or ""
     return state
 
 
 def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
-    """
-    Optionally trigger a human-in-the-loop clarification if no context was found.
+    """HITL clarification for the RAG path when retrieval returns empty.
 
     Behavior:
-      - If `context_chunks` is empty, generate a single concise clarifying question
-        using the existing model pipeline (`process_question` with a short system prompt).
-      - Call `interrupt({...})` to pause the graph and surface the clarifying question
-        to the UI.
-      - When the graph is resumed with `Command(resume=<text>)`, append the provided
-        clarification to the sanitized question, then re-run retrieval.
+        - If no `context_chunks`, generate a concise clarification question,
+          interrupt the graph, then append user’s answer to `sanitized_question`,
+          re-run retrieval and store results.
 
     Args:
-        state (AgentState): The mutable graph state with `sanitized_question`
-            and (possibly empty) `context_chunks`.
-        models (Dict[str, Any]): The model registry used to generate the clarifier prompt.
+        state: Current agent state with `sanitized_question` and possibly empty `context_chunks`.
+        models: Model registry used to generate the clarifier.
 
     Returns:
-        AgentState: The updated state. Before the interrupt, it contains `clarifier_prompt`.
-        After resume, it includes `clarification_value`, updated `sanitized_question`,
-        and refreshed `context_chunks` / `extra_policy_context`.
+        AgentState: Updated state (clarifier fields, re-fetched chunks) or unchanged if context exists.
     """
     if state.get("context_chunks"):
         return state
@@ -236,78 +517,57 @@ def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
         }
     )
 
-    # When resumed, attach the human clarification and retry retrieval.
     state["clarification_value"] = value if isinstance(value, str) else str(value)
     state["sanitized_question"] = (
         state["sanitized_question"]
         + "\n\nUser clarification: "
         + state["clarification_value"]
     )
-    state["context_chunks"] = retrieve_context(state["sanitized_question"]) or []
+    raw_chunks = retrieve_context(state["sanitized_question"]) or []
+    state["context_chunks"] = _pack_chunks(raw_chunks)
     state["extra_policy_context"] = load_policies_for_prompt() or ""
     return state
 
 
 def n_build_prompt(state: AgentState) -> AgentState:
-    """
-    Assemble the model prompt based on the selected mode.
+    """Assemble the final prompt for the generator using RAG artifacts.
 
-    For `"RAG"` mode:
-      - Compose a system prompt from `base_system_prompt` + `RAG_EXTRA_INSTRUCTIONS`.
-      - Build the final prompt with `build_prompt(...)`, mixing retrieved chunks
-        and the extra policy context.
-
-    For `"Basic"` mode:
-      - Concatenate the base prompt with the extra policy context only.
+    Composition:
+        - System: base system prompt + `RAG_EXTRA_INSTRUCTIONS`
+        - Context: retrieved chunks + full static policy context (if present)
+        - Question: `sanitized_question`
 
     Args:
-        state (AgentState): The mutable graph state that must contain
-            `base_system_prompt`, `sanitized_question`, and optionally
-            `context_chunks` / `extra_policy_context`.
+        state: Current agent state (requires base_system_prompt, sanitized_question).
 
     Returns:
-        AgentState: The updated state with `prompt_to_answer` set.
+        AgentState: Updated state with `prompt_to_answer`.
     """
     base_prompt = state.get("base_system_prompt") or ""
-    mode = state.get("mode", "RAG")
     question = state["sanitized_question"]
     extra_policy = state.get("extra_policy_context") or ""
 
-    if mode == "RAG":
-        rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-        only_text_chunks = [
-            c.get("content", "") for c in state.get("context_chunks", [])
-        ]
-        if extra_policy:
-            only_text_chunks.append(extra_policy)  # inject full policy context
-        state["prompt_to_answer"] = build_prompt(
-            only_text_chunks,
-            question,
-            rag_system_prompt,
-        )
-    else:
-        # Basic mode: simple prompt + policies injected
-        state["prompt_to_answer"] = base_prompt + "\n\n" + extra_policy
-
+    rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+    only_text_chunks = [c.get("content", "") for c in state.get("context_chunks", [])]
+    if extra_policy:
+        only_text_chunks.append(extra_policy)
+    state["prompt_to_answer"] = build_prompt(
+        only_text_chunks,
+        question,
+        rag_system_prompt,
+    )
     return state
 
 
 def n_generate(state: AgentState, models: Dict[str, Any]) -> AgentState:
-    """
-    Generate the final answer using the existing model call path.
-
-    This node calls `process_question(...)` with:
-      - `sanitized_question`
-      - the compiled `prompt_to_answer`
-      - the conversation `history`
+    """Generate the final answer from the assembled prompt.
 
     Args:
-        state (AgentState): The mutable graph state containing `prompt_to_answer`,
-            `sanitized_question`, and optionally `history`.
-        models (Dict[str, Any]): The model registry used by `process_question(...)`.
+        state: Current agent state (requires `prompt_to_answer`).
+        models: Model registry for `process_question`.
 
     Returns:
-        AgentState: The updated state with the generated `answer`.
+        AgentState: Updated state with `answer`.
     """
     reply = process_question(
         state["sanitized_question"],
@@ -319,22 +579,97 @@ def n_generate(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def n_guardrails_out(state: AgentState) -> AgentState:
-    """
-    Apply output guardrails and decide whether to show references.
+# ---------------- Non-RAG branches ----------------
 
-    Steps:
-      1) Run `guardrails_check_output(...)`. If blocked, replace `answer` with a fallback
-         and turn off references.
-      2) Otherwise, detect common fallback phrases in the answer to decide if references
-         should be displayed (sets `show_references` accordingly).
+BASIC_SYSTEM = """You are a concise, friendly assistant. The user message is small talk or a simple meta request.
+Respond briefly and helpfully. Avoid policy/claim specifics or citations.
+"""
+"""System prompt for small-talk/meta responses without invoking RAG."""
+
+
+def n_basic(state: AgentState, models: Dict[str, Any]) -> AgentState:
+    """Respond to small-talk/meta messages without RAG.
+
+    Behavior:
+        - Uses supervisor's ready-made answer if present.
+        - Otherwise generates a brief reply via `BASIC_SYSTEM`.
+        - Disables references.
 
     Args:
-        state (AgentState): The mutable graph state with `sanitized_question` and `answer`.
+        state: Current agent state (may include `supervisor_answer`).
+        models: Model registry for `process_question`.
 
     Returns:
-        AgentState: The updated state, possibly with a sanitized fallback `answer` and
-        `show_references` boolean.
+        AgentState: Updated state with `answer`, `show_references=False`.
+    """
+    sup_ans = (state.get("supervisor_answer") or "").strip()
+    if sup_ans:
+        state["answer"] = sup_ans
+    else:
+        state["answer"] = process_question(
+            state["sanitized_question"],
+            models,
+            BASIC_SYSTEM,
+            state.get("history", []),
+        )
+    state["show_references"] = False
+    return state
+
+
+def n_claim(state: AgentState) -> AgentState:
+    """Placeholder node for a future Claim workflow.
+
+    Current behavior:
+        - Acknowledge claim-related message and stop.
+        - Disables references.
+
+    Args:
+        state: Current agent state.
+
+    Returns:
+        AgentState: Updated state with placeholder `answer`.
+    """
+    state["answer"] = (
+        state.get("supervisor_answer")
+        or "Got it — I’ll handle your claim-related request. (Claim flow coming soon.)"
+    )
+    state["show_references"] = False
+    return state
+
+
+def n_policy(state: AgentState) -> AgentState:
+    """Placeholder node for a future Policy workflow.
+
+    Current behavior:
+        - Acknowledge policy-related message and stop.
+        - Disables references.
+
+    Args:
+        state: Current agent state.
+
+    Returns:
+        AgentState: Updated state with placeholder `answer`.
+    """
+    state["answer"] = (
+        state.get("supervisor_answer")
+        or "Understood — this is a policy-related request. (Policy flow coming soon.)"
+    )
+    state["show_references"] = False
+    return state
+
+
+def n_guardrails_out(state: AgentState) -> AgentState:
+    """Apply output guardrails and decide whether to show references.
+
+    Behavior:
+        - If blocked by output guardrails: replace answer with fallback and disable references.
+        - Otherwise: heuristically toggle `show_references` off for fallbacky replies.
+
+    Args:
+        state: Current agent state with `sanitized_question` and `answer`.
+
+    Returns:
+        AgentState: Updated state (possibly modified `answer`, `show_references`).
     """
     is_blocked, fallback_out = guardrails_check_output(
         state["sanitized_question"], state["answer"], logger_info
@@ -362,46 +697,57 @@ def n_guardrails_out(state: AgentState) -> AgentState:
     return state
 
 
-# ============== Public Builder / API ==============
+# ======================== Public Builder / API ========================
+
+
 def get_agent_graph(
     models: Dict[str, Any],
     *,
-    mode: Literal["RAG", "Basic"] = "RAG",
     persona: Optional[str] = None,
     base_system_prompt: Optional[str] = None,
 ):
-    """
-    Build and compile the LangGraph workflow (MemorySaver checkpointer).
+    """Build, compile, and expose the LangGraph for the assistant.
 
-    The graph contains the following nodes:
-      - `prepare` → ensure a base system prompt.
-      - `guardrails_in` → run input guardrails; may short-circuit on block.
-      - `retrieve` → run RAG retrieval.
-      - `maybe_clarify` → ask for one clarification if no context; uses `interrupt(...)`.
-      - `build_prompt` → assemble the final LLM prompt (RAG or Basic).
-      - `generate` → call the LLM via `process_question(...)`.
-      - `guardrails_out` → output guardrails + reference visibility.
+    Graph topology:
+        START
+          → prepare
+          → guardrails_in
+            → (if blocked) END
+            → supervisor
+                ├─ "insurance" → retrieve → maybe_clarify → build_prompt → generate → guardrails_out → END
+                ├─ "basic"     → basic → guardrails_out → END
+                ├─ "claim"     → claim → guardrails_out → END
+                └─ "policy"    → policy → guardrails_out → END
+
+    Checkpointing:
+        - Uses an in-memory checkpointer (MemorySaver). Your app manages session IDs.
 
     Args:
-        models (Dict[str, Any]): The model registry used by various nodes.
-        mode (Literal["RAG","Basic"], optional): Default mode for the graph. Defaults to "RAG".
-        persona (Optional[str], optional): Persona identifier propagated into state. Defaults to None.
-        base_system_prompt (Optional[str], optional): If provided, overrides the internally built prompt.
+        models: Model registry used by nodes (e.g., {"basic": ..., "low_temp": ...}).
+        persona: Optional persona string to inject into state.
+        base_system_prompt: Optional prompt override. If not provided, `_make_system_prompt()` is used.
 
     Returns:
-        tuple: `(graph, run_user_message, resume_with_human_input)` where:
-            - `graph`: The compiled LangGraph.
-            - `run_user_message(user_text, thread_id, history, persona_val, mode_val, base_prompt) -> dict`:
-                Runs a standard user turn and returns the resulting state dict. If the
-                flow is interrupted, a special `__interrupt__` payload is included.
-            - `resume_with_human_input(thread_id, human_value) -> dict`:
-                Resumes from an `interrupt(...)` by injecting the human-provided value.
+        tuple:
+            - graph: Compiled LangGraph instance.
+            - run_user_message(user_text, *, thread_id, history=None, persona_val=None, base_prompt=None) -> dict
+                Runs one user turn. If HITL occurs, the return dict includes a `__interrupt__` payload.
+            - resume_with_human_input(thread_id, human_value) -> dict
+                Resumes after an interrupt with the user-provided clarification.
     """
     builder = StateGraph(AgentState)
 
     # Register nodes
     builder.add_node("prepare", n_prepare)
     builder.add_node("guardrails_in", lambda s: n_guardrails_in(s, models))
+
+    # Supervisor + branches
+    builder.add_node("supervisor", lambda s: n_supervisor(s, models))
+    builder.add_node("basic", lambda s: n_basic(s, models))
+    builder.add_node("claim", n_claim)
+    builder.add_node("policy", n_policy)
+
+    # RAG pipeline
     builder.add_node("retrieve", n_retrieve)
     builder.add_node("maybe_clarify", lambda s: n_maybe_clarify(s, models))
     builder.add_node("build_prompt", n_build_prompt)
@@ -413,67 +759,69 @@ def get_agent_graph(
     builder.add_edge("prepare", "guardrails_in")
 
     def _route_after_input(state: AgentState) -> str:
-        """
-        Decide the next step after input guardrails.
-
-        If the input was blocked (`state['blocked']` is truthy), the graph
-        should end immediately; otherwise proceed to retrieval.
-
-        Args:
-            state (AgentState): The current mutable graph state.
-
-        Returns:
-            str: `END` when blocked; `"retrieve"` otherwise.
-        """
-        # If input was blocked, we already set `answer` -> go to END.
-        return END if state.get("blocked") else "retrieve"
+        """Conditional edge after input guardrails."""
+        return END if state.get("blocked") else "supervisor"
 
     builder.add_conditional_edges("guardrails_in", _route_after_input)
+
+    def _route_from_supervisor(state: AgentState) -> str:
+        """Conditional edge from supervisor based on `supervisor_direction`."""
+        direction = (state.get("supervisor_direction") or "insurance").lower()
+        if direction == "basic":
+            return "basic"
+        if direction == "claim":
+            return "claim"
+        if direction == "policy":
+            return "policy"
+        # Default and "insurance"
+        return "retrieve"
+
+    builder.add_conditional_edges("supervisor", _route_from_supervisor)
+
+    # RAG path
     builder.add_edge("retrieve", "maybe_clarify")
     builder.add_edge("maybe_clarify", "build_prompt")
     builder.add_edge("build_prompt", "generate")
+
+    # All final nodes → guardrails_out → END
     builder.add_edge("generate", "guardrails_out")
+    builder.add_edge("basic", "guardrails_out")
+    builder.add_edge("claim", "guardrails_out")
+    builder.add_edge("policy", "guardrails_out")
     builder.add_edge("guardrails_out", END)
 
-    # Memory-only checkpointer (no SqliteSaver).
+    # Compile with memory-only checkpointer
     checkpointer = MemorySaver()
-
     graph = builder.compile(checkpointer=checkpointer)
 
-    # Convenience wrappers for app.py
     def run_user_message(
         user_text: str,
         *,
         thread_id: str,
-        history: Optional[List[Dict[str, str]]] = None,
+        history: Optional[List[Dict[str, Any]]] = None,
         persona_val: Optional[str] = None,
-        mode_val: Optional[Literal["RAG", "Basic"]] = None,
         base_prompt: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        Run a single user turn through the graph.
+        """Run a single user turn through the graph.
 
-        If the graph triggers a human-in-the-loop clarification, the returned
-        dict includes a special `__interrupt__` entry that the UI can render
-        and then resume later via `resume_with_human_input(...)`.
+        Handles both normal responses and HITL-triggered interrupts. If interrupted, the
+        returned dict includes a `__interrupt__` payload that your UI can display and then
+        resume via `resume_with_human_input(...)`.
 
         Args:
-            user_text (str): The latest user message to process.
-            thread_id (str): A stable conversation/session identifier used by the checkpointer.
-            history (Optional[List[Dict[str, str]]], optional): Chat history in your existing
-                `{"role": "...", "content": "..."}` format. Defaults to None.
-            persona_val (Optional[str], optional): Persona to inject into state for this turn.
-            mode_val (Optional[Literal["RAG","Basic"]], optional): Mode override for this turn.
-            base_prompt (Optional[str], optional): Prompt override for this turn.
+            user_text: Latest user message.
+            thread_id: Stable conversation/session identifier (used by the checkpointer).
+            history: Chat history in your existing `{"role": "...", "content": "..."}` format.
+            persona_val: Optional persona name string for this turn.
+            base_prompt: Optional system prompt override for this turn.
 
         Returns:
-            Dict[str, Any]: The resulting state dict (e.g., `answer`, `context_chunks`,
-            `show_references`, and possibly `__interrupt__`).
+            dict: Final state snapshot (may include `answer`, `context_chunks`, `show_references`,
+                  or an `__interrupt__` payload for HITL).
         """
         state_in: AgentState = {
-            "user_input": user_text,
-            "history": history or [],
-            "mode": mode_val or mode,
+            "user_input": str(user_text),
+            "history": _normalize_history(history),
             "persona": persona_val or persona,
             "base_system_prompt": base_prompt or base_system_prompt,
         }
@@ -484,21 +832,16 @@ def get_agent_graph(
         thread_id: str,
         human_value: str,
     ) -> Dict[str, Any]:
-        """
-        Resume the graph after a human-in-the-loop interrupt.
-
-        This injects the human response (`human_value`) that answers the clarifying
-        question raised by `interrupt(...)`, allowing the graph to continue.
+        """Resume the graph after a HITL interrupt with user-provided text.
 
         Args:
-            thread_id (str): The same conversation/session identifier used at interrupt time.
-            human_value (str): The clarification text provided by the user.
+            thread_id: The same session identifier used at interrupt time.
+            human_value: The clarification text supplied by the user.
 
         Returns:
-            Dict[str, Any]: The resulting state dict after resuming (e.g., `answer`,
-            `context_chunks`, `show_references`).
+            dict: Final state snapshot after resuming (e.g., `answer`, `context_chunks`).
         """
         cfg = {"configurable": {"thread_id": thread_id}}
-        return graph.invoke(Command(resume=human_value), config=cfg)
+        return graph.invoke(Command(resume=str(human_value)), config=cfg)
 
     return graph, run_user_message, resume_with_human_input

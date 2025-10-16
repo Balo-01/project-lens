@@ -1,11 +1,12 @@
 from scripts.vector_store.document_repository import DocumentsRepository
 import re
 import numpy as np
-from config.config import LoggerConfig
 import logging
-from config.config import ModelConfig, NERConfig
+from config.config import ModelConfig, NERConfig, LoggerConfig
 from transformers import AutoTokenizer, AutoModelForTokenClassification
 from transformers import pipeline
+from utils.logging_setup import get_loggers
+
 import streamlit as st
 
 
@@ -45,24 +46,32 @@ class DocumentSearcher:
         """
         try:
             all_chunks = self.repository.list_documents()
+            logger_info, logger_error = get_loggers(LoggerConfig())
+            logger_info.info(
+                f"[search.py] Total chunks in repository: {len(all_chunks)}"
+            )
+
             matches = []
             for chunk in all_chunks:
                 chunk_text = chunk.content
-                count = len(re.findall(
-                    re.escape(query),
-                    chunk_text,
-                    flags=re.IGNORECASE
-                ))
+                logger_info.info(
+                    f"[search.py] Searching in chunk ID {chunk.id} from document {chunk.document_name}, chunk text: {chunk.content}"
+                )
+                count = len(
+                    re.findall(re.escape(query), chunk_text, flags=re.IGNORECASE)
+                )
+
+                logger_info.info(f"[search.py] Found {count} matches")
                 if count > 0:
-                    matches.append({
-                        "chunk_id": chunk.id,
-                        "document_source": chunk.document_name,
-                        "chunk_metadata": {
-                            "page": chunk.meta.get("page")
-                        },
-                        "content": chunk_text,
-                        "count": count
-                    })
+                    matches.append(
+                        {
+                            "chunk_id": chunk.id,
+                            "document_source": chunk.document_name,
+                            "chunk_metadata": {"page": chunk.meta.get("page")},
+                            "content": chunk_text,
+                            "count": count,
+                        }
+                    )
             matches.sort(key=lambda x: x["count"], reverse=True)
             top_matches = matches[:max_results]
             for match in top_matches:
@@ -70,8 +79,9 @@ class DocumentSearcher:
                     re.escape(query),
                     f"<mark>{query}</mark>",
                     match["content"],
-                    flags=re.IGNORECASE
+                    flags=re.IGNORECASE,
                 )
+            logger_info.info(f"[search.py] Returning {len(top_matches)} top matches")
             return top_matches
         except Exception as e:
             self.logger_error.error(f"search_exact error: {e}")
@@ -95,8 +105,7 @@ class DocumentSearcher:
         """
         try:
             response = self.repository._client.embeddings.create(
-                input=query,
-                model=ModelConfig.EMBEDDING_MODEL
+                input=query, model=ModelConfig.EMBEDDING_MODEL
             )
             query_embedding = np.array(response.data[0].embedding)
 
@@ -104,28 +113,24 @@ class DocumentSearcher:
             results = []
             for chunk in all_chunks:
                 chunk_embedding = np.array(chunk.embedding)
-                if (
-                    chunk_embedding is not None
-                    and len(chunk_embedding) == len(query_embedding)
+                if chunk_embedding is not None and len(chunk_embedding) == len(
+                    query_embedding
                 ):
-                    cosine_sim = (
-                        np.dot(query_embedding, chunk_embedding)
-                        / (
-                            np.linalg.norm(query_embedding)
-                            * np.linalg.norm(chunk_embedding)
-                        )
+                    cosine_sim = np.dot(query_embedding, chunk_embedding) / (
+                        np.linalg.norm(query_embedding)
+                        * np.linalg.norm(chunk_embedding)
                     )
                 else:
                     cosine_sim = None
-                results.append({
-                    "chunk_id": chunk.id,
-                    "document_source": chunk.document_name,
-                    "chunk_metadata": {
-                        "page": chunk.meta.get("page")
-                    },
-                    "content": chunk.content,
-                    "cosine_score": cosine_sim
-                })
+                results.append(
+                    {
+                        "chunk_id": chunk.id,
+                        "document_source": chunk.document_name,
+                        "chunk_metadata": {"page": chunk.meta.get("page")},
+                        "content": chunk.content,
+                        "cosine_score": cosine_sim,
+                    }
+                )
 
             results = [r for r in results if r["cosine_score"] is not None]
             results.sort(key=lambda x: x["cosine_score"], reverse=True)
@@ -133,6 +138,7 @@ class DocumentSearcher:
         except Exception as e:
             self.logger_error.error(f"search_cosine error: {e}")
             return []
+
 
 class EntityProcessor:
     """
@@ -150,12 +156,14 @@ class EntityProcessor:
             pipeline: An NLP pipeline for named entity recognition.
         """
         model_name = NERConfig.MODEL_NAME
-        model_cache_dir=NERConfig.CACHE_DIR
+        model_cache_dir = NERConfig.CACHE_DIR
         tokenizer = AutoTokenizer.from_pretrained(model_name, cache_dir=model_cache_dir)
-        model = AutoModelForTokenClassification.from_pretrained(model_name, cache_dir=model_cache_dir)
+        model = AutoModelForTokenClassification.from_pretrained(
+            model_name, cache_dir=model_cache_dir
+        )
         nlp = pipeline("ner", model=model, tokenizer=tokenizer)
         return nlp
-    
+
     def __mask_entities(self, predictions: list, text: str) -> str:
         """
         Mask named entities in the input text with their entity types.
@@ -166,11 +174,11 @@ class EntityProcessor:
             str: The masked text with entities replaced by their types.
         """
         for pred in predictions:
-            word = pred['word']
+            word = pred["word"]
             entity_type = f"[{pred['entity_group']}]"
             text = text.replace(word, entity_type)
         return text
-    
+
     def __retrieve_entities(self, predictions: list) -> list:
         """
         Extracts entities from the NLP pipeline predictions.
@@ -182,12 +190,9 @@ class EntityProcessor:
         """
         entities = []
         for pred in predictions:
-            entities.append({
-                "text": pred['word'],
-                "type": pred['entity_group']
-            })
+            entities.append({"text": pred["word"], "type": pred["entity_group"]})
         return entities
-    
+
     def __save_entities(self, entities: list) -> None:
         """
         Saves entities to the session state.
@@ -197,10 +202,9 @@ class EntityProcessor:
         """
         if "entities" not in st.session_state:
             st.session_state.entities = []
-        st.session_state.entities = [e['text'] for e in entities]
+        st.session_state.entities = [e["text"] for e in entities]
         return
 
-    
     def retrieve_and_mask_entities(self, text: str, save_entities: bool = True) -> dict:
         """
         Mask named entities in the input text with their entity types.
@@ -215,19 +219,20 @@ class EntityProcessor:
 
         predictions = self.nlp(text, aggregation_strategy="max")
 
-        masked_text  = self.__mask_entities(predictions, text)
+        masked_text = self.__mask_entities(predictions, text)
         entities = self.__retrieve_entities(predictions)
         if save_entities:
             self.__save_entities(entities)
 
-        
+        return {"masked_text": masked_text, "entities": entities}
 
-        return {
-            "masked_text": masked_text,
-            "entities": entities
-        }
-    
     # Example usage:
+
+    def empty_entities(self):
+        if "entities" in st.session_state:
+            st.session_state.entities = []
+
+
 # text = "John Smith went to New York"
 # processor = EntityProcessor()
 # result = processor.retrieve_and_mask_entities(text)

@@ -8,14 +8,16 @@ class Persona(Enum):
     BROKER = "broker"
     GENERAL_PERSONA_PROMPT = """
     """
-    GENERAL_INSURANCE_PERSONA_PROMPT = """You are a skillful and helpful insurance assistant."""
+    GENERAL_INSURANCE_PERSONA_PROMPT = (
+        """You are a skillful and helpful insurance assistant."""
+    )
+
 
 GREETING_MESSAGES = {
     Persona.POLICYHOLDER: "Hello, Policyholder! 👋 I'm here to help you step-by-step. Please tell me your situation or question, and I'll guide you in simple terms.",
     Persona.PROSPECT: "Hi, Prospect! 🚀 Ask me anything—I'll keep it short and sweet, with emojis if you like!",
-    Persona.BROKER: "Welcome, Broker. Please provide your inquiry or policy details. I'll respond with a professional and structured answer."
+    Persona.BROKER: "Welcome, Broker. Please provide your inquiry or policy details. I'll respond with a professional and structured answer.",
 }
-
 
 
 PERSONA_WELCOME = (
@@ -27,7 +29,7 @@ PERSONA_WELCOME = (
 PERSONA_CHANGING_MESSAGES = {
     Persona.POLICYHOLDER: "Persona changed! You are now chatting as a Policyholder. I'll guide you step-by-step. Please describe your situation or question.",
     Persona.PROSPECT: "Persona changed! You are now chatting as a Prospect. 🚀🙂 I'll keep my answers short and friendly. What would you like to know?",
-    Persona.BROKER: "Persona changed! You are now chatting as a Broker. Please provide your inquiry or policy details for a professional response."
+    Persona.BROKER: "Persona changed! You are now chatting as a Broker. Please provide your inquiry or policy details for a professional response.",
 }
 
 
@@ -56,13 +58,14 @@ class Tone(Enum):
 class Domain(Enum):
     INSURANCE_DOMAIN_PROMPT = """You should respond only using insurance-related information.
     Exceptions are greetings and farewells and thank you messages."""
-    GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT="""
+    GENERAL_INSURANCE_DOMAIN_CHECKER_PROMPT = """
     """
+
 
 def generate_system_prompt(
     persona: Persona = Persona.GENERAL_PERSONA_PROMPT,
     tone: Tone = Tone.GENERAL_TONE_PROMPT,
-    domain: Domain = Domain.INSURANCE_DOMAIN_PROMPT
+    domain: Domain = Domain.INSURANCE_DOMAIN_PROMPT,
 ) -> str:
     """
     Generate a combined system prompt from persona, tone, and domain instructions.
@@ -73,6 +76,7 @@ Your name is ProjectLens.
 {tone.value}
 {domain.value}
 """
+
 
 def rewrite_prompt(original_query: str) -> str:
     """Generate a prompt to rewrite the user query for better search."""
@@ -85,6 +89,7 @@ def rewrite_prompt(original_query: str) -> str:
     Rewritten:
 
     """
+
 
 def reranking_prompt(query: str, chunk_texts: str) -> str:
     """
@@ -120,7 +125,6 @@ Rules:
 """
 
 
-
 RAG_EXTRA_INSTRUCTIONS = """
 If the user asks about coverage (e.g. "Does car insurance cover windscreen?"):
 - Answer clearly with YES or NO.
@@ -141,10 +145,8 @@ If the user asks about claim process (e.g. "How do I file a claim for water dama
 
 If the documents do not contain enough information, are unclear, or give conflicting information:
 - DO NOT assume or guess.
-- Say explicitly: "I'm not fully certain based on the available documents. Please escalate this to human review."
+- Say explicitly: "I'm not fully certain based on the available documents."
 - Never fabricate details or conditions that are not clearly stated in the retrieved context.
 
 Your must respect the given tone and persona instructions at all times.
 """
-
-    

@@ -1,7 +1,3 @@
-"""
-ProjectLens Chatbot – RAG + Basic mode with clean reference handling
-"""
-
 ############################################################
 # Imports #
 ############################################################
@@ -83,14 +79,8 @@ if "persona" not in st.session_state:
 if "entities" not in st.session_state:
     st.session_state.entities = []
 
-if "mode" not in st.session_state:
-    st.session_state.mode = "Basic"
-
 if "rag_ready" not in st.session_state:
     st.session_state.rag_ready = False
-
-if "mode_locked" not in st.session_state:
-    st.session_state.mode_locked = False
 
 # --- LangGraph interrupt/resume session flags ---
 if "pending_interrupt" not in st.session_state:
@@ -107,6 +97,22 @@ if "lg_run_step" not in st.session_state:
     st.session_state.lg_run_step = None
 if "lg_resume_step" not in st.session_state:
     st.session_state.lg_resume_step = None
+
+if not st.session_state.rag_ready:
+    try:
+        st.session_state.rag_repo = DocumentsRepository()
+        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
+    except Exception:
+        st.session_state.rag_repo = None
+        st.session_state.searcher = None
+
+    if st.session_state.ner_model is None:
+        try:
+            st.session_state.ner_model = EntityProcessor()
+        except Exception:
+            st.session_state.ner_model = None
+
+    st.session_state.rag_ready = True
 
 
 ############################################################
@@ -129,8 +135,7 @@ for msg in st.session_state.messages:
 # If last message was RAG response → re-display references
 # --- Re-display references only if last reply was valid RAG answer ---
 if (
-    st.session_state.mode == "RAG"
-    and st.session_state.messages
+    st.session_state.messages
     and st.session_state.messages[-1]["role"] == "assistant"
     and "last_context" in st.session_state
     and not st.session_state.get("skip_references", False)
@@ -182,7 +187,6 @@ PERSONA_CONFIG = {
 if st.session_state.models and st.session_state.lg_graph is None:
     g, run_step, resume_step = get_agent_graph(
         models=st.session_state.models,
-        mode=st.session_state.mode,  # "RAG" or "Basic"
         persona=st.session_state.persona,  # optional
         base_system_prompt=st.session_state.system_prompt,
     )
@@ -198,26 +202,6 @@ def set_persona(persona):
         tone=PERSONA_CONFIG[persona]["tone"],
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
-
-
-def mode_change_callback():
-    # change the mode in the session state to the selected radio button value
-    st.session_state.mode = st.session_state.radio_mode
-    if st.session_state.mode == "RAG" and not st.session_state.rag_ready:
-        try:
-            st.session_state.rag_repo = DocumentsRepository()
-            st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
-        except Exception:
-            st.session_state.rag_repo = None
-            st.session_state.searcher = None
-
-        if st.session_state.ner_model is None:
-            try:
-                st.session_state.ner_model = EntityProcessor()
-            except Exception:
-                st.session_state.ner_model = None
-
-        st.session_state.rag_ready = True
 
 
 ############################################################
@@ -239,7 +223,6 @@ if st.session_state.persona is None:
                 st.rerun()
 else:
     st.caption(f"Active persona: **{st.session_state.persona}**")
-    st.caption(f"Mode: **{st.session_state.mode}**")
     if st.session_state.entities:
         st.caption(
             f"Used entities for exact match: {', '.join(st.session_state.entities)}"
@@ -276,8 +259,6 @@ elif not st.session_state.disabled:
 
         st.session_state.last_user_message = prompt
         st.session_state.disabled = True
-        if not st.session_state.mode_locked:
-            st.session_state.mode_locked = True
         st.rerun()
 else:
     st.chat_input("Processing your message, please wait...", disabled=True)
@@ -302,6 +283,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty()
         with st.spinner("Thinking..."):
+            st.session_state.ner_model.empty_entities()
 
             # ---- Run or Resume using persisted helpers ----
             if st.session_state.use_resume and st.session_state.pending_interrupt:
@@ -319,7 +301,6 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     thread_id=st.session_state.session_id,
                     history=st.session_state.messages,
                     persona_val=st.session_state.persona,
-                    mode_val=st.session_state.mode,
                     base_prompt=base_prompt or st.session_state.system_prompt,
                 )
 
@@ -375,24 +356,6 @@ if st.session_state.disabled and st.session_state.last_user_message:
 ############################################################
 
 with st.sidebar:
-    st.subheader("Mode")
-
-    locked = st.session_state.get("mode_locked", False)
-
-    st.radio(
-        "Select:",
-        options=["Basic", "RAG"],
-        index=0 if st.session_state.mode == "Basic" else 1,
-        disabled=locked,
-        on_change=mode_change_callback,  # Trigger the callback on change
-        key="radio_mode",  # Value is stored in st.session_state.mode
-    )
-
-    if locked:
-        st.caption(
-            "Mode is locked for this conversation. To change it, start a new conversation."
-        )
-
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
 
@@ -407,8 +370,6 @@ with st.sidebar:
         st.session_state.new_session_started = True
         st.session_state.persona = None
 
-        st.session_state.mode_locked = False
-        st.session_state.mode = "Basic"
         st.session_state.rag_ready = False
         st.session_state.rag_repo = None
         st.session_state.searcher = None
