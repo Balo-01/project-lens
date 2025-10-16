@@ -801,7 +801,6 @@ def get_agent_graph(
         *,
         thread_id: str,
         history: Optional[List[Dict[str, Any]]] = None,
-        history: Optional[List[Dict[str, Any]]] = None,
         persona_val: Optional[str] = None,
         base_prompt: Optional[str] = None,
     ) -> Dict[str, Any]:
