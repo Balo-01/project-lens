@@ -68,7 +68,7 @@ class AgentState(TypedDict, total=False):
         supervisor_direction: Routing decision from the supervisor, one of:
             "claim" | "policy" | "insurance" | "basic" | "clarify".
 
-        context_chunks: Retrieved RAG chunks in a JSON-safe format (see `ChunkDict`).
+        context_chunks: Retrieved RAG chunks in a JSON-safe format.
         extra_policy_context: Additional policy text included in RAG prompts.
 
         # HITL
@@ -123,22 +123,6 @@ class AgentState(TypedDict, total=False):
     # NEW: RAG/open-domain control
     rag_found: bool
     use_open_domain: bool
-
-
-class ChunkDict(TypedDict, total=False):
-    """JSON-safe representation of a retrieved chunk for RAG.
-
-    Keys:
-        content: Text content of the chunk.
-        source: Optional document/source identifier (e.g., path or title).
-        page: Optional page number (if available).
-        score: Optional retrieval score.
-    """
-
-    content: str
-    source: Optional[str]
-    page: Optional[int]
-    score: Optional[float]
 
 
 # ======================== Prompts ========================
@@ -205,7 +189,7 @@ def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
     """
     Shape a raw retriever chunk into the structure expected by coverage_answer.py.
 
-    Output keys (only included if available):
+    Output keys:
       - content: str
       - document_source: str
       - chunk_id: int | str
@@ -266,14 +250,11 @@ def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _pack_chunks(chunks: List[Dict[str, Any]]) -> List[ChunkDict]:
-    """Map a list of raw chunks to a list of `ChunkDict`.
+def _pack_chunks(chunks: List[Dict[str, Any]]) -> List[Any]:
+    """Map a list of raw chunks to a JSON-safe list of chunk dictionaries.
 
     Args:
         chunks: List of raw chunk dictionaries from the retriever.
-
-    Returns:
-        List[ChunkDict]: JSON-safe list of chunk dictionaries.
     """
     return [_pack_chunk(c) for c in chunks]
 
@@ -530,7 +511,7 @@ def n_retrieve(state: AgentState) -> AgentState:
 
     Behavior:
         - Calls `retrieve_context` using `sanitized_question`.
-        - Normalizes chunks to `ChunkDict`.
+        - Normalizes chunks.
         - Loads extra static policy context.
         - Sets `rag_found` True/False accordingly.
 
@@ -572,6 +553,7 @@ def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
     # No RAG evidence → open-domain fallback
     state["use_open_domain"] = True
+
     # Also ensure no stale clarifier
     state["clarifier_prompt"] = None
     state["clarification_value"] = None
