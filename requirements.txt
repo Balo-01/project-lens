@@ -22,4 +22,4 @@ scipy
 deepeval
 langgraph
 unstructured
-
+httpx

@@ -22,6 +22,16 @@ from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.langgraph.main_agent import get_agent_graph
 from utils.logging_setup import get_loggers
+from utils.chat_utils import (
+    _attempt_input_redirect_openai,
+    _attempt_input_redirect_langchain,
+)
+from utils.openai_monitor import (
+    instrument_openai_client,
+    on_new_message,
+    on_new_conversation,
+)
+from components.log_container import render_log_container
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -37,8 +47,13 @@ st.title("ProjectLens Chatbot")
 # Session State Initialization #
 ############################################################
 
+if "openai_instrumented" not in st.session_state:
+    instrument_openai_client()
+    st.session_state.openai_instrumented = True
+
 if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
+    on_new_conversation(st.session_state.session_id)
 
 if "system_prompt" not in st.session_state:
     main_prompt = generate_system_prompt(
@@ -247,7 +262,8 @@ elif not st.session_state.disabled:
     )
     prompt = st.chat_input(placeholder, disabled=False)
     if prompt:
-        # Append user message (standard history)
+        on_new_message(prompt, st.session_state.persona, st.session_state.mode)
+
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
 
@@ -361,6 +377,7 @@ with st.sidebar:
 
     if st.sidebar.button("🔄 Start new conversation"):
         st.session_state.session_id = str(uuid.uuid4())
+        on_new_conversation(st.session_state.session_id)
         st.session_state.messages = [{"role": "assistant", "content": PERSONA_WELCOME}]
         save_message(st.session_state.session_id, "assistant", PERSONA_WELCOME)
 
@@ -397,3 +414,5 @@ with st.sidebar:
                         {"role": "assistant", "content": config["changing"]}
                     )
                     st.rerun()
+
+    render_log_container()
