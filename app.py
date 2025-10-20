@@ -132,23 +132,6 @@ if "lg_run_step" not in st.session_state:
 if "lg_resume_step" not in st.session_state:
     st.session_state.lg_resume_step = None
 
-if not st.session_state.rag_ready:
-    try:
-        st.session_state.rag_repo = DocumentsRepository()
-        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
-    except Exception:
-        st.session_state.rag_repo = None
-        st.session_state.searcher = None
-
-    if st.session_state.ner_model is None:
-        try:
-            st.session_state.ner_model = EntityProcessor()
-        except Exception:
-            st.session_state.ner_model = None
-
-    st.session_state.rag_ready = True
-
-
 ############################################################
 # Default Assistant Welcome Message #
 ############################################################
@@ -332,6 +315,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty()
         st.session_state.ner_model.empty_entities()
+        st.session_state.pop("last_context", None)
 
         with st.spinner("Thinking..."):
             if st.session_state.mode == "Agentic":
@@ -571,6 +555,9 @@ with st.sidebar:
         st.session_state.pending_interrupt = False
         st.session_state.pending_question = None
         st.session_state.use_resume = False
+
+        st.session_state.pop("last_context", None)
+
         st.rerun()
 
     if st.session_state.persona is not None:
