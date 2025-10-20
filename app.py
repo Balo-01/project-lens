@@ -4,23 +4,19 @@
 
 import streamlit as st
 import uuid
+
+from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
+
 from scripts.backend import save_message, load_history
-from utils.chat_utils import init_chatbot
-from components.coverage_answer import coverage_answer_builder
-from utils.prompt_utils import (
-    Persona,
-    GREETING_MESSAGES,
-    generate_system_prompt,
-    Tone,
-    Domain,
-    PERSONA_WELCOME,
-    PERSONA_CHANGING_MESSAGES,
-)
-from config.config import LowTempModelConfig, LoggerConfig
-from utils.policy_setup import policy_prompt_builder
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
+from scripts.vector_store.retriever import retrieve_context, load_policies_for_prompt
 from scripts.langgraph.main_agent import get_agent_graph
+
+from utils.persona_change_checker import check_persona_change
+from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
+from utils.policy_setup import policy_prompt_builder
+from utils.prompt_builder import build_prompt
 from utils.logging_setup import get_loggers
 from utils.chat_utils import (
     _attempt_input_redirect_openai,
@@ -31,7 +27,24 @@ from utils.openai_monitor import (
     on_new_message,
     on_new_conversation,
 )
+from utils.prompt_utils import (
+    Persona,
+    GREETING_MESSAGES,
+    generate_system_prompt,
+    Tone,
+    Domain,
+    PERSONA_WELCOME,
+    PERSONA_CHANGING_MESSAGES,
+    RAG_EXTRA_INSTRUCTIONS,
+)
+from utils.chat_utils import (
+    init_chatbot,
+    process_question,
+    init_chatbot,
+    answer_question,
+)
 from components.log_container import render_log_container
+from components.coverage_answer import coverage_answer_builder
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -46,6 +59,12 @@ st.title("ProjectLens Chatbot")
 ############################################################
 # Session State Initialization #
 ############################################################
+
+if "mode" not in st.session_state:
+    st.session_state.mode = "Basic"
+
+if "mode_locked" not in st.session_state:
+    st.session_state.mode_locked = False
 
 if "openai_instrumented" not in st.session_state:
     instrument_openai_client()
@@ -150,7 +169,8 @@ for msg in st.session_state.messages:
 # If last message was RAG response → re-display references
 # --- Re-display references only if last reply was valid RAG answer ---
 if (
-    st.session_state.messages
+    (st.session_state.mode == "RAG" or st.session_state.mode == "Agentic")
+    and st.session_state.messages
     and st.session_state.messages[-1]["role"] == "assistant"
     and "last_context" in st.session_state
     and not st.session_state.get("skip_references", False)
@@ -219,6 +239,22 @@ def set_persona(persona):
     )
 
 
+def mode_change_callback():
+    # change the mode in the session state to the selected radio button value
+    st.session_state.mode = st.session_state.radio_mode
+    if (
+        st.session_state.mode == "RAG" or st.session_state.mode == "Agentic"
+    ) and not st.session_state.rag_ready:
+
+        st.session_state.rag_repo = DocumentsRepository()
+        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
+
+        if st.session_state.ner_model is None:
+            st.session_state.ner_model = EntityProcessor()
+
+        st.session_state.rag_ready = True
+
+
 ############################################################
 # Persona Selection UI #
 ############################################################
@@ -238,6 +274,7 @@ if st.session_state.persona is None:
                 st.rerun()
 else:
     st.caption(f"Active persona: **{st.session_state.persona}**")
+    st.caption(f"Mode: **{st.session_state.mode}**")
     if st.session_state.entities:
         st.caption(
             f"Used entities for exact match: {', '.join(st.session_state.entities)}"
@@ -254,13 +291,7 @@ if st.session_state.get("new_session_started"):
 if st.session_state.persona is None:
     st.chat_input("Please select a persona above to start chatting.", disabled=True)
 elif not st.session_state.disabled:
-    # If we’re in an interrupt flow, prompt for clarification explicitly.
-    placeholder = (
-        st.session_state.pending_question
-        if st.session_state.pending_interrupt and st.session_state.pending_question
-        else "Type your message..."
-    )
-    prompt = st.chat_input(placeholder, disabled=False)
+    prompt = st.chat_input("Type your message...", disabled=False)
     if prompt:
         on_new_message(prompt, st.session_state.persona, st.session_state.mode)
 
@@ -275,6 +306,8 @@ elif not st.session_state.disabled:
 
         st.session_state.last_user_message = prompt
         st.session_state.disabled = True
+        if not st.session_state.mode_locked:
+            st.session_state.mode_locked = True
         st.rerun()
 else:
     st.chat_input("Processing your message, please wait...", disabled=True)
@@ -298,64 +331,180 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
     with st.chat_message("assistant"):
         container = st.empty()
+        st.session_state.ner_model.empty_entities()
+
         with st.spinner("Thinking..."):
-            st.session_state.ner_model.empty_entities()
+            if st.session_state.mode == "Agentic":
+                # ---- Run or Resume using persisted helpers ----
+                if st.session_state.use_resume and st.session_state.pending_interrupt:
+                    result = st.session_state.lg_resume_step(
+                        thread_id=st.session_state.session_id,
+                        human_value=st.session_state.last_user_message,
+                    )
+                    # Clear interrupt flags now that we resumed
+                    st.session_state.pending_interrupt = False
+                    st.session_state.pending_question = None
+                    st.session_state.use_resume = False
+                else:
+                    result = st.session_state.lg_run_step(
+                        st.session_state.last_user_message,
+                        thread_id=st.session_state.session_id,
+                        history=st.session_state.messages,
+                        persona_val=st.session_state.persona,
+                        base_prompt=base_prompt or st.session_state.system_prompt,
+                    )
 
-            # ---- Run or Resume using persisted helpers ----
-            if st.session_state.use_resume and st.session_state.pending_interrupt:
-                result = st.session_state.lg_resume_step(
-                    thread_id=st.session_state.session_id,
-                    human_value=st.session_state.last_user_message,
+                # ---- Handle interrupt (clarification) ----
+                interrupts = result.get("__interrupt__") or []
+                if interrupts:
+                    intr = interrupts[0]
+                    clar_q = intr.value.get(
+                        "question", "Could you clarify your question?"
+                    )
+                    container.markdown(clar_q, unsafe_allow_html=True)
+
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": clar_q}
+                    )
+                    save_message(st.session_state.session_id, "assistant", clar_q)
+
+                    st.session_state.pending_interrupt = True
+                    st.session_state.pending_question = clar_q
+
+                    st.session_state["skip_references"] = True
+                    st.session_state.disabled = False
+                    st.session_state.last_user_message = None
+                    st.rerun()
+
+                # ---- Normal answer path ----
+                reply = result.get("answer", "")
+
+                if result.get("context_chunks"):
+                    st.session_state.last_context = result["context_chunks"]
+
+                st.session_state["skip_references"] = not result.get(
+                    "show_references", False
                 )
-                # Clear interrupt flags now that we resumed
-                st.session_state.pending_interrupt = False
-                st.session_state.pending_question = None
-                st.session_state.use_resume = False
+
+                if result.get("show_references") and result.get("context_chunks"):
+                    coverage_answer_builder(
+                        query=st.session_state.last_user_message or "",
+                        retrieved_chunks=result["context_chunks"],
+                        persona=st.session_state.persona,
+                    )
             else:
-                result = st.session_state.lg_run_step(
-                    st.session_state.last_user_message,
-                    thread_id=st.session_state.session_id,
-                    history=st.session_state.messages,
-                    persona_val=st.session_state.persona,
-                    base_prompt=base_prompt or st.session_state.system_prompt,
+                # Familiar flow for Basic and RAG modes
+
+                if ModelConfig.OPTION == "VANILLA":
+                    input_redirect_function = _attempt_input_redirect_openai
+                else:
+                    input_redirect_function = _attempt_input_redirect_langchain
+
+                question = st.session_state.last_user_message
+
+                blocked, sanitized_question = guardrails_check_input(
+                    question,
+                    logger_info,
+                    lambda: input_redirect_function(
+                        st.session_state.models.get("basic"),
+                        base_prompt,
+                        question,
+                        logger_info,
+                    ),
+                    ModelConfig,
                 )
 
-            # ---- Handle interrupt (clarification) ----
-            interrupts = result.get("__interrupt__") or []
-            if interrupts:
-                intr = interrupts[0]
-                clar_q = intr.value.get("question", "Could you clarify your question?")
-                container.markdown(clar_q, unsafe_allow_html=True)
+                if blocked:
+                    reply = sanitized_question
 
-                st.session_state.messages.append(
-                    {"role": "assistant", "content": clar_q}
-                )
-                save_message(st.session_state.session_id, "assistant", clar_q)
+                else:
+                    # --- Check if user requested persona change ---
+                    persona_decision = check_persona_change(
+                        model=st.session_state.models.get("low_temp"),
+                        user_text=st.session_state.last_user_message,
+                        messages=st.session_state.messages,
+                        answer_function=answer_question,
+                    )
+                    if str(persona_decision).upper().startswith("YES:"):
+                        # handled by existing persona switch logic
+                        ...
 
-                st.session_state.pending_interrupt = True
-                st.session_state.pending_question = clar_q
+                    # --- Retrieve RAG context ---
+                    context_chunks = retrieve_context(
+                        st.session_state.last_user_message
+                    )
+                    st.session_state.last_context = context_chunks
+                    extra_policy_context = load_policies_for_prompt()
 
-                st.session_state["skip_references"] = True
-                st.session_state.disabled = False
-                st.session_state.last_user_message = None
-                st.rerun()
+                    # --- Build prompt depending on mode ---
+                    if st.session_state.mode == "RAG":
+                        rag_system_prompt = (
+                            base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+                        )
+                        only_text_chunks = [c["content"] for c in context_chunks]
+                        if extra_policy_context:
+                            only_text_chunks.append(
+                                extra_policy_context
+                            )  # injecting all policies
 
-            # ---- Normal answer path ----
-            reply = result.get("answer", "")
+                        prompt_to_answer = build_prompt(
+                            only_text_chunks,
+                            st.session_state.last_user_message,
+                            rag_system_prompt,
+                        )
 
-            if result.get("context_chunks"):
-                st.session_state.last_context = result["context_chunks"]
+                    else:
+                        prompt_to_answer = base_prompt + extra_policy_context
 
-            st.session_state["skip_references"] = not result.get(
-                "show_references", False
-            )
+                    # --- Query LLM and generate reply ---
+                    reply = process_question(
+                        st.session_state.last_user_message,
+                        st.session_state.models,
+                        prompt_to_answer,
+                        st.session_state.messages,
+                    )
 
-            if result.get("show_references") and result.get("context_chunks"):
-                coverage_answer_builder(
-                    query=st.session_state.last_user_message or "",
-                    retrieved_chunks=result["context_chunks"],
-                    persona=st.session_state.persona,
-                )
+                    is_blocked, fallback_out = guardrails_check_output(
+                        sanitized_question, reply, logger_info
+                    )
+
+                    if is_blocked:
+                        reply = fallback_out or getattr(
+                            ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+                        )
+                    else:
+                        # --- Normalize reply for keyword detection ---
+                        normalized_reply = " ".join(reply.lower().split())
+
+                        # --- Detect fallback / uncertainty messages ---
+                        fallback_phrases = [
+                            "[fallback]",
+                            "i'm sorry",
+                            "i can only assist",
+                            "only answer",
+                            "not related to insurance",
+                            "cannot answer",
+                            "outside insurance",
+                            "not fully certain",
+                            "please escalate this to human review",
+                        ]
+
+                        # --- Handle fallback or uncertain responses ---
+                        if any(x in normalized_reply for x in fallback_phrases):
+                            # Store flag to skip reference redraw on rerun
+                            st.session_state["skip_references"] = True
+                        else:
+                            st.session_state["skip_references"] = False
+                            # --- Show references only for valid RAG answers ---
+                            if (
+                                st.session_state.mode == "RAG"
+                                and st.session_state.last_context
+                            ):
+                                coverage_answer_builder(
+                                    query=st.session_state.last_user_message,
+                                    retrieved_chunks=context_chunks,
+                                    persona=st.session_state.persona,
+                                )
 
     container.markdown(reply, unsafe_allow_html=True)
     st.session_state.messages.append({"role": "assistant", "content": reply})
@@ -372,6 +521,28 @@ if st.session_state.disabled and st.session_state.last_user_message:
 ############################################################
 
 with st.sidebar:
+    st.subheader("Mode")
+
+    locked = st.session_state.get("mode_locked", False)
+
+    st.radio(
+        "Select:",
+        options=["Basic", "RAG", "Agentic"],
+        index=(
+            0
+            if st.session_state.mode == "Basic"
+            else 1 if st.session_state.mode == "RAG" else 2
+        ),
+        disabled=locked,
+        on_change=mode_change_callback,  # Trigger the callback on change
+        key="radio_mode",  # Value is stored in st.session_state.mode
+    )
+
+    if locked:
+        st.caption(
+            "Mode is locked for this conversation. To change it, start a new conversation."
+        )
+
     st.subheader("🧹 Session Controls")
     st.markdown(f"**Session ID**: `{st.session_state.session_id[:8]}...`")
 
@@ -387,6 +558,8 @@ with st.sidebar:
         st.session_state.new_session_started = True
         st.session_state.persona = None
 
+        st.session_state.mode_locked = False
+        st.session_state.mode = "Basic"
         st.session_state.rag_ready = False
         st.session_state.rag_repo = None
         st.session_state.searcher = None
@@ -398,7 +571,6 @@ with st.sidebar:
         st.session_state.pending_interrupt = False
         st.session_state.pending_question = None
         st.session_state.use_resume = False
-
         st.rerun()
 
     if st.session_state.persona is not None:

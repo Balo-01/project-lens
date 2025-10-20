@@ -12,19 +12,8 @@ Overview:
     - HITL is supported via `langgraph.types.interrupt` / resume flow (already handled in app.py).
     - Input/output guardrails are applied at the boundaries.
 
-IMPORTANT CHANGE (open-domain fallback):
-    - For "insurance" questions, we still attempt RAG retrieval.
-    - If RAG finds NO relevant docs, we DO NOT ask for a clarifying question anymore.
-      Instead, we automatically fall back to an OPEN-DOMAIN answer:
-        * The assistant answers from general insurance knowledge (no internal citations).
-        * No "please escalate to human review" fallback is produced by this flow.
-        * UI references are hidden for open-domain answers.
-
 Public API:
     get_agent_graph(models, persona=None, base_system_prompt=None) -> (graph, run_user_message, resume_with_human_input)
-
-Notes:
-    - This file is a drop-in replacement for your previous main_agent.py.
 """
 
 from __future__ import annotations
@@ -61,7 +50,6 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 
 # ======================== Types & State ========================
 
-# NOTE: Type alias for routing decisions emitted by the supervisor.
 Direction = Literal["claim", "policy", "insurance", "basic", "clarify"]
 
 
