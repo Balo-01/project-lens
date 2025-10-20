@@ -5,17 +5,26 @@ Overview:
     - A SUPERVISOR node classifies each user input into one of:
         * "claim"     → future claim workflow (placeholder node here)
         * "policy"    → future policy workflow (placeholder node here)
-        * "insurance" → routes to the RAG pipeline (retrieve → clarify → build → generate)
+        * "insurance" → routes to the RAG pipeline (retrieve → build → generate)
         * "basic"     → small talk/meta/help responses without RAG
         * "clarify"   → Human-in-the-loop (HITL) clarification; supervisor asks 1 question,
                          waits for user input, then re-classifies and proceeds.
-    - HITL is supported via `langgraph.types.interrupt` / resume flow.
+    - HITL is supported via `langgraph.types.interrupt` / resume flow (already handled in app.py).
     - Input/output guardrails are applied at the boundaries.
-    - The RAG flow reuses your existing retrieval/build/generate utilities.
+
+IMPORTANT CHANGE (open-domain fallback):
+    - For "insurance" questions, we still attempt RAG retrieval.
+    - If RAG finds NO relevant docs, we DO NOT ask for a clarifying question anymore.
+      Instead, we automatically fall back to an OPEN-DOMAIN answer:
+        * The assistant answers from general insurance knowledge (no internal citations).
+        * No "please escalate to human review" fallback is produced by this flow.
+        * UI references are hidden for open-domain answers.
 
 Public API:
     get_agent_graph(models, persona=None, base_system_prompt=None) -> (graph, run_user_message, resume_with_human_input)
 
+Notes:
+    - This file is a drop-in replacement for your previous main_agent.py.
 """
 
 from __future__ import annotations
@@ -66,16 +75,28 @@ class AgentState(TypedDict, total=False):
         history: Conversation history in `{"role": "...", "content": "..."}` format.
         blocked: Whether the input guardrails blocked the message.
         sanitized_question: Sanitized/normalized question (guardrails output).
+
         supervisor_answer: Short answer or clarification question emitted by the supervisor.
         supervisor_direction: Routing decision from the supervisor, one of:
             "claim" | "policy" | "insurance" | "basic" | "clarify".
+
         context_chunks: Retrieved RAG chunks in a JSON-safe format (see `ChunkDict`).
         extra_policy_context: Additional policy text included in RAG prompts.
+
+        # HITL
         clarifier_prompt: Clarification question to the user (HITL).
         clarification_value: User-provided answer to the clarifier (resume payload).
+
+        # Generation
         prompt_to_answer: The full prompt given to the LLM to produce the final answer.
         answer: Final assistant reply.
+
+        # UX flags
         show_references: Whether the UI should display references for the last RAG answer.
+
+        # NEW flags controlling behavior
+        rag_found: Whether retrieval found any chunks.
+        use_open_domain: Whether to bypass RAG-style prompting and answer from general knowledge.
     """
 
     # input
@@ -111,6 +132,10 @@ class AgentState(TypedDict, total=False):
     # UI signal for references
     show_references: bool
 
+    # NEW: RAG/open-domain control
+    rag_found: bool
+    use_open_domain: bool
+
 
 class ChunkDict(TypedDict, total=False):
     """JSON-safe representation of a retrieved chunk for RAG.
@@ -126,6 +151,63 @@ class ChunkDict(TypedDict, total=False):
     source: Optional[str]
     page: Optional[int]
     score: Optional[float]
+
+
+# ======================== Prompts ========================
+
+SUPERVISOR_SYSTEM = """You are SUPERVISOR, a strict router for an insurance assistant.
+
+Your task:
+1) Classify the user's message into EXACTLY ONE of:
+   - "claim"     → Filing a claim, claim status, payout, adjuster, incident/accident, claim number.
+   - "policy"    → Policy details/number, coverage limits, endorsements, premium, renew/cancel/bind, billing/account.
+   - "insurance" → General insurance or product knowledge that should use the RAG agent (docs retrieval).
+   - "basic"     → Greetings/small talk/meta-chat like "hi", "thanks", "who are you", etc.
+2) If the user message is missing critical details (e.g., dates, policy or claim identifiers) and you cannot proceed, set direction to "clarify" and produce ONE short question asking for the exact missing detail.
+3) Output STRICT JSON ONLY, no extra text.
+
+Schema:
+{
+  "answer": "<short response or single clarification question>",
+  "direction": "claim" | "policy" | "insurance" | "basic" | "clarify"
+}
+
+Rules:
+- If "basic": "answer" MUST be the final short reply (no follow-ups needed).
+- If "clarify": "answer" MUST be ONE crisp question (<= 20 words).
+- If "claim" or "policy": keep "answer" short acknowledgment like "Got it — Claim/policy flows will take care of this."
+- If "insurance": keep "answer" short acknowledgment like "I'll look that up."
+
+Be terse, neutral, and compliant.
+"""
+"""System prompt used by the supervisor to perform classification and decide routing.
+
+This string is a concrete prompt handed to the LLM. It enforces:
+    - single-class classification,
+    - structured JSON output: {"answer": str, "direction": str},
+    - a 'clarify' mode that triggers HITL.
+"""
+
+OPEN_DOMAIN_FALLBACK_INSTRUCTIONS = """You are an insurance assistant.
+No internal documents were retrieved for this question. Answer from general insurance knowledge.
+If the question mentions specific markets or institutions (e.g., Lloyd's of London), provide a concise, accurate overview.
+Do NOT claim that you must escalate to a human merely because internal docs are missing.
+Do NOT invent or imply internal company policies; if the user asks about company-specific rules and you don’t know them, say so plainly.
+Be clear, neutral, and helpful. Keep the answer focused and correct. No citations or references.
+"""
+"""Open-domain fallback instructions used when RAG retrieval returns no results.
+
+Goals:
+    - Provide a helpful, accurate answer using general knowledge.
+    - Avoid the "escalate to human review" fallback when internal docs are absent.
+    - Avoid implying company-specific policies when unknown.
+"""
+
+
+BASIC_SYSTEM = """You are a concise, friendly assistant. The user message is small talk or a simple meta request.
+Respond briefly and helpfully. Avoid policy/claim specifics or citations.
+"""
+"""System prompt for small-talk/meta responses without invoking RAG."""
 
 
 # ======================== Helpers ========================
@@ -285,7 +367,6 @@ def n_prepare(state: AgentState) -> AgentState:
     """
     if not state.get("base_system_prompt"):
         state["base_system_prompt"] = _make_system_prompt()
-        state["base_system_prompt"] = _make_system_prompt()
     return state
 
 
@@ -304,7 +385,6 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
     Returns:
         AgentState: Updated state with guardrail results. If blocked, graph will end.
     """
-    question = state.get("user_input", "")
     question = state.get("user_input", "")
     base_prompt = state.get("base_system_prompt") or ""
     input_redirect_fn = _choose_input_redirect_fn()
@@ -327,42 +407,6 @@ def n_guardrails_in(state: AgentState, models: Dict[str, Any]) -> AgentState:
         state["answer"] = state["sanitized_question"]
         state["show_references"] = False
     return state
-
-
-# ---------------- Supervisor (Router with HITL) ----------------
-
-SUPERVISOR_SYSTEM = """You are SUPERVISOR, a strict router for an insurance assistant.
-
-Your task:
-1) Classify the user's message into EXACTLY ONE of:
-   - "claim"     → Filing a claim, claim status, payout, adjuster, incident/accident, claim number.
-   - "policy"    → Policy details/number, coverage limits, endorsements, premium, renew/cancel/bind, billing/account.
-   - "insurance" → General insurance or product knowledge that should use the RAG agent (docs retrieval).
-   - "basic"     → Greetings/small talk/meta-chat like "hi", "thanks", "who are you", etc.
-2) If the user message is missing critical details (e.g., dates, policy or claim identifiers) and you cannot proceed, set direction to "clarify" and produce ONE short question asking for the exact missing detail.
-3) Output STRICT JSON ONLY, no extra text.
-
-Schema:
-{
-  "answer": "<short response or single clarification question>",
-  "direction": "claim" | "policy" | "insurance" | "basic" | "clarify"
-}
-
-Rules:
-- If "basic": "answer" MUST be the final short reply (no follow-ups needed).
-- If "clarify": "answer" MUST be ONE crisp question (<= 20 words).
-- If "claim" or "policy": keep "answer" short acknowledgment like "Got it—I'll handle your claim/policy request."
-- If "insurance": keep "answer" short acknowledgment like "I'll look that up."
-
-Be terse, neutral, and compliant.
-"""
-"""System prompt used by the supervisor to perform classification and decide routing.
-
-This string is a concrete prompt handed to the LLM. It enforces:
-    - single-class classification,
-    - structured JSON output: {"answer": str, "direction": str},
-    - a 'clarify' mode that triggers HITL.
-"""
 
 
 def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
@@ -464,95 +508,91 @@ def n_retrieve(state: AgentState) -> AgentState:
         - Calls `retrieve_context` using `sanitized_question`.
         - Normalizes chunks to `ChunkDict`.
         - Loads extra static policy context.
+        - Sets `rag_found` True/False accordingly.
 
     Args:
         state: Current agent state (requires `sanitized_question`).
 
     Returns:
-        AgentState: Updated state with `context_chunks` and `extra_policy_context`.
+        AgentState: Updated state with `context_chunks`, `extra_policy_context`, and `rag_found`.
     """
     q = state["sanitized_question"]
     raw_chunks = retrieve_context(q) or []
     state["context_chunks"] = _pack_chunks(raw_chunks)
     state["extra_policy_context"] = load_policies_for_prompt() or ""
+    state["rag_found"] = bool(state["context_chunks"])
     return state
 
 
 def n_maybe_clarify(state: AgentState, models: Dict[str, Any]) -> AgentState:
-    """HITL clarification for the RAG path when retrieval returns empty.
+    """(Modified) RAG-path behavior when retrieval returns empty.
+
+    CHANGE:
+        Previously, when no `context_chunks` were found, we asked the user for a clarification.
+        Now, for general insurance questions we *skip* HITL here and answer from open-domain knowledge.
 
     Behavior:
-        - If no `context_chunks`, generate a concise clarification question,
-          interrupt the graph, then append user’s answer to `sanitized_question`,
-          re-run retrieval and store results.
+        - If `context_chunks` exist: do nothing (proceed with RAG).
+        - If none: set `use_open_domain=True` and DO NOT interrupt.
 
     Args:
         state: Current agent state with `sanitized_question` and possibly empty `context_chunks`.
-        models: Model registry used to generate the clarifier.
+        models: Model registry (unused here but kept for signature consistency).
 
     Returns:
-        AgentState: Updated state (clarifier fields, re-fetched chunks) or unchanged if context exists.
+        AgentState: Updated state (may set `use_open_domain=True`) or unchanged if context exists.
     """
     if state.get("context_chunks"):
+        state["use_open_domain"] = False
         return state
 
-    clarifier_sys = (
-        "You are an assistant that asks for exactly one short clarification needed "
-        "to correctly answer an insurance-related question. If the question is too "
-        "vague or missing key entities/dates/policy details, ask for them clearly "
-        "in <= 20 words."
-    )
-
-    clarifier = process_question(
-        state["sanitized_question"],
-        models,
-        clarifier_sys,
-        state.get("history", []),
-    )
-    state["clarifier_prompt"] = clarifier
-
-    value = interrupt(
-        {
-            "type": "clarification",
-            "question": clarifier,
-            "reason": "No relevant passages were found in internal documentation.",
-        }
-    )
-
-    state["clarification_value"] = value if isinstance(value, str) else str(value)
-    state["sanitized_question"] = (
-        state["sanitized_question"]
-        + "\n\nUser clarification: "
-        + state["clarification_value"]
-    )
-    raw_chunks = retrieve_context(state["sanitized_question"]) or []
-    state["context_chunks"] = _pack_chunks(raw_chunks)
-    state["extra_policy_context"] = load_policies_for_prompt() or ""
+    # No RAG evidence → open-domain fallback
+    state["use_open_domain"] = True
+    # Also ensure no stale clarifier
+    state["clarifier_prompt"] = None
+    state["clarification_value"] = None
     return state
 
 
 def n_build_prompt(state: AgentState) -> AgentState:
-    """Assemble the final prompt for the generator using RAG artifacts.
+    """Assemble the final prompt for the generator.
 
     Composition:
-        - System: base system prompt + `RAG_EXTRA_INSTRUCTIONS`
-        - Context: retrieved chunks + full static policy context (if present)
-        - Question: `sanitized_question`
+        - If `use_open_domain` is True:
+            * System prompt: OPEN_DOMAIN_FALLBACK_INSTRUCTIONS (no RAG constraints)
+            * Context: none
+            * Question: `sanitized_question`
+        - Else (RAG mode):
+            * System: base system prompt + `RAG_EXTRA_INSTRUCTIONS`
+            * Context: retrieved chunks + full static policy context (if present)
+            * Question: `sanitized_question`
 
     Args:
-        state: Current agent state (requires base_system_prompt, sanitized_question).
+        state: Current agent state (requires `sanitized_question`).
 
     Returns:
         AgentState: Updated state with `prompt_to_answer`.
     """
-    base_prompt = state.get("base_system_prompt") or ""
     question = state["sanitized_question"]
-    extra_policy = state.get("extra_policy_context") or ""
 
+    if state.get("use_open_domain"):
+        # Open-domain: no RAG extras, no policy injection
+        state["prompt_to_answer"] = build_prompt(
+            [],  # no external context
+            question,
+            OPEN_DOMAIN_FALLBACK_INSTRUCTIONS,
+        )
+        return state
+
+    # RAG mode
+    base_prompt = state.get("base_system_prompt") or ""
+    extra_policy = state.get("extra_policy_context") or ""
     rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+
     only_text_chunks = [c.get("content", "") for c in state.get("context_chunks", [])]
     if extra_policy:
-        only_text_chunks.append(extra_policy)
+        only_text_chunks.append(extra_policy)  # inject full policy context
+
     state["prompt_to_answer"] = build_prompt(
         only_text_chunks,
         question,
@@ -564,12 +604,16 @@ def n_build_prompt(state: AgentState) -> AgentState:
 def n_generate(state: AgentState, models: Dict[str, Any]) -> AgentState:
     """Generate the final answer from the assembled prompt.
 
+    Behavior:
+        - Calls `process_question` with the prepared `prompt_to_answer`.
+        - If `use_open_domain` is True: force `show_references=False` (no citations).
+
     Args:
         state: Current agent state (requires `prompt_to_answer`).
         models: Model registry for `process_question`.
 
     Returns:
-        AgentState: Updated state with `answer`.
+        AgentState: Updated state with `answer` (and `show_references` toggle).
     """
     reply = process_question(
         state["sanitized_question"],
@@ -578,15 +622,10 @@ def n_generate(state: AgentState, models: Dict[str, Any]) -> AgentState:
         state.get("history", []),
     )
     state["answer"] = reply
+    # Hide references when answering from general knowledge
+    if state.get("use_open_domain"):
+        state["show_references"] = False
     return state
-
-
-# ---------------- Non-RAG branches ----------------
-
-BASIC_SYSTEM = """You are a concise, friendly assistant. The user message is small talk or a simple meta request.
-Respond briefly and helpfully. Avoid policy/claim specifics or citations.
-"""
-"""System prompt for small-talk/meta responses without invoking RAG."""
 
 
 def n_basic(state: AgentState, models: Dict[str, Any]) -> AgentState:
@@ -633,7 +672,7 @@ def n_claim(state: AgentState) -> AgentState:
     """
     state["answer"] = (
         state.get("supervisor_answer")
-        or "Got it — I’ll handle your claim-related request. (Claim flow coming soon.)"
+        or "Understood — this is a claim-related request. (Claim flow coming soon.)"
     )
     state["show_references"] = False
     return state
@@ -665,7 +704,8 @@ def n_guardrails_out(state: AgentState) -> AgentState:
 
     Behavior:
         - If blocked by output guardrails: replace answer with fallback and disable references.
-        - Otherwise: heuristically toggle `show_references` off for fallbacky replies.
+        - Otherwise: heuristically toggle `show_references` off for fallbacky replies,
+          UNLESS already disabled by open-domain mode.
 
     Args:
         state: Current agent state with `sanitized_question` and `answer`.
@@ -680,6 +720,11 @@ def n_guardrails_out(state: AgentState) -> AgentState:
         state["answer"] = fallback_out or getattr(
             ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
         )
+        state["show_references"] = False
+        return state
+
+    # If open-domain already hid references, keep it that way.
+    if state.get("use_open_domain"):
         state["show_references"] = False
         return state
 
@@ -824,8 +869,6 @@ def get_agent_graph(
         state_in: AgentState = {
             "user_input": str(user_text),
             "history": _normalize_history(history),
-            "user_input": str(user_text),
-            "history": _normalize_history(history),
             "persona": persona_val or persona,
             "base_system_prompt": base_prompt or base_system_prompt,
         }
@@ -846,7 +889,6 @@ def get_agent_graph(
             dict: Final state snapshot after resuming (e.g., `answer`, `context_chunks`).
         """
         cfg = {"configurable": {"thread_id": thread_id}}
-        return graph.invoke(Command(resume=str(human_value)), config=cfg)
         return graph.invoke(Command(resume=str(human_value)), config=cfg)
 
     return graph, run_user_message, resume_with_human_input
