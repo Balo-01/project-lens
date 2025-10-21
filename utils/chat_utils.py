@@ -11,6 +11,9 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain.tools import tool
+from langchain.agents import initialize_agent, AgentType
+
 
 from utils.prompt_router import check_question_domain
 from utils.tone_checker import check_answer_tone
@@ -40,7 +43,12 @@ TOOLS = [
     }
 ]
 
+@tool
 def get_policy_details(policy_id: str) -> str:
+    """
+    Get all details about an insurance policy by its policy_id.
+    Returns a JSON string with policy_number, status, and claims.
+    """
     import csv
     logger_info, logger_error = get_loggers(LoggerConfig())
     logger_info.info('debug:sunt in policy details')
@@ -48,7 +56,6 @@ def get_policy_details(policy_id: str) -> str:
         reader = csv.DictReader(f)
         for row in reader:
             if row["policy_number"] == policy_id:
-                # Returnează detaliile ca JSON
                 return json.dumps({
                     "policy_number": row["policy_number"],
                     "status": row["policy_status"],
@@ -58,6 +65,7 @@ def get_policy_details(policy_id: str) -> str:
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
+tools = [get_policy_details]
 
 def answer_question(
     question: str,
@@ -175,42 +183,27 @@ def run_chat_langchain(
     chat_history: list[BaseMessage] = [],
 ) -> dict:
     """
-    Runs a chat interaction using LangChain and NeMo guardrails for input and output safety, returns the model's output.
-
-    Args:
-        question (str): The user's input question.
-        logger_info: The logger instance for logging info events.
-        logger_error: The logger instance for logging error events.
-        model: The LangChain model instance.
-        system_prompt (str, optional): The system prompt for the model.
-        chat_history (list[BaseMessage], optional): The chat history messages.
-
-    Returns:
-        dict: A dictionary with keys 'content' (str) and 'error' (str or None).
+    Runs a chat interaction using LangChain agent with function calling (tools).
     """
     try:
-        logger_info.info("Starting chat call using LangChain.")
+        logger_info.info("Starting chat call using LangChain agent with tools.")
 
-        sanitized_question = question
-
-        prompt_template = ChatPromptTemplate.from_messages(
-            [
-                ("system", system_prompt),
-                MessagesPlaceholder("chat_history"),
-                ("user", "{user_input}"),
-            ]
+        # Use tool directly
+        agent = initialize_agent(
+            tools,  # tools = [get_policy_details]
+            model,
+            agent=AgentType.OPENAI_FUNCTIONS,
+            verbose=True,
         )
-        logger_info.info("Prompt template created.")
 
-        chain = prompt_template | model
-        logger_info.info("Chain constructed with model.")
+        # Optionally prepend system prompt
+        input_text = question
+        if system_prompt:
+            input_text = f"{system_prompt}\n{question}"
 
-        output = chain.invoke(
-            {"user_input": sanitized_question, "chat_history": chat_history}
-        )
-        logger_info.info("Model executed, raw output received.")
-
-        output = getattr(output, "content", output)
+        # Run agent
+        output = agent.run(input_text)
+        logger_info.info("Agent executed, output: %s", output)
 
         return {"content": output}
 
@@ -245,7 +238,7 @@ def run_chat(
     try:
         logger_info.info("[run_chat] Starting chat call using Vanilla OpenAI.")
 
-        # Sanitize user question (could add more cleaning here)
+        # Sanitize user question
         sanitized_question = question
         logger_info.info("[run_chat] Sanitized user question: %s", sanitized_question)
 
