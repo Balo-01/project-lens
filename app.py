@@ -314,7 +314,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
     with st.chat_message("assistant"):
         container = st.empty()
-        st.session_state.ner_model.empty_entities()
+
+        if st.session_state.ner_model:
+            st.session_state.ner_model.empty_entities()
         st.session_state.pop("last_context", None)
 
         with st.spinner("Thinking..."):
