@@ -228,6 +228,22 @@ def run_chat(
     messages: list[BaseMessage] = [],
 ) -> dict:
     import json
+    """
+    Runs a chat interaction using OpenAI vanilla and NeMo guardrails for input and output safety, returns the model's output.
+
+    Args:
+        config: The model configuration object.
+        question (str): The user's input question.
+        logger_info: The logger instance for logging info events.
+        logger_error: The logger instance for logging error events.
+        model: The OpenAI model instance.
+        system_prompt (str, optional): The system prompt for the model.
+        chat_history (list[BaseMessage], optional): The chat history messages.
+
+    Returns:
+        dict: A dictionary with keys 'content' (str) and 'error' (str or None).
+    """
+
 
     # Compose system prompt with extra instructions for function calling
     system_prompt_extra_guide = (
