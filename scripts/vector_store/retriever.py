@@ -17,12 +17,14 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 
 class Reranked(BaseModel):
     """Model for a single reranked passage returned by the LLM."""
+
     content: str
     score: float
 
 
 class RerankedList(BaseModel):
     """List model used for validating JSON output from LLM reranker."""
+
     passages: list[Reranked]
 
 
@@ -81,7 +83,7 @@ def merge_results(
     cosine_results,
     exact_results,
     w_cos=RetrievalConfig.COSINE_WEIGHT,
-    w_ex=RetrievalConfig.EXACT_WEIGHT
+    w_ex=RetrievalConfig.EXACT_WEIGHT,
 ):
     """
     Combines cosine similarity and exact match results into a unified score.
@@ -147,11 +149,13 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
         logger_info.info("[rerank_chunks] No chunks to rerank.")
         return []
     if not model or not hasattr(model, "responses"):
-        logger_error.error("[rerank_chunks] Model missing or does not support structured outputs — skipping rerank.")
+        logger_error.error(
+            "[rerank_chunks] Model missing or does not support structured outputs — skipping rerank."
+        )
         return sorted(
             [(c.get("final_score", 0.0), c) for c in chunks],
             key=lambda x: x[0],
-            reverse=True
+            reverse=True,
         )
 
     chunk_texts = "\n".join(
@@ -159,7 +163,9 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
         for i, chunk in enumerate(chunks, start=1)
     )
     prompt = reranking_prompt(query, chunk_texts)
-    logger_info.info(f"[rerank_chunks] Prompt sent to LLM (first 250 chars): {prompt[:250]}...")
+    logger_info.info(
+        f"[rerank_chunks] Prompt sent to LLM (first 250 chars): {prompt[:250]}..."
+    )
 
     try:
         response = model.responses.parse(
@@ -172,7 +178,9 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
 
         parsed: RerankedList = response.output_parsed
         passages: list[Reranked] = parsed.passages or []
-        logger_info.info(f"[rerank_chunks] Parsed {len(passages)} passages from LLM structured output.")
+        logger_info.info(
+            f"[rerank_chunks] Parsed {len(passages)} passages from LLM structured output."
+        )
 
         def normalize(text: str) -> str:
             return " ".join((text or "").lower().split())
@@ -204,20 +212,25 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
                 scored.append((float(p.score or 0.0), chosen))
 
         if not scored:
-            logger_error.error("[rerank_chunks] No passages mapped back to chunks. Falling back to ensemble order.")
+            logger_error.error(
+                "[rerank_chunks] No passages mapped back to chunks. Falling back to ensemble order."
+            )
             scored = [(c.get("final_score", 0.0), c) for c in chunks]
 
-        logger_info.info(f"[rerank_chunks] Generated scored list: {[(s, len(c.get('content',''))) for s, c in scored]}")
+        logger_info.info(
+            f"[rerank_chunks] Generated scored list: {[(s, len(c.get('content',''))) for s, c in scored]}"
+        )
         return sorted(scored, key=lambda x: x[0], reverse=True)
 
     except Exception as e:
-        logger_error.error(f"[rerank_chunks] Structured parsing failed: {e}", exc_info=True)
+        logger_error.error(
+            f"[rerank_chunks] Structured parsing failed: {e}", exc_info=True
+        )
         fallback = [(c.get("final_score", 0.0), c) for c in chunks]
-        logger_info.info(f"[rerank_chunks] Fallback ensemble produced {len(fallback)} items.")
+        logger_info.info(
+            f"[rerank_chunks] Fallback ensemble produced {len(fallback)} items."
+        )
         return sorted(fallback, key=lambda x: x[0], reverse=True)
-
-
-
 
 
 def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
@@ -240,7 +253,9 @@ def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
     combined_sorted = sorted(combined, key=lambda x: x["final_score"], reverse=True)
     overfetch = combined_sorted[: top_k * RetrievalConfig.RERANK_OVERFETCH_MULTIPLIER]
     reranked = rerank_chunks(query, overfetch, model)
-    logger_info.info(f"[rerank_with_ensemble] Finished rerank for {len(reranked)} chunks.")
+    logger_info.info(
+        f"[rerank_with_ensemble] Finished rerank for {len(reranked)} chunks."
+    )
     return reranked[:top_k]
 
 
@@ -257,6 +272,7 @@ def load_policies_for_prompt() -> str:
         lines.append(json.dumps(record, indent=2))
 
     return "\n\n".join(lines)
+
 
 def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
     """
@@ -284,7 +300,9 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
 
         exact_results = []
         for entity in ner_result["entities"]:
-            exact_list = searcher.search_exact(entity["text"], top_k * RetrievalConfig.OVERFETCH_MULTIPLIER)
+            exact_list = searcher.search_exact(
+                entity["text"], top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
+            )
             exact_results.extend(exact_list)
         logger_info.info(f"[retrieve_context] Exact hits: {len(exact_results)}")
 
@@ -293,40 +311,53 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
         attempts, current_query, final_results = 0, user_input, []
         while attempts <= RetrievalConfig.MAX_REWRITES:
             logger_info.info(f"[retrieve_context] Rerank attempt {attempts + 1}")
-            final_results = rerank_with_ensemble(current_query, cosine_results, exact_results, model, top_k)
-            if final_results and final_results[0][0] >= RetrievalConfig.LOW_CONF_THRESHOLD:
+            final_results = rerank_with_ensemble(
+                current_query, cosine_results, exact_results, model, top_k
+            )
+            if (
+                final_results
+                and final_results[0][0] >= RetrievalConfig.LOW_CONF_THRESHOLD
+            ):
                 break
             if attempts == RetrievalConfig.MAX_REWRITES:
                 break
             rewritten = rewrite_query(current_query, model)
             logger_info.info(f"[retrieve_context] Query rewritten → {rewritten}")
             current_query = rewritten
-            cosine_results = searcher.search_cosine(current_query, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER)
-            exact_results = searcher.search_exact(current_query, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER)
+            cosine_results = searcher.search_cosine(
+                current_query, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
+            )
+            exact_results = searcher.search_exact(
+                current_query, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
+            )
             attempts += 1
 
         results = []
         for score, chunk in final_results:
             if isinstance(chunk, dict):
-                results.append({
-                    "content": chunk.get("content", ""),
-                    "document_source": chunk.get("document_source", "Unknown"),
-                    "chunk_id": chunk.get("chunk_id", None),
-                    "chunk_metadata": chunk.get("chunk_metadata", {}),
-                    "cosine_score": chunk.get("cosine_score", None),
-                    "ensemble_score": chunk.get("final_score", None),
-                    "rerank_score": score
-                })
+                results.append(
+                    {
+                        "content": chunk.get("content", ""),
+                        "document_source": chunk.get("document_source", "Unknown"),
+                        "chunk_id": chunk.get("chunk_id", None),
+                        "chunk_metadata": chunk.get("chunk_metadata", {}),
+                        "cosine_score": chunk.get("cosine_score", None),
+                        "ensemble_score": chunk.get("final_score", None),
+                        "rerank_score": score,
+                    }
+                )
             else:
-                results.append({
-                    "content": str(chunk),
-                    "document_source": "Unknown",
-                    "chunk_id": None,
-                    "chunk_metadata": {},
-                    "cosine_score": None,
-                    "ensemble_score": None,
-                    "rerank_score": score
-                })
+                results.append(
+                    {
+                        "content": str(chunk),
+                        "document_source": "Unknown",
+                        "chunk_id": None,
+                        "chunk_metadata": {},
+                        "cosine_score": None,
+                        "ensemble_score": None,
+                        "rerank_score": score,
+                    }
+                )
 
         logger_info.info(f"[retrieve_context] Returning {len(results)} final results.")
         return results
@@ -334,5 +365,3 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
     except Exception as e:
         logger_error.error(f"[retriever] Exception: {e}", exc_info=True)
         return []
-
-    
