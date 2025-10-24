@@ -10,7 +10,7 @@ from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
 from scripts.backend import save_message, load_history
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
-from scripts.vector_store.retriever import retrieve_context, load_policies_for_prompt
+from scripts.vector_store.retriever import retrieve_context
 from scripts.langgraph.main_agent import get_agent_graph
 
 from utils.persona_change_checker import check_persona_change
@@ -420,7 +420,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         st.session_state.last_user_message
                     )
                     st.session_state.last_context = context_chunks
-                    extra_policy_context = load_policies_for_prompt()
+           
 
                     # --- Build prompt depending on mode ---
                     if st.session_state.mode == "RAG":
@@ -428,11 +428,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                             base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
                         )
                         only_text_chunks = [c["content"] for c in context_chunks]
-                        if extra_policy_context:
-                            only_text_chunks.append(
-                                extra_policy_context
-                            )  # injecting all policies
-
+                      
                         prompt_to_answer = build_prompt(
                             only_text_chunks,
                             st.session_state.last_user_message,
@@ -440,7 +436,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         )
 
                     else:
-                        prompt_to_answer = base_prompt + extra_policy_context
+                        prompt_to_answer = base_prompt
 
                     # --- Query LLM and generate reply ---
                     reply = process_question(
