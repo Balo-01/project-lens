@@ -1,7 +1,8 @@
 import streamlit as st
 
 if "tooltip_css" not in st.session_state:
-    st.markdown("""
+    st.markdown(
+        """
     <style>
     .tooltip {
       position: relative;
@@ -33,7 +34,9 @@ if "tooltip_css" not in st.session_state:
       opacity: 1;
     }
     </style>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
     st.session_state.tooltip_css = True
 
 
@@ -44,8 +47,7 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
     """
 
     relevant_chunks = [
-        c for c in retrieved_chunks
-        if (c.get("cosine_score") or 0) >= 0.30 
+        c for c in retrieved_chunks if (c.get("cosine_score") or 0) >= 0.30
     ]
 
     if not relevant_chunks:
@@ -65,15 +67,14 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
             tooltip += f" | Cosine {cosine:.2f}"
         if ensemble is not None:
             tooltip += f" | Ensemble {ensemble:.2f}"
-    
 
         st.markdown(
             f"""
-            <div class="tooltip">📄 {source} (Chunk {cid})
-              <span class="tooltiptext">{tooltip}</span>
+            <div class="tooltip">📄
+              <span class="tooltiptext">{" "}{tooltip}</span>
             </div>
             """,
-            unsafe_allow_html=True
+            unsafe_allow_html=True,
         )
 
         with st.expander(f"See details from {source} (Chunk {cid}, Page {page})"):
