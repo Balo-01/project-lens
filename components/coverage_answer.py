@@ -61,12 +61,15 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
         cosine = c.get("cosine_score", None)
         ensemble = c.get("ensemble_score", None)
         snippet = c.get("content", "")
+        final_score = c.get("final_score", c.get("rerank_score", None))
 
         tooltip = f"Doc: {source} | Chunk {cid} | Page {page}"
         if cosine is not None:
             tooltip += f" | Cosine {cosine:.2f}"
         if ensemble is not None:
             tooltip += f" | Ensemble {ensemble:.2f}"
+        if final_score is not None:
+            tooltip += f" | Reranker {final_score:.2f}"
 
         st.markdown(
             f"""
@@ -82,5 +85,7 @@ def coverage_answer_builder(query: str, retrieved_chunks: list, persona: str) ->
                 st.markdown(f"**Cosine Score:** {cosine:.2f}")
             if ensemble is not None:
                 st.markdown(f"**Ensemble Score:** {ensemble:.2f}")
+            if final_score is not None:
+                st.markdown(f"**Reranker Score:** {final_score:.2f}")
             st.markdown("---")
             st.markdown(snippet)
