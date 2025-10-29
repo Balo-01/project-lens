@@ -1,0 +1,14 @@
+policy_number,policy_status,claims
+POL-0001,valid,done
+POL-0002,valid,in_progress
+POL-0003,valid,not_accepted
+POL-0004,expired,done
+POL-0005,expired,in_progress
+POL-0006,expired,not_accepted
+POL-0007,suspended,done
+POL-0008,suspended,in_progress
+POL-0009,suspended,not_accepted
+POL-0010,valid,in_progress
+POL-0011,expired,done
+POL-0012,valid,done
+POL-0013,suspended,not_accepted

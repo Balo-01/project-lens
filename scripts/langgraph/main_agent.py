@@ -35,7 +35,7 @@ from utils.prompt_utils import (
 )
 from utils.policy_setup import policy_prompt_builder
 from utils.prompt_builder import build_prompt
-from scripts.vector_store.retriever import retrieve_context, load_policies_for_prompt
+from scripts.vector_store.retriever import retrieve_context
 from utils.chat_utils import (
     process_question,
     _attempt_input_redirect_openai,
@@ -107,7 +107,7 @@ class AgentState(TypedDict, total=False):
 
     # retrieval
     context_chunks: List[Dict[str, Any]]
-    extra_policy_context: Optional[str]
+  
 
     # human-in-the-loop
     clarifier_prompt: Optional[str]
@@ -519,12 +519,11 @@ def n_retrieve(state: AgentState) -> AgentState:
         state: Current agent state (requires `sanitized_question`).
 
     Returns:
-        AgentState: Updated state with `context_chunks`, `extra_policy_context`, and `rag_found`.
+        AgentState: Updated state with `context_chunks` and `rag_found`.
     """
     q = state["sanitized_question"]
     raw_chunks = retrieve_context(q) or []
     state["context_chunks"] = _pack_chunks(raw_chunks)
-    state["extra_policy_context"] = load_policies_for_prompt() or ""
     state["rag_found"] = bool(state["context_chunks"])
     return state
 
@@ -592,12 +591,10 @@ def n_build_prompt(state: AgentState) -> AgentState:
 
     # RAG mode
     base_prompt = state.get("base_system_prompt") or ""
-    extra_policy = state.get("extra_policy_context") or ""
     rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
 
     only_text_chunks = [c.get("content", "") for c in state.get("context_chunks", [])]
-    if extra_policy:
-        only_text_chunks.append(extra_policy)  # inject full policy context
+
 
     state["prompt_to_answer"] = build_prompt(
         only_text_chunks,
