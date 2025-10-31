@@ -15,7 +15,7 @@ psycopg
 psycopg-binary
 sqlalchemy
 pgvector
-transformers==4.56.1
+transformers
 torch==2.8.0
 numpy
 scipy
@@ -24,3 +24,7 @@ langgraph
 unstructured
 httpx
 reportlab
+pandas
+datasets
+tensorflow
+pathlib
