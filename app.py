@@ -4,6 +4,8 @@
 
 import streamlit as st
 import uuid
+from pathlib import Path
+import base64
 
 from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
 
@@ -147,7 +149,7 @@ if len(st.session_state.messages) == 0:
 
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        st.markdown(msg["content"], unsafe_allow_html=True)
 
 # If last message was RAG response → re-display references
 # --- Re-display references only if last reply was valid RAG answer ---
@@ -364,6 +366,17 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
                 # ---- Normal answer path ----
                 reply = result.get("answer", "")
+
+                pdf_path = result.get("policy_pdf_path")
+
+                if pdf_path:
+                    fname = Path(pdf_path).name
+                    with open(pdf_path, "rb") as f:
+                        b64 = base64.b64encode(f.read()).decode("utf-8")
+                    reply += (
+                        f'\n\n<a href="data:application/pdf;base64,{b64}" '
+                        f'download="{fname}">Click to download your generated travel policy PDF: ({fname})</a>'
+                    )
 
                 if result.get("context_chunks"):
                     st.session_state.last_context = result["context_chunks"]
