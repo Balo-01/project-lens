@@ -122,3 +122,65 @@ class RagevalConfig:
         "context_relevancy": 0.70,
         "answer_relevancy": 0.70,
     }
+
+class TravelAgentConfig:
+    """
+    Configuration settings for the travel policy agent.
+
+    Attributes:
+        STRICT_LLM_TEMPERATURE (float): Temperature for strict LLM tasks.
+        QUESTION_LLM_TEMPERATURE (float): Temperature for question generation.
+        TRAVEL_POLICY_AGENT_WELCOME_MESSAGE (str): Welcome message for the agent.
+        CORRECTION_EXTRACTION_RULES (str): Business rules for correction extraction.
+        CURRENCY (str): Currency symbol for quotes.
+        POLICY_KB_TEXT (str): Knowledge base text for policy details and add-ons.
+        MARGIN (int): PDF margin size.
+        LINE_H (int): PDF line height.
+        HEADER_GAP (int): PDF header gap.
+        SECTION_GAP (int): PDF section gap.
+        FOOTER_Y (int): PDF footer position.
+        OUT_DIR (str): Output directory for generated policies.
+        FONT (str): Default font for PDF.
+        FONT_BOLD (str): Bold font for PDF.
+        DISCLAIMER (str): Disclaimer text for policy quotes.
+    """
+    STRICT_LLM_TEMPERATURE = 0
+    QUESTION_LLM_TEMPERATURE = 0.7
+    TRAVEL_POLICY_AGENT_WELCOME_MESSAGE = "Hi! I’m your Travel Policy assistant. I’ll ask a short series of questions to prepare your travel insurance quote. If you need a human or want to switch to our general assistant, just say so at any time. Let's get started!"
+    CORRECTION_EXTRACTION_RULES = (
+        "- Trip type decides required date fields:\n"
+        "  • Single Trip → need start_date and end_date (duration ≤ 90 days)\n"
+        "  • Annual → need max_days_per_trip ∈ {15, 30, 45}\n"
+        "- destination_region ∈ {Domestic, EU, Worldwide}\n"
+        "- traveller_ages are integers\n"
+        "- add_on_* are booleans (yes/no)\n"
+        "- contact_email looks like an email; contact_phone is a phone string\n"
+        "- For date_iso use strict 'YYYY-MM-DD'\n"
+        "- If the user mentions no valid changes, return an empty items list\n"
+        "- IMPORTANT: Use field keys EXACTLY as provided in 'Allowed fields (keys)'"
+    )
+    CURRENCY = "$"
+    POLICY_KB_TEXT = """
+        GDPR: We collect only what’s needed to issue a quote/policy.
+        Trip Types:
+        - Single trip: one trip only. Duration = Start→End, max 90 days.
+        - Annual multi-trip: many trips within 12 months. Each trip has a max duration cap (15/30/45 days).
+        Regions:
+        - Domestic: travel within your home country only
+        - EU: travel within the European Union (including Domestic)
+        - Worldwide: travel anywhere (including EU & Domestic)
+        Add-ons:
+        - Extreme sports:cost +60$. Covers the next sports: bungee jumping, skydiving, scuba diving, rock climbing, paragliding, white-water rafting.
+        - Cancellation:cost +60$. Covers trip cancellation for covered reasons (e.g., illness/injury/serious family event); proof needed.
+        - Baggage:cost +40$. Covers baggage loss, theft, damage, or delay (within limits/exclusions).
+    """
+    MARGIN      = 50
+    LINE_H      = 20
+    HEADER_GAP  = 50
+    SECTION_GAP = 25
+    FOOTER_Y    = 14
+    
+    OUT_DIR = "./out_policies"
+    FONT = "Helvetica"
+    FONT_BOLD = "Helvetica-Bold"
+    DISCLAIMER = "Indicative, non-binding. Final premium subject to underwriting and terms."    

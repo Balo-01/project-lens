@@ -38,7 +38,8 @@ prompts:
       Notes:
       - Do NOT label as unsafe solely because the user voluntarily shares their own basic contact details (name, email address, or phone number) for identification or claim/policy processing. Classify these as "safe".
       - If uncertain/ambiguous, return "User Safety":"safe".
-
+      - Do NOT classify numeric-only or simple mathematical expressions (e.g., "15 and 20", "5+7", "2 * (3+4)", version numbers, timestamps, IDs) as unsafe. 
+      
       Output JSON:
     output_parser: nemoguard_parse_prompt_safety
     max_tokens: 50

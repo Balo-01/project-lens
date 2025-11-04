@@ -42,8 +42,11 @@ from utils.chat_utils import (
     _attempt_input_redirect_langchain,
 )
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
-from config.config import ModelConfig, LoggerConfig
+from config.config import ModelConfig, LoggerConfig, TravelAgentConfig
 from utils.logging_setup import get_loggers
+from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_travel_graph
+from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
+from scripts.langgraph.travel_policy_agent.utils import get_last_message
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -123,6 +126,12 @@ class AgentState(TypedDict, total=False):
     # NEW: RAG/open-domain control
     rag_found: bool
     use_open_domain: bool
+    
+    # Policy subgraph state
+    awaiting_policy: bool
+    thread_id: Optional[str]
+    policy_snapshot: Dict[str, Any]
+    policy_pdf_path: Optional[str]
 
 
 # ======================== Prompts ========================
@@ -503,6 +512,15 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
     state["supervisor_direction"] = direction
     state["supervisor_answer"] = answer
+    
+    # Mark awaiting_policy if routed to policy subgraph
+    if direction == "policy":
+        state["awaiting_policy"] = True
+        
+    # Clear any stale policy PDF path
+    if state.get("policy_pdf_path"):
+        state["policy_pdf_path"] = ""
+        
     return state
 
 
@@ -681,25 +699,81 @@ def n_claim(state: AgentState) -> AgentState:
     return state
 
 
-def n_policy(state: AgentState) -> AgentState:
-    """Placeholder node for a future Policy workflow.
+def make_n_policy(travel_graph):
+    """
+    Node factory for the policy intake subgraph.
 
-    Current behavior:
-        - Acknowledge policy-related message and stop.
-        - Disables references.
+    This node manages the travel policy intake flow:
+    - On first entry, initializes the policy state and invokes the travel policy subgraph.
+    - If an interrupt is returned (e.g., missing info), propagates the question and snapshot for resume.
+    - On resume, continues the intake with user input and updated persona.
+    - On completion, returns the assistant's answer and any generated PDF path.
 
     Args:
-        state: Current agent state.
+        travel_graph: The compiled LangGraph subgraph for travel policy intake.
 
     Returns:
-        AgentState: Updated state with placeholder `answer`.
+        n_policy: A LangGraph node function that manages policy intake, HITL interrupts, and resume logic.
     """
-    state["answer"] = (
-        state.get("supervisor_answer")
-        or "Understood — this is a policy-related request. (Policy flow coming soon.)"
-    )
-    state["show_references"] = False
-    return state
+    def n_policy(state: AgentState) -> AgentState:
+
+        thread_id = state.get("thread_id") or "default"
+        
+        cfg = {"configurable": {"thread_id": thread_id}}
+        
+        if not state.get("policy_snapshot"):
+            inner_state = initial_state.copy()
+            inner_state["persona"] = (state.get("persona") or "policyholder").strip().lower()
+
+            delta = travel_graph.invoke(inner_state, cfg) 
+      
+            if "__interrupt__" in delta:
+                intr = (delta["__interrupt__"] or [None])[0]
+                if intr:
+                    value = getattr(intr, "value", intr)
+                    if isinstance(value, dict):
+                        question = (value.get("question") or "").strip()
+                    elif isinstance(value, str):
+                        question = value.strip()
+                return {
+                    "answer": f"{TravelAgentConfig.TRAVEL_POLICY_AGENT_WELCOME_MESSAGE}\n\n{question}",
+                    "__interrupt__": delta["__interrupt__"],
+                    "awaiting_policy": True,
+                    "policy_snapshot": delta,
+                }
+        else:
+            new_persona = (state.get("persona") or "policyholder").strip().lower()
+            
+            user_input = state.get("user_input") or ""
+            
+            delta = travel_graph.invoke(
+                Command(resume=user_input, update={"persona": new_persona}),
+                config=cfg
+            )
+
+            if "__interrupt__" in delta:
+                intr = (delta["__interrupt__"] or [None])[0]
+                if intr:
+                    value = getattr(intr, "value", intr)
+                    if isinstance(value, dict):
+                        question = (value.get("question") or "").strip()
+                    elif isinstance(value, str):
+                        question = value.strip()
+
+                return {
+                    "answer": question,
+                    "__interrupt__": delta["__interrupt__"],
+                    "awaiting_policy": True,
+                    "policy_snapshot": delta,
+                    "policy_pdf_path": delta.get("policy_pdf_path") or "",
+                }
+
+        state["answer"] = get_last_message(delta, role="assistant") or "Your travel insurance policy request has been processed."
+        state["policy_pdf_path"] = delta.get("policy_pdf_path")
+        state["awaiting_policy"] = False  
+        state["policy_snapshot"] = {}          
+        return state
+    return n_policy
 
 
 def n_guardrails_out(state: AgentState) -> AgentState:
@@ -795,7 +869,10 @@ def get_agent_graph(
     builder.add_node("supervisor", lambda s: n_supervisor(s, models))
     builder.add_node("basic", lambda s: n_basic(s, models))
     builder.add_node("claim", n_claim)
-    builder.add_node("policy", n_policy)
+    
+    # Policy subgraph
+    travel_graph = build_travel_graph()
+    builder.add_node("policy", make_n_policy(travel_graph))
 
     # RAG pipeline
     builder.add_node("retrieve", n_retrieve)
@@ -806,7 +883,14 @@ def get_agent_graph(
 
     # Edges
     builder.add_edge(START, "prepare")
-    builder.add_edge("prepare", "guardrails_in")
+    
+    def _route_after_prepare(state: AgentState) -> str:
+        """Conditional edge after prepare."""
+        if state.get("awaiting_policy"):
+            return "policy"
+        return "guardrails_in" 
+
+    builder.add_conditional_edges("prepare", _route_after_prepare)
 
     def _route_after_input(state: AgentState) -> str:
         """Conditional edge after input guardrails."""
@@ -837,7 +921,7 @@ def get_agent_graph(
     builder.add_edge("generate", "guardrails_out")
     builder.add_edge("basic", "guardrails_out")
     builder.add_edge("claim", "guardrails_out")
-    builder.add_edge("policy", "guardrails_out")
+    builder.add_edge("policy", END)
     builder.add_edge("guardrails_out", END)
 
     # Compile with memory-only checkpointer
