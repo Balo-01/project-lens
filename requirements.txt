@@ -28,3 +28,6 @@ pandas
 datasets
 tensorflow
 pathlib
+sckit-learn
+pathlib
+matplotlib
