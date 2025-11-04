@@ -392,7 +392,7 @@ def build_faq_prompt(
         "You are a Travel Policy helper.\n"
         "Use ONLY the POLICY_KB below to answer. If the answer is not in POLICY_KB, reply politely that you don't have this information\n"
         "Write in a natural, conversational tone (no bullet points, no lists).\n"
-        "'Always finish with a friendly follow-up like: Would you like to continue with your travel policy?'\n\n"
+        f"'Always finish with a friendly follow-up question similar to {last_llm_reply}, but rephrase it.'\n\n"
         f"POLICY_KB:\n{TravelAgentConfig.POLICY_KB_TEXT}\n\n"
         f"User question:\n{user_question}\n\n"
         f"Last LLM reply:\n{last_llm_reply}\n\n"

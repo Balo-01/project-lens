@@ -223,44 +223,6 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
         last_ai = get_last_message(state, role="assistant", return_obj=True)
         awaiting = state.get("awaiting") or ""
         
-        if awaiting == "confirm_continue_after_faq":
-            
-            label = confirm_llm.invoke(llm_classify_confirmation_prompt(user_text)).label
-            
-            if label == "affirmative":
-                return Command(
-                    goto="decision_node",
-                    update={
-                        "awaiting": None,
-                        "next_after_answer": None,
-                        "question_text": None,
-                    }
-                )
-            elif label == "negative":
-                message = "Understood. I will now transfer you to our General Assistant."
-                reply = (question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text or message)
-                return Command(
-                    goto="handoff_general",
-                    update={
-                        "messages": [AIMessage(content=reply)],
-                        "awaiting": None,
-                        "next_after_answer": None,
-                        "question_text": None,
-                    }
-                )
-
-            message = "I didn’t quite catch that. Would you like to continue with your travel policy?"
-            reply = (question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text or message)
-            
-            return Command(
-                goto="await_user",
-                update={
-                    "question_text": reply,
-                    "next_after_answer": "ingress_guard",
-                    "awaiting": "confirm_continue_after_faq",
-                }
-            )
-        
         if awaiting == "confirm_handoff_general":
             
             label = confirm_llm.invoke(llm_classify_confirmation_prompt(user_text)).label
@@ -814,6 +776,7 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
                             update={
                                 "question_text": reply,
                                 "next_after_answer": "answer_interpreter",
+                                "pending_field": "traveller_ages",
                             },
                             goto="await_user",
                         )
@@ -971,8 +934,7 @@ def make_policy_faq(question_llm_structured):
             goto="await_user",
             update={
                 "question_text": answer,
-                "next_after_answer": "decision_node",
-                "awaiting": "confirm_continue_after_faq",
+                "next_after_answer": "answer_interpreter",
             }
         )
     return policy_faq
