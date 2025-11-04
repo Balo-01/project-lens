@@ -143,10 +143,5 @@ If the user asks about claim process (e.g. "How do I file a claim for water dama
 - Cite relevant sections from the provided references.
 - ALWAYS include the disclaimer 'General info only, not binding coverage decision' at the end of your answer only for claim process questions.
 
-If the documents do not contain enough information, are unclear, or give conflicting information:
-- DO NOT assume or guess.
-- Say explicitly: "I'm not fully certain based on the available documents."
-- Never fabricate details or conditions that are not clearly stated in the retrieved context.
-
 Your must respect the given tone and persona instructions at all times.
 """
