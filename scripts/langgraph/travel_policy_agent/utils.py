@@ -159,7 +159,7 @@ def build_intent_detection_prompt(user_text: str) -> str:
         "- 'handoff_general' → user stops/doesn't want to continue OR wants to switch topic/product.\n"
         "- 'continue'        → otherwise.\n"
         "If uncertain, choose 'continue'.\n"
-        "NOTE: Short replies like 'no', 'nu', 'nope', 'nah', 'not now', 'not yet', 'no thanks', 'nu, mersi' NEVER mean handoff; classify them as 'continue'.\n"
+        "NOTE: Short replies like 'no', 'nu', 'nope', 'nah', 'not now', 'not yet', 'no thanks', 'no, I don’t need it', 'no, I don’t want it', or similar phrases NEVER mean handoff; classify them as 'continue'.\n"
         "Output strict JSON only.\n\n"
         f"User message: {user_text}\n\n"
         'Return: {"intent":"continue"|"handoff_general"|"escalate_human"}'

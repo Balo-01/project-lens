@@ -1,5 +1,4 @@
 from __future__ import annotations
-from dataclasses import field
 import re
 import time
 from datetime import date
@@ -14,6 +13,7 @@ from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command, interrupt
+import json
 
 from scripts.langgraph.travel_policy_agent.compute_premium import compute_premium
 from scripts.langgraph.travel_policy_agent.travel_agent_state import TravelQAState
@@ -36,10 +36,10 @@ from scripts.langgraph.travel_policy_agent.utils import (
     _generate_demo_policy_pdf,
     save_policy_snapshot,
 )
-from utils.chat_utils import _attempt_input_redirect_openai
+from utils.chat_utils import _attempt_input_redirect_langchain
 from utils.guardrails_utils import guardrails_check_output, guardrails_check_input
 from utils.logging_setup import get_loggers
-from utils.openai_monitor import instrument_openai_client
+from utils.openai_monitor import instrument_openai_client, on_new_message
 from config.config import LoggerConfig, ModelConfig, TravelAgentConfig
 
 instrument_openai_client()
@@ -89,6 +89,7 @@ def decision_node(state: TravelQAState) -> Command[Literal["handoff_general", "p
     Returns:
         Command: The next workflow command and state update.
     """
+
     data = state.get("data", {}) or {}
 
     if data.get("gdpr_consent") is False:
@@ -134,6 +135,7 @@ def make_prepare_question(question_llm_structured):
         Function: Node function for preparing and asking the next question.
     """
     def prepare_question(state: TravelQAState) -> Dict[str, Any] | Command:
+
         field = state.get("pending_field")
         if not field:
             return Command(
@@ -171,12 +173,15 @@ def await_user(state: TravelQAState) -> Dict[str, Any] | Command:
     Returns:
         Command: Workflow command to proceed after user input.
     """
+
     question = (state.get("question_text") or "").strip()
+    persona = (state.get("persona") or "policyholder").lower()
     if not question:
         return Command(goto="decision_node")
     
     is_blocked, _ = guardrails_check_output("N/A", question, info_logger)
     if is_blocked:
+        on_new_message(f"Travel policy agent event: Output guardrails triggered for question: {question}", persona=persona, mode="Agentic")
         question = ModelConfig.BLOCK_MSG or "Sorry, I can’t help with that."
 
     payload = {
@@ -193,7 +198,7 @@ def await_user(state: TravelQAState) -> Dict[str, Any] | Command:
         goto="ingress_guard", 
     )
 
-def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm):
+def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, question_llm):
     """
     Factory for the node that interprets user input and routes to the appropriate next step.
     Handles confirmation, intent detection, topic classification, and input guardrails.
@@ -207,6 +212,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
         Function: Node function for input interpretation and routing.
     """
     def ingress_guard(state: TravelQAState) -> Command[Literal["handoff_general", "decision_node", "escalate_human", "answer_interpreter"]]:
+
         user_text = get_last_message(state, role="user")
         persona = (state.get("persona") or "policyholder").lower()
         next_node = state.get("next_after_answer") or "decision_node"
@@ -350,25 +356,36 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
                 },
                 goto="await_user",
             )
-            
-        def retry_func():
-            return _attempt_input_redirect_openai(question_llm_structured, "", user_text, info_logger)
 
-        is_blocked, _ = guardrails_check_input(user_text, info_logger, retry_func, ModelConfig())
+        is_blocked, _ = guardrails_check_input(
+            user_text, 
+            info_logger, 
+            lambda: _attempt_input_redirect_langchain(
+                tools["question_llm"],
+                "",
+                user_text,
+                info_logger
+            ),
+            ModelConfig()
+        )
 
         if is_blocked:
+            on_new_message(f"Travel policy agent event: Input guardrails triggered for user input: {user_text}",
+                            persona=persona, mode="Agentic")
             message = "I can’t process this request. Could you please rephrase?"
             reply = (question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text or message)
 
             return Command(
                 update={
                     "question_text": reply,
-                    "next_after_answer": "ingress_guard",
+                    "next_after_answer": next_node,
                 },
                 goto="await_user",
             )
         
         intent = intent_llm.invoke(build_intent_detection_prompt(user_text)).intent
+        on_new_message(f"Travel policy agent event: intent detected: {intent} from user input: {user_text}",
+                            persona=persona, mode="Agentic")
         
         if intent == "handoff_general":
             message = "I can’t help with that request. Do you want to be transferred to the General Assistant?"
@@ -399,6 +416,8 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
         field: Optional[str] = state.get("pending_field")
         prompt = build_topic_classification_prompt(user_text, last_ai, field)
         topic = topic_llm.invoke(prompt).label
+        on_new_message(f"Travel policy agent event: topic detected: {topic} from user input: {user_text}",
+                       persona=persona, mode="Agentic")
         
         if topic == "policy_faq":
             return Command(
@@ -561,6 +580,10 @@ def make_answer_interpreter(extraction_response, question_llm_structured):
                     "next_after_answer": None,
                 },
             )
+
+        on_new_message(f"Travel policy agent event: Data extraction\n\n{json.dumps(new_data, indent=2)}",
+                    persona=persona, mode="Agentic")
+        
         return Command(goto="decision_node",
             update={
             "data": new_data,
@@ -671,14 +694,16 @@ def make_review_confirm(question_llm_structured, confirm_llm):
     def review_confirm(state: TravelQAState) -> dict:
 
         step = state.get("review_step") or ""
+        persona = (state.get("persona") or "policyholder").lower()
 
         if step == "ANALYZE":    
             user_text = state.get("messages", [])[-1] if state.get("messages") else None
             prompt = llm_classify_confirmation_prompt(user_text)
-
+            rows = state.get("rows_text", "")
             label = confirm_llm.invoke(prompt).label
 
             if label == "affirmative":
+                on_new_message(f"Travel policy agent event: Policy confirmed by user. Confirmation snapshot:{rows} ", persona=persona, mode="Agentic")
                 return Command(
                     goto="quote_issue",
                     update={
@@ -686,7 +711,8 @@ def make_review_confirm(question_llm_structured, confirm_llm):
                         "review_step": "",
                     }
                 )
-
+            on_new_message(f"Travel policy agent event: Policy rejected by user. Confirmation snapshot: {rows} ", persona=persona, mode="Agentic")
+            
             return Command(
                 goto="correction_node",
                 update={
@@ -717,6 +743,7 @@ def make_review_confirm(question_llm_structured, confirm_llm):
                 "question_text": full_question,
                 "review_step": "ANALYZE",
                 "next_after_answer": "review_confirm",
+                "rows_text": rows_text,
             }
         )
     return review_confirm
@@ -739,7 +766,8 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
             data = state.get("data", {}) or {}
             specs = state.get("field_specs", []) or []
             order = state.get("ask_order", []) or []
-
+            persona = (state.get("persona") or "policyholder").lower()
+            
             prompt = build_correction_extraction_prompt(
                 user_text=user_text,
                 data=data,
@@ -782,7 +810,6 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
                         persona = (state.get("persona") or "policyholder").lower()
                         message = "The ages you provided seem invalid. Please enter valid ages between 0 and 100."
                         reply = (question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text or message)
-
                         return Command(
                             update={
                                 "question_text": reply,
@@ -801,6 +828,8 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
                             updated_data.pop("start_date", None)
                             updated_data.pop("end_date", None)
 
+                on_new_message(f"Travel policy agent event: Updated data with user input:{json.dumps(updated_data, indent=2)}", persona=persona, mode="Agentic")
+
                 return Command(
                     goto="decision_node",
                     update={
@@ -810,7 +839,6 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
                     }
                 )
 
-        persona = (state.get("persona") or "policyholder").lower()
         question_prompt = build_reply_prompt(
             persona=persona,
             text="What changes would you like to make to the collected data?"
@@ -818,7 +846,7 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
         llm_response = question_llm_structured.invoke(question_prompt)
 
         question_text = (getattr(llm_response, "question_text", None)).strip()
-        
+
         return Command(
             update={
                 "question_text": question_text,
@@ -840,8 +868,8 @@ def make_quote_issue(question_llm_structured, confirm_llm ):
         Function: Node function for quote issuance.
     """
     def quote_issue(state: TravelQAState) -> dict:
-
         step = state.get("quote_step") or ""
+        persona = (state.get("persona") or "policyholder").lower()
 
         data = state.get("data", {}) or {}
 
@@ -861,9 +889,11 @@ def make_quote_issue(question_llm_structured, confirm_llm ):
                     if abs_path.exists() and abs_path.stat().st_size > 0:
                         break
                     time.sleep(0.05)
-                info_logger.info(f"Generated policy PDF at: {abs_path}")
-                save_policy_snapshot(state) 
 
+                save_policy_snapshot(state) 
+                on_new_message(f"Travel policy agent event: Quote accepted by user for policy {policy_id}. Quote details:\n\n{json.dumps(quote, indent=2)}",
+                            persona=persona, mode="Agentic")
+                
                 return Command(
                     goto="handoff_general", 
                     update={
@@ -874,7 +904,8 @@ def make_quote_issue(question_llm_structured, confirm_llm ):
                         "next_after_answer": None,
                     }
                 )  
-
+            on_new_message(f"Travel policy agent event: Quote refused by user. Quote details:\n\n{json.dumps(quote, indent=2)}",
+                            persona=persona, mode="Agentic")
             return Command(
                 goto="handoff_general",
                 update={
@@ -896,19 +927,20 @@ def make_quote_issue(question_llm_structured, confirm_llm ):
         )
         premium = result.get("quote", {}).get("final", 0.0)
             
-        persona = (state.get("persona") or "policyholder").lower()
-
         question_prompt = build_reply_prompt(persona=persona, text=f"Your travel insurance premium is {premium} {TravelAgentConfig.CURRENCY}. Would you like me to generate your travel insurance policy now?")
         response = question_llm_structured.invoke(question_prompt)
 
         question = getattr(response, "question_text", None).strip()
         question_text = f"{question}\n\n{TravelAgentConfig.DISCLAIMER}"
 
+        on_new_message(f"Travel policy agent event: Quote computed\n\n{json.dumps(result['quote'], indent=2)}",
+                       persona=persona, mode="Agentic")
+        
         return Command(
             goto="await_user",
             update={
                 "question_text": question_text,
-                "quote": result,
+                "quote": result["quote"],
                 "quote_step": "ANALYZE",
                 "next_after_answer": "quote_issue",
             }
@@ -961,7 +993,7 @@ def build_travel_graph():
     
     prepare_question = make_prepare_question(tools["question_llm_structured"])
     ingress_guard = make_ingress_guard(
-        tools["confirm_llm"], tools["question_llm_structured"], tools["intent_llm"], tools["topic_llm"]
+        tools["confirm_llm"], tools["question_llm_structured"], tools["intent_llm"], tools["topic_llm"], tools["question_llm"],
     )
     answer_interpreter = make_answer_interpreter(tools["extraction_response"], tools["question_llm_structured"])
     review_confirm = make_review_confirm(tools["question_llm_structured"], tools["confirm_llm"])

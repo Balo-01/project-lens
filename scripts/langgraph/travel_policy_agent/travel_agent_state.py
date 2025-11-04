@@ -29,6 +29,7 @@ class TravelQAState(TypedDict, total=False):
         awaiting: Awaiting status for confirmation or escalation.
         resume_to: Node to resume to after interruption.
         policy_pdf_path: Path to the generated policy PDF document.
+        rows_text: Text representation of data rows for review.
     """
     data: dict
     ask_order: list[str]
@@ -52,6 +53,7 @@ class TravelQAState(TypedDict, total=False):
     awaiting: str | None
     resume_to: str | None
     policy_pdf_path: Optional[str]
+    rows_text: Optional[str]
     
 initial_state: TravelQAState = {
     "data": {},
