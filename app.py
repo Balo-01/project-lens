@@ -378,6 +378,16 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         f'download="{fname}">Click to download your generated travel policy PDF: ({fname})</a>'
                     )
 
+                claim_pdf = result.get("claim_pdf_path")
+                if claim_pdf:
+                    file_name = Path(claim_pdf).name
+                    with open(claim_pdf, "rb") as f:
+                        b64 = base64.b64encode(f.read()).decode("utf-8")
+                    reply += (
+                        f'\n\n<a href="data:application/pdf;base64,{b64}" '
+                        f'download="{file_name}">Click to download your claim summary PDF: ({file_name})</a>'
+                    )
+
                 if result.get("context_chunks"):
                     st.session_state.last_context = result["context_chunks"]
 

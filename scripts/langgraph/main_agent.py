@@ -48,6 +48,9 @@ from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_trav
 from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
 from scripts.langgraph.travel_policy_agent.utils import get_last_message
 
+from scripts.langgraph.travel_claims_agent.graphs import claims_graph
+from scripts.langgraph.travel_claims_agent.states import RouterState
+
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
@@ -132,6 +135,11 @@ class AgentState(TypedDict, total=False):
     thread_id: Optional[str]
     policy_snapshot: Dict[str, Any]
     policy_pdf_path: Optional[str]
+
+    # Claim subgraph state
+    awaiting_claim: bool
+    claim_snapshot: Dict[str, Any]
+    claim_pdf_path: Optional[str]
 
 
 # ======================== Prompts ========================
@@ -678,25 +686,70 @@ def n_basic(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def n_claim(state: AgentState) -> AgentState:
-    """Placeholder node for a future Claim workflow.
-
-    Current behavior:
-        - Acknowledge claim-related message and stop.
-        - Disables references.
-
-    Args:
-        state: Current agent state.
-
-    Returns:
-        AgentState: Updated state with placeholder `answer`.
+def make_n_claim(claims_graph):
     """
-    state["answer"] = (
-        state.get("supervisor_answer")
-        or "Understood — this is a claim-related request. (Claim flow coming soon.)"
-    )
-    state["show_references"] = False
-    return state
+    Node factory for the claims (FNOL + Status) subgraph.
+    Supports human-in-the-loop (interrupt) and persona awareness.
+    """
+    def n_claim(state: AgentState) -> AgentState:
+        thread_id = state.get("thread_id") or "default"
+        persona_val = (state.get("persona") or "policyholder").strip().lower()
+        cfg = {"configurable": {"thread_id": thread_id}}
+
+        # --- initial invoke ---
+        if not state.get("claim_snapshot"):
+            # inject persona for broker/policyholder handling
+            inner_state = {
+                "session_id": thread_id,
+                "messages": state.get("history", []),
+                "persona": persona_val,
+            }
+            delta = claims_graph.invoke(inner_state, cfg)
+
+            # --- check for HITL interrupt ---
+            if "__interrupt__" in delta:
+                intr = (delta["__interrupt__"] or [None])[0]
+                value = getattr(intr, "value", intr)
+                question = (value.get("question") if isinstance(value, dict)
+                            else str(value))
+
+                return {
+                    "answer": question,
+                    "__interrupt__": delta["__interrupt__"],
+                    "awaiting_claim": True,
+                    "claim_snapshot": delta,
+                }
+        else:
+            # --- resume path ---
+            user_input = state.get("user_input") or ""
+            new_persona = (state.get("persona") or "policyholder").strip().lower()
+            delta = claims_graph.invoke(
+                Command(resume=user_input, update={"persona": new_persona}),
+                config=cfg
+            )
+
+            if "__interrupt__" in delta:
+                intr = (delta["__interrupt__"] or [None])[0]
+                value = getattr(intr, "value", intr)
+                question = (value.get("question") if isinstance(value, dict)
+                            else str(value))
+
+                return {
+                    "answer": question,
+                    "__interrupt__": delta["__interrupt__"],
+                    "awaiting_claim": True,
+                    "claim_snapshot": delta,
+                    "claim_pdf_path": delta.get("claim_pdf_path") or "",
+                }
+
+        # --- normal completion ---
+        state["answer"] = get_last_message(delta, role="assistant") or "Your claim has been processed."
+        state["claim_pdf_path"] = delta.get("claim_pdf_path")
+        state["awaiting_claim"] = False
+        state["claim_snapshot"] = {}
+        return state
+
+    return n_claim
 
 
 def make_n_policy(travel_graph):
@@ -868,11 +921,13 @@ def get_agent_graph(
     # Supervisor + branches
     builder.add_node("supervisor", lambda s: n_supervisor(s, models))
     builder.add_node("basic", lambda s: n_basic(s, models))
-    builder.add_node("claim", n_claim)
-    
+
     # Policy subgraph
     travel_graph = build_travel_graph()
     builder.add_node("policy", make_n_policy(travel_graph))
+
+    # Claims subgraph
+    builder.add_node("claim", make_n_claim(claims_graph))
 
     # RAG pipeline
     builder.add_node("retrieve", n_retrieve)
