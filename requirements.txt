@@ -26,6 +26,6 @@ httpx
 pandas
 datasets
 tensorflow
-sckit-learn
+scikit-learn
 pathlib
 matplotlib
