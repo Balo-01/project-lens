@@ -22,7 +22,7 @@ models/*.json
 models/deberta_v3_base_fraud_classifier/*.json
 models/deberta_v3_base_fraud_classifier/*.model
 models/deberta_v3_base_fraud_classifier/*.h5
-!path/to/folder/.gitkeep
+!models/deberta_v3_base_fraud_classifier/.gitkeep
 
 *.log
 
