@@ -1,4 +1,4 @@
-from typing import Annotated, List, Optional, Literal
+from typing import Annotated, List, Optional, Literal, Dict, Any
 
 from langchain_core.messages import BaseMessage
 from langgraph.graph import add_messages
@@ -6,9 +6,9 @@ from pydantic import BaseModel, Field
 
 
 class RouterState(BaseModel):
-    session_id: str = ""
     messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
-    persona: str = "policyholder"
+    persona: List[str] = Field(default_factory=list)
+    context_chunks: List[Dict[str, Any]] = Field(default_factory=list)
 
     def __getitem__(self, item):
         return getattr(self, item)
@@ -32,19 +32,23 @@ class FNOLFields(BaseModel):
     loss_date: Optional[str] = None
     description: Optional[str] = None
     destination: Optional[Literal["Domestic", "EU", "Worldwide"]] = None
-    contact_info: Optional[str] = None
-    client_contact: Optional[str] = None
+    contact_name: Optional[str] = None
+    contact_email: Optional[str] = None
+    contact_phone: Optional[str] = None
+    client_name: Optional[str] = None
+    client_email: Optional[str] = None
 
 class FNOLSubgraphState(BaseModel):
-    session_id: str
     messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
-    persona: str = "policyholder"
+    persona: List[str] = Field(default_factory=list)
+    extraction_window: int = 0
+    context_chunks: List[Dict[str, Any]] = Field(default_factory=list)
     fnol_data: FNOLFields = Field(default_factory=FNOLFields)
     submission_ready: bool = False
     policy_valid: bool = False
     fraud_flag: bool = False
+    clarification_needed: bool = False
     claim_id: str = ""
-    claim_pdf_path: str = ""
     interaction_validity: str = ""
     confidence: float = 0.0
     cancel_requested: bool = False
@@ -61,18 +65,20 @@ class FNOLSubgraphState(BaseModel):
 
 class StatusFields(BaseModel):
     claim_id: Optional[str] = None
-    contact_info: Optional[str] = None
+    contact_email: Optional[str] = None
 
 
 class StatusSubgraphState(BaseModel):
-    session_id: str
     messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
-    persona: str = "policyholder"
+    persona: List[str] = Field(default_factory=list)
+    extraction_window: int = 0
+    context_chunks: List[Dict[str, Any]] = Field(default_factory=list)
     status_data: StatusFields = Field(default_factory=StatusFields)
     submission_ready: bool = False
     claim_verified: bool = False
     user_verified: bool = False
     fraud_flag: bool = False
+    clarification_needed: bool = False
     interaction_validity: str = ""
     confidence: float = 0.0
     cancel_requested: bool = False

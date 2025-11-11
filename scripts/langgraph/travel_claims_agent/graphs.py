@@ -1,17 +1,72 @@
 from langgraph.constants import START, END
 from langgraph.graph import StateGraph
 from langgraph.checkpoint.memory import MemorySaver
+from langchain_core.messages import HumanMessage
+from langchain.prompts import PromptTemplate
 
-from scripts.langgraph.travel_claims_agent.nodes import route_intent_agent, extract_fnol_fields_agent, \
+from scripts.langgraph.travel_claims_agent.nodes import extract_fnol_fields_agent, \
     ask_missing_fnol_fields_agent, ask_user, verify_policy_node, fraud_classifier_node, create_claim_node, \
     summarize_fnol_agent, escalate_to_human, analyze_cancel_intent_agent, analyze_clarification_agent, \
     collect_status_fields_agent, ask_missing_status_fields_agent, verify_claim_node, verify_user_identity_node, \
-    summarize_status_agent
+    summarize_status_agent, provide_clarification_agent
 from scripts.langgraph.travel_claims_agent.routers import fnol_router1, clarify_router, cancel_router, fnol_router2, \
     fraud_router, status_router1, status_router2, status_router3
 from scripts.langgraph.travel_claims_agent.states import RouterState, FNOLSubgraphState, StatusSubgraphState
+from scripts.langgraph.travel_claims_agent.helpers import STRICT_LLM
+from utils.logging_setup import get_loggers
+from config.config import LoggerConfig
+
+info_logger, error_logger = get_loggers(LoggerConfig())
 
 memory = MemorySaver()
+
+def route_intent_agent(state: RouterState):
+    """
+    Use the LLM to determine if the user wants to:
+    - file a new claim (FNOL flow)
+    - check claim status (Status flow)
+    - or something else (fallback)
+    """
+    # Get the last human message
+    last_human = None
+    for msg in reversed(state.get("messages")):
+        if isinstance(msg, HumanMessage):
+            last_human = msg
+            break
+
+    user = last_human.content.strip() if last_human else ""
+
+    # Build intent classification prompt
+    prompt = PromptTemplate.from_template("""
+    You are ProjectLens, an insurance assistant.
+    The user may want to:
+    1. file or report a new insurance claim (FNOL flow)
+    2. check or verify an existing claim's status (STATUS flow)
+
+    User message:
+    "{user_text}"
+
+    Respond with ONE WORD ONLY:
+    - "FNOL" if they want to file or report a claim
+    - "STATUS" if they want to check an existing claim
+    """)
+
+    chain = prompt | STRICT_LLM
+    response = chain.invoke({"user_text": user})
+    intent = response.content.strip().upper()
+
+    if "FNOL" in intent:
+        info_logger.info(f"Routing to FNOL subgraph.")
+        new_state = FNOLSubgraphState(messages=state.get("messages"), persona=state.get("persona"), context_chunks=[])
+        result = fnol_subgraph.invoke(new_state)
+
+        return {"messages": result.get("messages", []), "context_chunks": result.get("context_chunks", [])}
+    else:
+        info_logger.info(f"Routing to STATUS subgraph.")
+        new_state = StatusSubgraphState(messages=state.get("messages"), persona=state.get("persona"), context_chunks=[])
+        result = status_builder.invoke(new_state)
+
+        return {"messages": result.get("messages", []), "context_chunks": result.get("context_chunks", [])}
 
 
 main_builder = StateGraph(RouterState)
@@ -35,6 +90,7 @@ fnol_builder.add_node("summarize_fnol_agent", summarize_fnol_agent)
 fnol_builder.add_node("escalate_to_human", escalate_to_human)
 fnol_builder.add_node("analyze_cancel_intent_agent", analyze_cancel_intent_agent)
 fnol_builder.add_node("analyze_clarification_agent", analyze_clarification_agent)
+fnol_builder.add_node("provide_clarification_agent", provide_clarification_agent)
 
 fnol_builder.add_edge(START, "extract_fnol_fields_agent")
 fnol_builder.add_edge("extract_fnol_fields_agent", "ask_missing_fnol_fields_agent")
@@ -46,11 +102,13 @@ fnol_builder.add_conditional_edges(
 fnol_builder.add_edge(
     "ask_user",
     "analyze_clarification_agent")
+
 fnol_builder.add_conditional_edges(
     "analyze_clarification_agent",
     clarify_router,
-    {"ask_user": "ask_user", "continue": "analyze_cancel_intent_agent"}
+    {"provide_clarification_agent": "provide_clarification_agent", "continue": "analyze_cancel_intent_agent"}
 )
+fnol_builder.add_edge("provide_clarification_agent", "ask_user")
 fnol_builder.add_conditional_edges(
     "analyze_cancel_intent_agent",
     cancel_router,
@@ -85,6 +143,7 @@ status_builder.add_node("summarize_status_agent", summarize_status_agent)
 status_builder.add_node("escalate_to_human", escalate_to_human)
 status_builder.add_node("analyze_cancel_intent_agent", analyze_cancel_intent_agent)
 status_builder.add_node("analyze_clarification_agent", analyze_clarification_agent)
+status_builder.add_node("provide_clarification_agent", provide_clarification_agent)
 
 status_builder.add_edge(START, "collect_status_fields_agent")
 status_builder.add_edge("collect_status_fields_agent", "ask_missing_status_fields_agent")
@@ -97,8 +156,9 @@ status_builder.add_edge("ask_user", "analyze_clarification_agent")
 status_builder.add_conditional_edges(
     "analyze_clarification_agent",
     clarify_router,
-    {"ask_user": "ask_user", "continue": "analyze_cancel_intent_agent"}
+    {"provide_clarification_agent": "provide_clarification_agent", "continue": "analyze_cancel_intent_agent"}
 )
+status_builder.add_edge("provide_clarification_agent", "ask_user")
 status_builder.add_conditional_edges(
     "analyze_cancel_intent_agent",
     cancel_router,

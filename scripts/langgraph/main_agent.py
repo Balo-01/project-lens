@@ -528,6 +528,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
     # Clear any stale policy PDF path
     if state.get("policy_pdf_path"):
         state["policy_pdf_path"] = ""
+
+    if direction == "claim":
+        state["awaiting_claim"] = True
         
     return state
 
@@ -700,9 +703,9 @@ def make_n_claim(claims_graph):
         if not state.get("claim_snapshot"):
             # inject persona for broker/policyholder handling
             inner_state = {
-                "session_id": thread_id,
                 "messages": state.get("history", []),
-                "persona": persona_val,
+                "persona": [persona_val],
+                "context_chunks": [],
             }
             delta = claims_graph.invoke(inner_state, cfg)
 
@@ -718,13 +721,16 @@ def make_n_claim(claims_graph):
                     "__interrupt__": delta["__interrupt__"],
                     "awaiting_claim": True,
                     "claim_snapshot": delta,
+                    "context_chunks": delta.get("context_chunks", []),
+                    "rag_found": bool(delta.get("context_chunks", [])),
+                    "show_references": bool(delta.get("context_chunks", [])),
                 }
         else:
             # --- resume path ---
             user_input = state.get("user_input") or ""
             new_persona = (state.get("persona") or "policyholder").strip().lower()
             delta = claims_graph.invoke(
-                Command(resume=user_input, update={"persona": new_persona}),
+                Command(resume={"user_input":user_input, "persona": new_persona}),
                 config=cfg
             )
 
@@ -739,14 +745,20 @@ def make_n_claim(claims_graph):
                     "__interrupt__": delta["__interrupt__"],
                     "awaiting_claim": True,
                     "claim_snapshot": delta,
-                    "claim_pdf_path": delta.get("claim_pdf_path") or "",
+                    "context_chunks": delta.get("context_chunks", []),
+                    "rag_found": bool(delta.get("context_chunks", [])),
+                    "show_references": bool(delta.get("context_chunks", [])),
                 }
 
         # --- normal completion ---
         state["answer"] = get_last_message(delta, role="assistant") or "Your claim has been processed."
-        state["claim_pdf_path"] = delta.get("claim_pdf_path")
+        state["context_chunks"] = delta.get("context_chunks", [])
+        state["rag_found"] = bool(delta.get("context_chunks", []))
+        state["show_references"] = bool(delta.get("context_chunks", []))
         state["awaiting_claim"] = False
         state["claim_snapshot"] = {}
+        logger_info.info(f"Context chunks: {state["context_chunks"]}")
+
         return state
 
     return n_claim
@@ -798,7 +810,7 @@ def make_n_policy(travel_graph):
             new_persona = (state.get("persona") or "policyholder").strip().lower()
             
             user_input = state.get("user_input") or ""
-            
+
             delta = travel_graph.invoke(
                 Command(resume=user_input, update={"persona": new_persona}),
                 config=cfg
@@ -943,6 +955,8 @@ def get_agent_graph(
         """Conditional edge after prepare."""
         if state.get("awaiting_policy"):
             return "policy"
+        elif state.get("awaiting_claim"):
+            return "claim"
         return "guardrails_in" 
 
     builder.add_conditional_edges("prepare", _route_after_prepare)
@@ -975,7 +989,7 @@ def get_agent_graph(
     # All final nodes → guardrails_out → END
     builder.add_edge("generate", "guardrails_out")
     builder.add_edge("basic", "guardrails_out")
-    builder.add_edge("claim", "guardrails_out")
+    builder.add_edge("claim", END)
     builder.add_edge("policy", END)
     builder.add_edge("guardrails_out", END)
 

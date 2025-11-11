@@ -33,7 +33,7 @@ def fraud_router(state: Union[FNOLSubgraphState, StatusSubgraphState]):
     validity = state.get("interaction_validity")
     if validity == "false":
         return "escalate_to_human"
-    elif isinstance(state, FNOLSubgraphState):
+    elif "fnol_data" in state:
         return "create_claim_node"
     else:
         return "summarize_status_agent"
@@ -47,5 +47,5 @@ def cancel_router(state: FNOLSubgraphState):
 def clarify_router(state: Union[FNOLSubgraphState, StatusSubgraphState]):
     """Route based on whether clarification was needed."""
     if state.get("clarification_needed"):
-        return "ask_user"
+        return "provide_clarification_agent"
     return "continue"
