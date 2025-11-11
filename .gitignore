@@ -16,12 +16,15 @@ venv/
 
 conversations/
 
-# Ignoring classifier files
+# Ignore files
 models/*.txt
 models/*.json
 models/deberta_v3_base_fraud_classifier/*.json
 models/deberta_v3_base_fraud_classifier/*.model
 models/deberta_v3_base_fraud_classifier/*.h5
+
+# Allow .gitkeep in that subfolder
+!models/deberta_v3_base_fraud_classifier/
 !models/deberta_v3_base_fraud_classifier/.gitkeep
 
 *.log
