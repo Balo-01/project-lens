@@ -1,26 +1,73 @@
-streamlit>=1.35.0
-langchain
-langchain-community~=0.3.27
-langchain-openai~=0.3.30
-langchain-core~=0.3.74
-pydantic~=2.11.7
-pydantic-settings~=2.10.1
-openai
-python-dotenv~=1.1.1
-tiktoken~=0.11.0
-nemoguardrails
-pypdf
-requests
-psycopg
-psycopg-binary
-sqlalchemy
-pgvector
-transformers==4.56.1
-torch==2.8.0
-numpy
-scipy
-deepeval
-langgraph
-unstructured
-httpx
-reportlab
+# ============================================================
+# Core Build & Packaging Tools
+# ============================================================
+pip>=24                  # Modern pip for dependency resolution
+setuptools>=68           # Needed for legacy build packages
+wheel                    # Builds wheels for faster installations
+
+# ============================================================
+# Application Framework
+# ============================================================
+streamlit>=1.35.0         # Web UI framework for data apps
+
+# ============================================================
+# LLM & LangChain Ecosystem
+# ============================================================
+langchain                 # Main LangChain library
+langchain-community~=0.3.27  # Community integrations
+langchain-openai~=0.3.30     # OpenAI integration
+langchain-core~=0.3.74       # Core abstractions for chains & tools
+openai                     # OpenAI API client
+
+# ============================================================
+# Configuration & Environment
+# ============================================================
+python-dotenv~=1.1.1      # Loads .env files for environment variables
+pydantic~=2.11.7          # Data validation and serialization
+pydantic-settings~=2.10.1 # Settings management for Pydantic models
+
+# ============================================================
+# Tokenization & Guardrails
+# ============================================================
+tiktoken~=0.11.0          # Token counting for OpenAI models
+nemoguardrails            # Guardrails for LLM safety and policy control
+
+# ============================================================
+# Data Processing & Utilities
+# ============================================================
+pypdf                     # PDF parsing
+requests                  # HTTP requests
+httpx                     # Async alternative to requests
+unstructured              # Text extraction from unstructured data
+reportlab                 # PDF generation
+pandas                    # Data analysis library
+datasets                  # HuggingFace datasets library
+
+# ============================================================
+# Database & ORM
+# ============================================================
+psycopg                   # PostgreSQL driver (newer psycopg3)
+psycopg-binary            # Precompiled psycopg binary version
+sqlalchemy                # ORM and SQL toolkit
+pgvector                  # Vector embeddings extension for PostgreSQL
+
+# ============================================================
+# Machine Learning & AI
+# ============================================================
+transformers              # HuggingFace Transformers
+torch==2.8.0              # PyTorch deep learning framework
+tensorflow                # TensorFlow deep learning framework
+numpy                     # Numerical computing
+scipy                     # Scientific computing
+scikit-learn              # Traditional ML algorithms
+deepeval                  # LLM evaluation and benchmarking
+
+# ============================================================
+# Experimental & Graph-based LangChain Tools
+# ============================================================
+langgraph                 # LangChain graph-based workflow orchestration
+
+# ============================================================
+# Visualization
+# ============================================================
+matplotlib                # Plotting and data visualization
