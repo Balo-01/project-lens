@@ -71,3 +71,5 @@ langgraph                 # LangChain graph-based workflow orchestration
 # Visualization
 # ============================================================
 matplotlib                # Plotting and data visualization
+
+tf-keras    
