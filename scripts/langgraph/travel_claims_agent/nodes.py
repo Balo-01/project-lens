@@ -14,6 +14,9 @@ from langchain.schema import AIMessage
 from langgraph.types import interrupt
 
 from config.config import TravelAgentConfig
+from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
+from utils.chat_utils import _attempt_input_redirect_langchain
+from config.config import ModelConfig
 from scripts.langgraph.travel_claims_agent.helpers import _pack_chunks, get_system_prompt_for_persona
 from scripts.langgraph.travel_claims_agent.states import FNOLSubgraphState, StatusSubgraphState, \
     FNOLFields, StatusFields
@@ -143,8 +146,34 @@ def ask_missing_fnol_fields_agent(state: FNOLSubgraphState):
 def ask_user(state: Union[FNOLSubgraphState, StatusSubgraphState]):
     ai_message = state.get("messages", [])[-1]
     question = getattr(ai_message, "content")
+    state["retry"] = False
+
+    is_blocked, _ = guardrails_check_output("N/A", question, info_logger)
+    if is_blocked:
+        info_logger.info(f"Guardrails: Blocked unsafe question before HITL interrupt — {question!r}")
+        question = ModelConfig.BLOCK_MSG or "Sorry, I can’t help with that."
+
     data = interrupt({"question": question})
     user_raw_reply = data.get("user_input").strip()
+
+    is_blocked, sanitized = guardrails_check_input(
+        user_raw_reply,
+        info_logger,
+        lambda: _attempt_input_redirect_langchain(
+            CREATIVE_LLM,
+            "",
+            user_raw_reply,
+            info_logger
+        ),
+        ModelConfig()
+    )
+    if is_blocked:
+        info_logger.info(f"Guardrails: Blocked unsafe user input in HITL — {user_raw_reply!r}")
+        return {
+            "messages": [AIMessage(content="I can’t process this request. Could you please rephrase?")],
+            "retry": True
+        }
+
     new_persona = data.get("persona").strip().lower()
 
     personas = list(state.get("persona", []))

@@ -49,7 +49,6 @@ from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_sta
 from scripts.langgraph.travel_policy_agent.utils import get_last_message
 
 from scripts.langgraph.travel_claims_agent.graphs import claims_graph
-from scripts.langgraph.travel_claims_agent.states import RouterState
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -1004,8 +1003,8 @@ def get_agent_graph(
     # All final nodes → guardrails_out → END
     builder.add_edge("generate", "guardrails_out")
     builder.add_edge("basic", "guardrails_out")
-    builder.add_edge("claim", END)
-    builder.add_edge("policy", END)
+    builder.add_edge("claim", "guardrails_out")
+    builder.add_edge("policy_create", END)
     builder.add_edge("guardrails_out", END)
 
     # Compile with memory-only checkpointer

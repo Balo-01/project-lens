@@ -52,6 +52,7 @@ class FNOLSubgraphState(BaseModel):
     interaction_validity: str = ""
     confidence: float = 0.0
     cancel_requested: bool = False
+    retry: bool = False
 
     def __getitem__(self, item):
         return getattr(self, item)
@@ -82,6 +83,7 @@ class StatusSubgraphState(BaseModel):
     interaction_validity: str = ""
     confidence: float = 0.0
     cancel_requested: bool = False
+    retry: bool = False
 
     def __getitem__(self, item):
         return getattr(self, item)

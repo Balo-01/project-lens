@@ -49,3 +49,9 @@ def clarify_router(state: Union[FNOLSubgraphState, StatusSubgraphState]):
     if state.get("clarification_needed"):
         return "provide_clarification_agent"
     return "continue"
+
+def retry_router(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+    """Route back to ask_user if a retry was requested due to blocked input."""
+    if state.get("retry"):
+        return "ask_user"
+    return "continue"

@@ -10,7 +10,7 @@ from scripts.langgraph.travel_claims_agent.nodes import extract_fnol_fields_agen
     collect_status_fields_agent, ask_missing_status_fields_agent, verify_claim_node, verify_user_identity_node, \
     summarize_status_agent, provide_clarification_agent
 from scripts.langgraph.travel_claims_agent.routers import fnol_router1, clarify_router, cancel_router, fnol_router2, \
-    fraud_router, status_router1, status_router2, status_router3
+    fraud_router, status_router1, status_router2, status_router3, retry_router
 from scripts.langgraph.travel_claims_agent.states import RouterState, FNOLSubgraphState, StatusSubgraphState
 from scripts.langgraph.travel_claims_agent.helpers import STRICT_LLM
 from utils.logging_setup import get_loggers
@@ -99,9 +99,11 @@ fnol_builder.add_conditional_edges(
     fnol_router1,
     {"verify_policy_node": "verify_policy_node", "ask_user": "ask_user"},
 )
-fnol_builder.add_edge(
+fnol_builder.add_conditional_edges(
     "ask_user",
-    "analyze_clarification_agent")
+    retry_router,
+    {"ask_user": "ask_user", "continue": "analyze_clarification_agent"},
+)
 
 fnol_builder.add_conditional_edges(
     "analyze_clarification_agent",
@@ -152,7 +154,11 @@ status_builder.add_conditional_edges(
     status_router1,
     {"verify_claim_node": "verify_claim_node", "ask_user": "ask_user"},
 )
-status_builder.add_edge("ask_user", "analyze_clarification_agent")
+status_builder.add_conditional_edges(
+    "ask_user",
+    retry_router,
+    {"ask_user": "ask_user", "continue": "analyze_clarification_agent"},
+)
 status_builder.add_conditional_edges(
     "analyze_clarification_agent",
     clarify_router,
