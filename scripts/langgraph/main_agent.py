@@ -53,7 +53,7 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 
 # ======================== Types & State ========================
 
-Direction = Literal["claim", "policy", "insurance", "basic", "clarify"]
+Direction = Literal["claim", "policy", "policy_create", "insurance", "basic", "clarify"]
 
 
 class AgentState(TypedDict, total=False):
@@ -128,11 +128,10 @@ class AgentState(TypedDict, total=False):
     use_open_domain: bool
     
     # Policy subgraph state
-    awaiting_policy: bool
+    awaiting_policy_create: bool
     thread_id: Optional[str]
     policy_snapshot: Dict[str, Any]
     policy_pdf_path: Optional[str]
-
 
 # ======================== Prompts ========================
 
@@ -142,6 +141,7 @@ Your task:
 1) Classify the user's message into EXACTLY ONE of:
    - "claim"     → Filing a claim, claim status, payout, adjuster, incident/accident, claim number.
    - "policy"    → Policy details/number, coverage limits, endorsements, premium, renew/cancel/bind, billing/account.
+   - "policy_create" → User wants to create/start/sign/open/apply/buy/get/quote a NEW insurance policy/coverage/plan now or for a concrete upcoming need. If prompted for a car or auto policy ask for clarification or prompt the user that auto policy or car policy are not available.
    - "insurance" → General insurance or product knowledge that should use the RAG agent (docs retrieval).
    - "basic"     → Greetings/small talk/meta-chat like "hi", "thanks", "who are you", etc.
 2) If the user message is missing critical details (e.g., dates, policy or claim identifiers) and you cannot proceed, set direction to "clarify" and produce ONE short question asking for the exact missing detail.
@@ -150,7 +150,7 @@ Your task:
 Schema:
 {
   "answer": "<short response or single clarification question>",
-  "direction": "claim" | "policy" | "insurance" | "basic" | "clarify"
+  "direction": "claim" | "policy" | "policy_create" | "insurance" | "basic" | "clarify"
 }
 
 Rules:
@@ -158,6 +158,7 @@ Rules:
 - If "clarify": "answer" MUST be ONE crisp question (<= 20 words).
 - If "claim" or "policy": keep "answer" short acknowledgment like "Got it — Claim/policy flows will take care of this."
 - If "insurance": keep "answer" short acknowledgment like "I'll look that up."
+- If the user expresses intent to create/start/make/open/begin/purchase/append/start/buy/get/quote/bind an insurance policy/coverage/plan → "policy_create".
 
 Be terse, neutral, and compliant.
 """
@@ -428,7 +429,7 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
     Behavior:
         - Calls the LLM with `SUPERVISOR_SYSTEM` to get structured JSON:
-            {"answer": str, "direction": "claim"|"policy"|"insurance"|"basic"|"clarify"}
+            {"answer": str, "direction": "claim"|"policy"|"policy_create"|"insurance"|"basic"|"clarify"}
         - If direction == "clarify": interrupts graph to request missing info,
           appends the user clarification into `sanitized_question`, and re-classifies.
 
@@ -465,10 +466,15 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
         answer = (data.get("answer") or "").strip()
 
         # Guardrail direction if malformed
-        valid: set = {"claim", "policy", "insurance", "basic", "clarify"}
+        valid: set = {"claim", "policy", "policy_create", "insurance", "basic", "clarify"}
         if direction not in valid:
             lower = q.lower()
-            if re.search(r"\bclaim|accident|incident|adjuster|payout|loss\b", lower):
+            create_verbs = r"(create|buy|purchase|get|start|begin|open|issue|apply|enroll|subscribe|sign\s*up|quote|bind|set\s*up|take\s*out|obtain|need|want)"
+            objects = r"(policy|coverage|insurance|plan|travel\s+insurance|insurance\s+policy)"
+            if re.search(rf"\b{create_verbs}\b(?:\W|\s){{0,30}}\b{objects}\b", lower) or \
+               re.search(rf"\b{objects}\b(?:\W|\s){{0,30}}\b{create_verbs}\b", lower):
+                direction = "policy_create"
+            elif re.search(r"\bclaim|accident|incident|adjuster|payout|loss\b", lower):
                 direction = "claim"
             elif re.search(
                 r"\bpolicy|premium|renew|cancel|endorsement|coverage|policy\s*#|policy\s*number\b",
@@ -514,9 +520,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
     state["supervisor_answer"] = answer
     
     # Mark awaiting_policy if routed to policy subgraph
-    if direction == "policy":
-        state["awaiting_policy"] = True
-        
+
+    state["awaiting_policy_create"] = (direction == "policy_create")
+
     # Clear any stale policy PDF path
     if state.get("policy_pdf_path"):
         state["policy_pdf_path"] = ""
@@ -729,18 +735,21 @@ def make_n_policy(travel_graph):
       
             if "__interrupt__" in delta:
                 intr = (delta["__interrupt__"] or [None])[0]
+                question = ""
                 if intr:
                     value = getattr(intr, "value", intr)
                     if isinstance(value, dict):
                         question = (value.get("question") or "").strip()
                     elif isinstance(value, str):
                         question = value.strip()
-                return {
-                    "answer": f"{TravelAgentConfig.TRAVEL_POLICY_AGENT_WELCOME_MESSAGE}\n\n{question}",
-                    "__interrupt__": delta["__interrupt__"],
-                    "awaiting_policy": True,
-                    "policy_snapshot": delta,
-                }
+                 
+                    return {
+                        "answer": f"{TravelAgentConfig.TRAVEL_POLICY_AGENT_WELCOME_MESSAGE}\n\n{question}",
+                        "__interrupt__": delta["__interrupt__"],
+                        "awaiting_policy_create": True,
+                        "policy_snapshot": delta,
+                    }
+
         else:
             new_persona = (state.get("persona") or "policyholder").strip().lower()
             
@@ -753,6 +762,7 @@ def make_n_policy(travel_graph):
 
             if "__interrupt__" in delta:
                 intr = (delta["__interrupt__"] or [None])[0]
+                question = ""
                 if intr:
                     value = getattr(intr, "value", intr)
                     if isinstance(value, dict):
@@ -760,18 +770,19 @@ def make_n_policy(travel_graph):
                     elif isinstance(value, str):
                         question = value.strip()
 
-                return {
-                    "answer": question,
-                    "__interrupt__": delta["__interrupt__"],
-                    "awaiting_policy": True,
-                    "policy_snapshot": delta,
-                    "policy_pdf_path": delta.get("policy_pdf_path") or "",
-                }
+                
+                    return {
+                        "answer": question,
+                        "__interrupt__": delta["__interrupt__"],
+                        "awaiting_policy_create": True,
+                        "policy_snapshot": delta,
+                        "policy_pdf_path": delta.get("policy_pdf_path") or "",
+                    }
 
         state["answer"] = get_last_message(delta, role="assistant") or "Your travel insurance policy request has been processed."
         state["policy_pdf_path"] = delta.get("policy_pdf_path")
-        state["awaiting_policy"] = False  
-        state["policy_snapshot"] = {}          
+        state["awaiting_policy_create"] = False
+        state["policy_snapshot"] = {}
         return state
     return n_policy
 
@@ -841,7 +852,8 @@ def get_agent_graph(
                 ├─ "insurance" → retrieve → maybe_clarify → build_prompt → generate → guardrails_out → END
                 ├─ "basic"     → basic → guardrails_out → END
                 ├─ "claim"     → claim → guardrails_out → END
-                └─ "policy"    → policy → guardrails_out → END
+                └─ "policy"        → retrieve → maybe_clarify → build_prompt → generate → guardrails_out → END
+                └─ "policy_create" → policy_create → guardrails_out → END
 
     Checkpointing:
         - Uses an in-memory checkpointer (MemorySaver). Your app manages session IDs.
@@ -872,7 +884,7 @@ def get_agent_graph(
     
     # Policy subgraph
     travel_graph = build_travel_graph()
-    builder.add_node("policy", make_n_policy(travel_graph))
+    builder.add_node("policy_create", make_n_policy(travel_graph))
 
     # RAG pipeline
     builder.add_node("retrieve", n_retrieve)
@@ -886,8 +898,8 @@ def get_agent_graph(
     
     def _route_after_prepare(state: AgentState) -> str:
         """Conditional edge after prepare."""
-        if state.get("awaiting_policy"):
-            return "policy"
+        if state.get("awaiting_policy_create"):
+            return "policy_create"
         return "guardrails_in" 
 
     builder.add_conditional_edges("prepare", _route_after_prepare)
@@ -906,7 +918,9 @@ def get_agent_graph(
         if direction == "claim":
             return "claim"
         if direction == "policy":
-            return "policy"
+            return "retrieve"
+        if direction == "policy_create":
+            return "policy_create" #only subgraph left
         # Default and "insurance"
         return "retrieve"
 
@@ -921,7 +935,7 @@ def get_agent_graph(
     builder.add_edge("generate", "guardrails_out")
     builder.add_edge("basic", "guardrails_out")
     builder.add_edge("claim", "guardrails_out")
-    builder.add_edge("policy", END)
+    builder.add_edge("policy_create", "guardrails_out")
     builder.add_edge("guardrails_out", END)
 
     # Compile with memory-only checkpointer
