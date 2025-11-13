@@ -757,7 +757,7 @@ def make_n_claim(claims_graph):
         state["show_references"] = bool(delta.get("context_chunks", []))
         state["awaiting_claim"] = False
         state["claim_snapshot"] = {}
-        logger_info.info(f"Context chunks: {state["context_chunks"]}")
+        logger_info.info(f"Context chunks: {state['context_chunks']}")
 
         return state
 
