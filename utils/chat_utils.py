@@ -248,7 +248,7 @@ def run_chat(
     # Compose system prompt with extra instructions for function calling
     system_prompt_extra_guide = (
         system_prompt
-        + "If the user asks about an insurance policy, always use the get_policy_details function and extract the policy_id from the user's message (e.g., POL-0004). "
+        + "If the user asks about an insurance policy, containing the code identifier POL, in that case, always use the get_policy_details function and extract the policy_id from the user's message (e.g., POL-0004). Otherwise, if the POL identifier is missing do not call the function. "
         + "After calling the function, always explain the result to the user in a clear sentence."
     )
     try:
