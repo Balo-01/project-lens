@@ -1,0 +1,220 @@
+import os
+import smtplib
+import textwrap
+from email.mime.text import MIMEText
+import random
+from typing import List, Dict, Any
+
+from langchain_openai import ChatOpenAI
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+
+from config.config import ModelConfig, TravelAgentConfig
+
+from utils.logging_setup import get_loggers
+from config.config import LoggerConfig
+from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
+
+info_logger, error_logger = get_loggers(LoggerConfig())
+
+
+STRICT_LLM = ChatOpenAI(
+    model=ModelConfig.MODEL,
+    temperature= TravelAgentConfig.STRICT_LLM_TEMPERATURE
+)
+
+CREATIVE_LLM = ChatOpenAI(
+    model=ModelConfig.MODEL,
+    temperature= TravelAgentConfig.QUESTION_LLM_TEMPERATURE
+)
+
+CLAIM_JSON = os.path.join(TravelAgentConfig.CLAIMS_DIR, "claims_records.json")
+
+def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Shape a raw retriever chunk into the structure expected by coverage_answer.py.
+
+    Output keys:
+      - content: str
+      - document_source: str
+      - chunk_id: int | str
+      - chunk_metadata: {"page": int}
+      - cosine_score: float
+      - ensemble_score: float
+    """
+    out: Dict[str, Any] = {}
+
+    # content
+    content = c.get("content") or c.get("page_content") or c.get("text") or ""
+    out["content"] = str(content)
+
+    md = c.get("metadata") or {}
+
+    # document_source
+    doc_src = c.get("document_source") or md.get("document_source") or md.get("source")
+    if doc_src is not None:
+        out["document_source"] = str(doc_src)
+
+    # chunk_id
+    cid = c.get("chunk_id") or md.get("chunk_id") or c.get("id") or md.get("id")
+    if cid is not None:
+        try:
+            out["chunk_id"] = int(cid) if str(cid).isdigit() else str(cid)
+        except Exception:
+            out["chunk_id"] = str(cid)
+
+    # chunk_metadata.page
+    page = (c.get("chunk_metadata") or {}).get("page")
+    if page is None:
+        page = md.get("page")
+    if page is not None:
+        try:
+            page = int(page)
+        except Exception:
+            pass
+        out["chunk_metadata"] = {"page": page}
+
+    # cosine_score
+    cos = c.get("cosine_score")
+    if cos is None:
+        cos = md.get("cosine_score") or c.get("score")
+    if cos is not None:
+        try:
+            out["cosine_score"] = float(cos)
+        except Exception:
+            pass
+
+    # ensemble_score (optional)
+    ens = c.get("ensemble_score") or md.get("ensemble_score")
+    if ens is not None:
+        try:
+            out["ensemble_score"] = float(ens)
+        except Exception:
+            pass
+
+    return out
+
+
+def _pack_chunks(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Map a list of raw chunks to a JSON-safe list of chunk dictionaries.
+
+    Args:
+        chunks: List of raw chunk dictionaries from the retriever.
+    """
+    return [_pack_chunk(c) for c in chunks]
+
+def get_system_prompt_for_persona(persona: str) -> str:
+    """
+    Dynamically generate the system prompt based on the current persona.
+    Personas: broker | policyholder | prospect (default)
+    """
+    persona = (persona or "policyholder").strip().lower()
+
+    if persona == "broker":
+        return generate_system_prompt(
+            Persona.BROKER,
+            Tone.BROKER_USER_TONE,
+            Domain.INSURANCE_DOMAIN_PROMPT,
+        )
+
+    if persona == "policyholder":
+        return generate_system_prompt(
+            Persona.POLICYHOLDER,
+            Tone.POLICYHOLDER_USER_TONE,
+            Domain.INSURANCE_DOMAIN_PROMPT,
+        )
+
+    # fallback
+    return generate_system_prompt(
+        Persona.PROSPECT,
+        Tone.PROSPECT_USER_TONE,
+        Domain.INSURANCE_DOMAIN_PROMPT,
+    )
+
+def send_email(confidence: float, interaction_validity: str) -> None:
+    """
+    Sends an email alert to a random human agent when a fraudulent claim is detected.
+    Returns a confirmation message.
+    """
+    agent_emails = os.getenv("AGENT_EMAILS")
+    if not agent_emails:
+        info_logger.info("No agent email addresses configured.")
+
+    recipients = [e.strip() for e in agent_emails.split(",") if e.strip()]
+    target_email = random.choice(recipients)
+
+    subject = "Revision required – Fraudulent situation detected"
+    body = (
+        f"Fraudulent interaction detected by ProjectLens chatbot.\n\n"
+        f"Interaction validity: {interaction_validity}\n"
+        f"Confidence score: {confidence}\n\n"
+        f"Please review the conversation immediately."
+    )
+
+    msg = MIMEText(body)
+    msg["Subject"] = subject
+    msg["From"] = os.getenv("EMAIL_USER")
+    msg["To"] = target_email
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(os.getenv("EMAIL_USER"), os.getenv("EMAIL_PASS"))
+            server.send_message(msg)
+        info_logger.info(f"Email sent to {target_email} regarding fraudulent session.")
+    except Exception as e:
+        error_logger.error(f"Failed to send email: {e}")
+
+
+def generate_claim_pdf(claim: Dict) -> str:
+    """
+    Generates an in-memory PDF for a claim and returns a base64 download link.
+    """
+    claim_id = claim.get("claim_id")
+    os.makedirs(TravelAgentConfig.CLAIMS_DIR, exist_ok=True)
+    pdf_path = os.path.join(TravelAgentConfig.CLAIMS_DIR, f"{claim_id}.pdf")
+
+    c = canvas.Canvas(pdf_path, pagesize=A4)
+    width, height = A4
+    y = height - 50
+
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(50, y, f"Claim Summary Report - {claim.get('claim_id', 'Unknown')}")
+    y -= 40
+
+    c.setFont("Helvetica", 12)
+    for k, v in claim.items():
+        if k == "client_contact" and (v is None or str(v).lower() == "none" or str(v).strip() == ""):
+            continue
+
+            # 💬 Label formatting (turn _ into spaces and capitalize)
+        label = k.replace('_', ' ').title() + ":"
+
+        # ✨ Pretty format for loss_type (turn underscores into spaces)
+        if k == "loss_type":
+            v = str(v).replace("_", " ")
+
+        if k in ["loss_description", "docs_required"]:
+            c.drawString(50, y, label)
+            y -= 20
+            wrapped_lines = textwrap.wrap(str(v), width=90)
+            for line in wrapped_lines:
+                c.drawString(70, y, line)
+                y -= 15
+            continue
+
+        # 🧠 Detect the Expected Timeline field and draw it multiline
+        if k in ["contact_info", "client_contact", "expected_timeline"]:
+            c.drawString(50, y, label)
+            y -= 20
+            for line in v.split(","):
+                c.drawString(70, y, f"- {line.strip()}")
+                y -= 20
+            continue  # ✅ skip normal one-line drawing
+
+        # everything else stays one-line
+        c.drawString(50, y, f"{label} {v}")
+        y -= 20
+    c.save()
+
+    info_logger.info(f"Generated claim PDF at {pdf_path}")
+    return os.path.abspath(pdf_path)
