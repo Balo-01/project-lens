@@ -45,7 +45,23 @@ from config.config import LoggerConfig, ModelConfig, TravelAgentConfig
 instrument_openai_client()
 
 info_logger, error_logger = get_loggers(LoggerConfig())
+class AgentFallbackError(Exception):
+    """Raised when the upstream LLM returns a fallback/no-answer we want to treat as an error."""
+    pass
 
+def _is_fallback_text(text: str) -> bool:
+    if not text:
+        return False
+    t = text.lower()
+    signals = [
+        "i'm really sorry",
+        "i cannot provide",
+        "i can't provide",
+        "i'm sorry",
+        "can't provide specific policy",
+        "can't provide specific policy statuses",
+    ]
+    return any(s in t for s in signals)
 
 class LoggedTool:
     """Thin wrapper that logs sync tool invocations via info_logger."""
@@ -74,6 +90,16 @@ class LoggedTool:
             self._name,
             _format_tool_value(result),
         )
+
+        # If the tool is the question LLM and returns a human-friendly fallback response,
+        # raise a specific exception so it surfaces as an error in the UI.
+        if self._name == "question_llm_structured":
+            text = getattr(result, "question_text", None) or str(result)
+            if _is_fallback_text(text):
+                info_logger.warning("[agent-tool-return] detected fallback text from %s: %s", self._name, text)
+                # raise to surface the error in the UI / top-level runner
+                raise AgentFallbackError()
+
         return result
 
 
