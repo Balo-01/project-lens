@@ -83,4 +83,5 @@ initial_state: TravelQAState = {
     "trace": {},
     "messages": [],
     "pending_field": None,
+    "policy_pdf_path": ""
 }
