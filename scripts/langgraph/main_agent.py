@@ -965,8 +965,8 @@ def get_agent_graph(
     
     def _route_after_prepare(state: AgentState) -> str:
         """Conditional edge after prepare."""
-        if state.get("awaiting_policy"):
-            return "policy"
+        if state.get("awaiting_policy_create"):
+            return "policy_create"
         elif state.get("awaiting_claim"):
             return "claim"
         return "guardrails_in" 
