@@ -23,6 +23,9 @@ models/*.json
 models/deberta_v3_base_fraud_classifier/*.json
 models/deberta_v3_base_fraud_classifier/*.model
 models/deberta_v3_base_fraud_classifier/*.h5
+models/model_4topic/*.json
+models/model_4topic/*.model
+models/model_4topic/*.h5
 
 # Allow .gitkeep in that subfolder
 !models/**/
