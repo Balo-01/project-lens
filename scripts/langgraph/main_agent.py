@@ -48,6 +48,8 @@ from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_trav
 from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
 from scripts.langgraph.travel_policy_agent.utils import get_last_message
 
+from scripts.langgraph.travel_claims_agent.graphs import claims_graph
+
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
@@ -132,6 +134,12 @@ class AgentState(TypedDict, total=False):
     thread_id: Optional[str]
     policy_snapshot: Dict[str, Any]
     policy_pdf_path: Optional[str]
+
+    # Claim subgraph state
+    awaiting_claim: bool
+    claim_snapshot: Dict[str, Any]
+    claim_pdf_path: Optional[str]
+
 
 # ======================== Prompts ========================
 
@@ -526,6 +534,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
     # Clear any stale policy PDF path
     if state.get("policy_pdf_path"):
         state["policy_pdf_path"] = ""
+
+    if direction == "claim":
+        state["awaiting_claim"] = True
         
     return state
 
@@ -684,25 +695,79 @@ def n_basic(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def n_claim(state: AgentState) -> AgentState:
-    """Placeholder node for a future Claim workflow.
-
-    Current behavior:
-        - Acknowledge claim-related message and stop.
-        - Disables references.
-
-    Args:
-        state: Current agent state.
-
-    Returns:
-        AgentState: Updated state with placeholder `answer`.
+def make_n_claim(claims_graph):
     """
-    state["answer"] = (
-        state.get("supervisor_answer")
-        or "Understood — this is a claim-related request. (Claim flow coming soon.)"
-    )
-    state["show_references"] = False
-    return state
+    Node factory for the claims (FNOL + Status) subgraph.
+    Supports human-in-the-loop (interrupt) and persona awareness.
+    """
+    def n_claim(state: AgentState) -> AgentState:
+        thread_id = state.get("thread_id") or "default"
+        persona_val = (state.get("persona") or "policyholder").strip().lower()
+        cfg = {"configurable": {"thread_id": thread_id}}
+
+        # --- initial invoke ---
+        if not state.get("claim_snapshot"):
+            # inject persona for broker/policyholder handling
+            inner_state = {
+                "messages": state.get("history", []),
+                "persona": [persona_val],
+                "context_chunks": [],
+            }
+            delta = claims_graph.invoke(inner_state, cfg)
+
+            # --- check for HITL interrupt ---
+            if "__interrupt__" in delta:
+                intr = (delta["__interrupt__"] or [None])[0]
+                value = getattr(intr, "value", intr)
+                question = (value.get("question") if isinstance(value, dict)
+                            else str(value))
+
+                return {
+                    "answer": question,
+                    "__interrupt__": delta["__interrupt__"],
+                    "awaiting_claim": True,
+                    "claim_snapshot": delta,
+                    "context_chunks": delta.get("context_chunks", []),
+                    "rag_found": bool(delta.get("context_chunks", [])),
+                    "show_references": bool(delta.get("context_chunks", [])),
+                }
+        else:
+            # --- resume path ---
+            user_input = state.get("user_input") or ""
+            new_persona = (state.get("persona") or "policyholder").strip().lower()
+            delta = claims_graph.invoke(
+                Command(resume={"user_input":user_input, "persona": new_persona}),
+                config=cfg
+            )
+
+            if "__interrupt__" in delta:
+                intr = (delta["__interrupt__"] or [None])[0]
+                value = getattr(intr, "value", intr)
+                question = (value.get("question") if isinstance(value, dict)
+                            else str(value))
+
+                return {
+                    "answer": question,
+                    "__interrupt__": delta["__interrupt__"],
+                    "awaiting_claim": True,
+                    "claim_snapshot": delta,
+                    "context_chunks": delta.get("context_chunks", []),
+                    "rag_found": bool(delta.get("context_chunks", [])),
+                    "show_references": bool(delta.get("context_chunks", [])),
+                }
+
+        # --- normal completion ---
+        state["answer"] = get_last_message(delta, role="assistant") or "Your claim has been processed."
+        state["context_chunks"] = delta.get("context_chunks", [])
+        state["rag_found"] = bool(delta.get("context_chunks", []))
+        state["show_references"] = bool(delta.get("context_chunks", []))
+        state["awaiting_claim"] = False
+        state["claim_snapshot"] = {}
+        logger_info.info(f"Context chunks: {state['context_chunks']}")
+
+        return state
+
+    return n_claim
 
 
 def make_n_policy(travel_graph):
@@ -754,7 +819,7 @@ def make_n_policy(travel_graph):
             new_persona = (state.get("persona") or "policyholder").strip().lower()
             
             user_input = state.get("user_input") or ""
-            
+
             delta = travel_graph.invoke(
                 Command(resume=user_input, update={"persona": new_persona}),
                 config=cfg
@@ -880,11 +945,13 @@ def get_agent_graph(
     # Supervisor + branches
     builder.add_node("supervisor", lambda s: n_supervisor(s, models))
     builder.add_node("basic", lambda s: n_basic(s, models))
-    builder.add_node("claim", n_claim)
-    
+
     # Policy subgraph
     travel_graph = build_travel_graph()
     builder.add_node("policy_create", make_n_policy(travel_graph))
+
+    # Claims subgraph
+    builder.add_node("claim", make_n_claim(claims_graph))
 
     # RAG pipeline
     builder.add_node("retrieve", n_retrieve)
@@ -900,6 +967,8 @@ def get_agent_graph(
         """Conditional edge after prepare."""
         if state.get("awaiting_policy_create"):
             return "policy_create"
+        elif state.get("awaiting_claim"):
+            return "claim"
         return "guardrails_in" 
 
     builder.add_conditional_edges("prepare", _route_after_prepare)
@@ -935,7 +1004,7 @@ def get_agent_graph(
     builder.add_edge("generate", "guardrails_out")
     builder.add_edge("basic", "guardrails_out")
     builder.add_edge("claim", "guardrails_out")
-    builder.add_edge("policy_create", "guardrails_out")
+    builder.add_edge("policy_create", END)
     builder.add_edge("guardrails_out", END)
 
     # Compile with memory-only checkpointer

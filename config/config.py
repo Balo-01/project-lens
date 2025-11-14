@@ -181,6 +181,7 @@ class TravelAgentConfig:
     FOOTER_Y    = 14
     
     OUT_DIR = "./out_policies"
+    CLAIMS_DIR = "./data/claims"
     FONT = "Helvetica"
     FONT_BOLD = "Helvetica-Bold"
     DISCLAIMER = "Indicative, non-binding. Final premium subject to underwriting and terms."    
