@@ -33,7 +33,7 @@ def fraud_router(state: Union[FNOLSubgraphState, StatusSubgraphState]):
     validity = state.get("interaction_validity")
     if validity == "false":
         return "escalate_to_human"
-    elif "fnol_data" in state:
+    elif hasattr(state, "fnol_data"):
         return "create_claim_node"
     else:
         return "summarize_status_agent"
