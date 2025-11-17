@@ -48,8 +48,7 @@ from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_trav
 from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
 from scripts.langgraph.travel_policy_agent.utils import get_last_message
 
-from scripts.langgraph.travel_claims_agent.graphs import claims_graph as _claims_graph
-from scripts.langgraph.travel_claims_agent.nodes import wrap_claims_tool
+from scripts.langgraph.travel_claims_agent.graphs import claims_graph
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -951,11 +950,8 @@ def get_agent_graph(
     travel_graph = build_travel_graph()
     builder.add_node("policy_create", make_n_policy(travel_graph))
 
-    wrapped_claims_graph = wrap_claims_tool(_claims_graph, "travel_claims_graph", tag="agent-tool")
-
     # Claims subgraph
-    #builder.add_node("claim", make_n_claim(claims_graph))
-    builder.add_node("claim", make_n_claim(wrapped_claims_graph))
+    builder.add_node("claim", make_n_claim(claims_graph))
 
     # RAG pipeline
     builder.add_node("retrieve", n_retrieve)

@@ -7,8 +7,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Union
 import re
-import functools
-import time
 
 from langchain_core.messages import HumanMessage
 from langchain.prompts import PromptTemplate
@@ -30,153 +28,6 @@ from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 
 info_logger, error_logger = get_loggers(LoggerConfig())
-
-try:
-    from langchain_core.runnables import Runnable
-except Exception:
-    Runnable = tuple()  # fallback if not installed or import fails
-
-def _is_runnable(obj) -> bool:
-    """Return True if the object is a LangChain Runnable (used in chains)."""
-    try:
-        return isinstance(obj, Runnable)
-    except Exception:
-        return False
-
-def _supports_invoke(obj) -> bool:
-    """Return True if object exposes LangChain/LangGraph invoke-style APIs."""
-    return callable(getattr(obj, "invoke", None)) or callable(getattr(obj, "ainvoke", None))
-
-def wrap_claims_tool(tool, name: str, tag: str = "agent-tool"):
-    """Wrap tools/graphs with logger unless they're already wrapped or are pure Runnables."""
-    if tool is None or getattr(tool, "__claims_logger__", False):
-        return tool
-    if _supports_invoke(tool):
-        return ClaimsAgentToolLogger(tool, name, tag=tag)
-    return tool
-
-
-
-class ClaimsAgentToolLogger:
-    """
-    Logging wrapper for agent tools using info_logger/error_logger, for travel_claims_agent.
-
-    This class wraps agent tools (such as LLMs or chains) and logs every call, return, and error
-    using the provided info_logger and error_logger. It is designed to help trace and debug tool
-    invocations, including arguments, results, and exceptions, with sensitive information masked.
-    The log entries are tagged for easy filtering in log files.
-    """
-
-    __claims_logger__ = True
-
-    def __init__(self, tool, tool_name: str, tag: str = "agent-tool"):
-        self._tool = tool  # The wrapped tool (LLM, chain, etc.)
-        self._tool_name = tool_name  # Name for logging context
-        self._tag = tag  # Log tag for filtering (default: 'agent-tool')
-
-    @staticmethod
-    def _safe_repr(val, limit=300):
-        """
-        Safely represent values for logging, masking emails, phone numbers, and IDs.
-        Truncates long output for readability and privacy.
-        """
-        try:
-            txt = repr(val)
-        except Exception as exc:
-            txt = f"<unrepresentable: {type(val).__name__}: {exc}>"
-        # Mask sensitive info
-        txt = re.sub(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '***@***', txt)
-        txt = re.sub(r'\+?\d[\d\-\s]{6,}\d', '***', txt)
-        txt = re.sub(r'(?i)(policy[_\s-]?id\s*[:=]?\s*)(\w+)', r'\1***', txt)
-        txt = re.sub(r'(?i)(claim[_\s-]?id\s*[:=]?\s*)(\w+)', r'\1***', txt)
-        if len(txt) > limit:
-            txt = txt[:limit] + "...(truncated)"
-        return txt
-
-    def _log_call(self, method, args, kwargs):
-        """
-        Log the invocation of a tool method, including arguments (masked).
-        Example log: [agent-tool-call] STRICT_LLM.invoke args=(...) kwargs={...}
-        """
-        info_logger.info(
-            f"[{self._tag}-call] {self._tool_name}.{method} "
-            f"args={self._safe_repr(args)} kwargs={self._safe_repr(kwargs)}"
-        )
-
-    def _log_return(self, method, result, dur_ms):
-        """
-        Log the return value of a tool method, including duration and masked result.
-        Example log: [agent-tool-return] STRICT_LLM.invoke duration_ms=123 -> {...}
-        """
-        info_logger.info(
-            f"[{self._tag}-return] {self._tool_name}.{method} "
-            f"duration_ms={dur_ms} -> {self._safe_repr(result)}"
-        )
-
-    def _log_error(self, method, exc, dur_ms):
-        """
-        Log an error raised by a tool method, including exception info and duration.
-        Example log: [agent-tool-error] STRICT_LLM.invoke duration_ms=123 raised Exception(...)
-        """
-        error_logger.error(
-            f"[{self._tag}-error] {self._tool_name}.{method} "
-            f"duration_ms={dur_ms} raised {exc}",
-            exc_info=True
-        )
-
-    # Auto-wrap any callable attribute that RETURNS a runnable (e.g., with_structured_output)
-    def __getattr__(self, attr):
-        """
-        Intercept attribute access. If the attribute is a callable, wrap it to log calls/returns/errors.
-        If the callable returns a Runnable, do not wrap further. Propagate the log tag for nested tools.
-        """
-        target_attr = getattr(self._tool, attr)
-        if not callable(target_attr):
-            return target_attr
-
-        @functools.wraps(target_attr)
-        def _wrapped(*args, **kwargs):
-            out = target_attr(*args, **kwargs)
-            # If the method returns a Runnable, DO NOT wrap it
-            if _is_runnable(out):
-                return out
-            if _supports_invoke(out) and not getattr(out, "__claims_logger__", False):
-                # propagate the tag for nested tools
-                return ClaimsAgentToolLogger(out, f"{self._tool_name}.{attr}", tag=self._tag)
-            return out
-        return _wrapped
-
-    # ------------ sync APIs ------------
-    def invoke(self, *args, **kwargs):
-        """
-        Synchronous invoke method. Logs call, return, and error with timing.
-        """
-        method = "invoke"
-        self._log_call(method, args, kwargs)
-        t0 = time.perf_counter()
-        try:
-            result = self._tool.invoke(*args, **kwargs)
-            self._log_return(method, result, int((time.perf_counter() - t0) * 1000))
-            return result
-        except Exception as exc:
-            self._log_error(method, exc, int((time.perf_counter() - t0) * 1000))
-            raise
-
-    # ------------ async APIs ------------
-    async def ainvoke(self, *args, **kwargs):
-        """
-        Asynchronous invoke method. Logs call, return, and error with timing.
-        """
-        method = "ainvoke"
-        self._log_call(method, args, kwargs)
-        t0 = time.perf_counter()
-        try:
-            result = await self._tool.ainvoke(*args, **kwargs)
-            self._log_return(method, result, int((time.perf_counter() - t0) * 1000))
-            return result
-        except Exception as exc:
-            self._log_error(method, exc, int((time.perf_counter() - t0) * 1000))
-            raise
 
 
 def extract_fnol_fields_agent(state: FNOLSubgraphState):
@@ -226,6 +77,7 @@ def extract_fnol_fields_agent(state: FNOLSubgraphState):
     for key, value in result.model_dump().items():
         if value:
             setattr(data, key, value)
+
     return {"fnol_data": data}
 
 
@@ -340,8 +192,6 @@ def verify_policy_node(state: FNOLSubgraphState):
     policy_id = state.get("fnol_data").policy_id
     loss_date = state.get("fnol_data").loss_date
     email = state.get("fnol_data").contact_email.strip().lower()
-    
-
 
     if not os.path.exists(TravelAgentConfig.OUT_DIR):
         return {
