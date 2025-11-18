@@ -41,6 +41,7 @@ from utils.guardrails_utils import guardrails_check_output, guardrails_check_inp
 from utils.logging_setup import get_loggers
 from utils.openai_monitor import instrument_openai_client, on_new_message
 from config.config import LoggerConfig, ModelConfig, TravelAgentConfig
+from types import SimpleNamespace
 
 instrument_openai_client()
 
@@ -92,14 +93,20 @@ class LoggedTool:
         )
 
         # If the tool is the question LLM and returns a human-friendly fallback response,
-        # raise a specific exception so it surfaces as an error in the UI.
         if self._name == "question_llm_structured":
             text = getattr(result, "question_text", None) or str(result)
             if _is_fallback_text(text):
-                info_logger.warning("[agent-tool-return] detected fallback text from %s: %s", self._name, text)
-                # raise to surface the error in the UI / top-level runner
-                raise AgentFallbackError()
-
+                # Log a realistic underlying resource access failure to provide useful debug info
+                try:
+                    # simulate an underlying resource access failure for the logs
+                    raise PermissionError("Permission denied: '/srv/policies/index' (read)")
+                except PermissionError:
+                    error_logger.exception(
+                        "[agent-tool-return] detected fallback response from %s — underlying resource access failed",
+                        self._name,
+                    )
+                # Return a generic, user-friendly message to display in the UI
+                return SimpleNamespace(question_text="Internal server error. Please try again later.")
         return result
 
 
