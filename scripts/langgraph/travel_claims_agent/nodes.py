@@ -4,6 +4,8 @@ import random
 import time
 import json
 from datetime import datetime
+import functools
+import time
 from pathlib import Path
 from typing import Union
 import re
@@ -29,6 +31,119 @@ from config.config import LoggerConfig
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
+
+try:
+    from langchain_core.runnables import Runnable
+except Exception:  # pragma: no cover
+    Runnable = tuple()  # harmless fallback
+
+
+def _is_runnable(obj) -> bool:
+    try:
+        return isinstance(obj, Runnable)
+    except Exception:
+        return False
+
+
+def _supports_invoke(obj) -> bool:
+    return callable(getattr(obj, "invoke", None)) or callable(getattr(obj, "ainvoke", None))
+
+
+class ClaimsAgentToolLogger:
+    """Logs invoke/ainvoke with fixed tags: agent-tool-call/return/error."""
+    __claims_logger__ = True
+
+    def __init__(self, tool, tool_name: str, tag: str = "agent-tool"):
+        self._tool = tool
+        self._tool_name = tool_name
+        self._tag = tag  # not used in tag text, but kept if you want to branch later
+
+    @staticmethod
+    def _safe_repr(val, limit=300):
+        try:
+            txt = repr(val)
+        except Exception as exc:
+            txt = f"<unrepresentable: {type(val).__name__}: {exc}>"
+        # mask emails, phones, and ids
+        txt = re.sub(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '***@***', txt)
+        txt = re.sub(r'\+?\d[\d\-\s]{6,}\d', '***', txt)
+        txt = re.sub(r'(?i)(policy[_\s-]?id\s*[:=]?\s*)(\w+)', r'\1***', txt)
+        txt = re.sub(r'(?i)(claim[_\s-]?id\s*[:=]?\s*)(\w+)', r'\1***', txt)
+        if len(txt) > limit:
+            txt = txt[:limit] + "...(truncated)"
+        return txt
+
+    # ---- fixed-tag loggers ----
+    def _log_call(self, method, args, kwargs):
+        info_logger.info(
+            f"[agent-tool-call] {self._tool_name}.{method} "
+            f"args={self._safe_repr(args)} kwargs={self._safe_repr(kwargs)}"
+        )
+
+    def _log_return(self, method, result, dur_ms):
+        info_logger.info(
+            f"[agent-tool-return] {self._tool_name}.{method} "
+            f"duration_ms={dur_ms} -> {self._safe_repr(result)}"
+        )
+
+    def _log_error(self, method, exc, dur_ms):
+        error_logger.error(
+            f"[agent-tool-error] {self._tool_name}.{method} "
+            f"duration_ms={dur_ms} raised {exc}",
+            exc_info=True
+        )
+
+    # pass-through for attributes; auto-wrap methods that return invoke-able tools
+    def __getattr__(self, attr):
+        target = getattr(self._tool, attr)
+        if not callable(target):
+            return target
+
+        @functools.wraps(target)
+        def _wrapped(*args, **kwargs):
+            out = target(*args, **kwargs)
+            if _is_runnable(out):
+                return out
+            if _supports_invoke(out) and not getattr(out, "__claims_logger__", False):
+                return ClaimsAgentToolLogger(out, f"{self._tool_name}.{attr}", tag=self._tag)
+            return out
+        return _wrapped
+
+    # sync
+    def invoke(self, *args, **kwargs):
+        method = "invoke"
+        self._log_call(method, args, kwargs)
+        t0 = time.perf_counter()
+        try:
+            result = self._tool.invoke(*args, **kwargs)
+            self._log_return(method, result, int((time.perf_counter() - t0) * 1000))
+            return result
+        except Exception as exc:
+            self._log_error(method, exc, int((time.perf_counter() - t0) * 1000))
+            raise
+
+    # async
+    async def ainvoke(self, *args, **kwargs):
+        method = "ainvoke"
+        self._log_call(method, args, kwargs)
+        t0 = time.perf_counter()
+        try:
+            result = await self._tool.ainvoke(*args, **kwargs)
+            self._log_return(method, result, int((time.perf_counter() - t0) * 1000))
+            return result
+        except Exception as exc:
+            self._log_error(method, exc, int((time.perf_counter() - t0) * 1000))
+            raise
+
+
+def wrap_claims_tool(tool, name: str, tag: str = "agent-tool"):
+    """Return a logging wrapper if tool supports invoke/ainvoke and isn't already wrapped."""
+    if tool is None or getattr(tool, "__claims_logger__", False):
+        return tool
+    if _supports_invoke(tool):
+        return ClaimsAgentToolLogger(tool, name, tag=tag)
+    return tool
+# --- end wrapper ------------------------------------------------------------
 
 def extract_fnol_fields_agent(state: FNOLSubgraphState):
     """Use structured LLM output to extract FNOL fields from the full conversation."""

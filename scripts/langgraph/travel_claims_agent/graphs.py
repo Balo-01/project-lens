@@ -8,7 +8,7 @@ from scripts.langgraph.travel_claims_agent.nodes import extract_fnol_fields_agen
     ask_missing_fnol_fields_agent, ask_user, verify_policy_node, fraud_classifier_node, create_claim_node, \
     summarize_fnol_agent, escalate_to_human, analyze_cancel_intent_agent, analyze_clarification_agent, \
     collect_status_fields_agent, ask_missing_status_fields_agent, verify_claim_node, verify_user_identity_node, \
-    summarize_status_agent, provide_clarification_agent
+    summarize_status_agent, provide_clarification_agent, wrap_claims_tool
 from scripts.langgraph.travel_claims_agent.routers import fnol_router1, clarify_router, cancel_router, fnol_router2, \
     fraud_router, status_router1, status_router2, status_router3, retry_router
 from scripts.langgraph.travel_claims_agent.states import RouterState, FNOLSubgraphState, StatusSubgraphState
@@ -76,7 +76,7 @@ main_builder.add_node("route_intent_agent", route_intent_agent)
 main_builder.add_edge(START, "route_intent_agent")
 
 claims_graph = main_builder.compile(checkpointer=memory)
-
+claims_graph = wrap_claims_tool(claims_graph, "travel_claims_graph", tag="agent-tool")
 
 fnol_builder = StateGraph(FNOLSubgraphState)
 
@@ -131,7 +131,7 @@ fnol_builder.add_edge("summarize_fnol_agent", END)
 fnol_builder.add_edge("escalate_to_human", END)
 
 fnol_subgraph = fnol_builder.compile(checkpointer=memory)
-
+fnol_subgraph = wrap_claims_tool(fnol_subgraph, "fnol_subgraph", tag="agent-tool")
 
 status_builder = StateGraph(StatusSubgraphState)
 
@@ -142,6 +142,7 @@ status_builder.add_node("verify_claim_node", verify_claim_node)
 status_builder.add_node("verify_user_identity_node", verify_user_identity_node)
 status_builder.add_node("fraud_classifier_node", fraud_classifier_node)
 status_builder.add_node("summarize_status_agent", summarize_status_agent)
+status_builder.add_node("summarize_fnol_agent", summarize_fnol_agent)
 status_builder.add_node("escalate_to_human", escalate_to_human)
 status_builder.add_node("analyze_cancel_intent_agent", analyze_cancel_intent_agent)
 status_builder.add_node("analyze_clarification_agent", analyze_clarification_agent)
@@ -188,4 +189,5 @@ status_builder.add_conditional_edges(
 status_builder.add_edge("summarize_status_agent", END)
 status_builder.add_edge("escalate_to_human", END)
 
-status_builder = status_builder.compile(checkpointer=memory)
+status_subgraph = status_builder.compile(checkpointer=memory)
+status_subgraph = wrap_claims_tool(status_subgraph, "status_subgraph", tag="agent-tool")
