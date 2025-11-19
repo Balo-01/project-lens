@@ -61,7 +61,6 @@ numpy                     # Numerical computing
 scipy                     # Scientific computing
 scikit-learn              # Traditional ML algorithms
 deepeval                  # LLM evaluation and benchmarking
-tf-keras                  # Tf keras
 
 # ============================================================
 # Experimental & Graph-based LangChain Tools
@@ -72,3 +71,5 @@ langgraph                 # LangChain graph-based workflow orchestration
 # Visualization
 # ============================================================
 matplotlib                # Plotting and data visualization
+
+tf-keras    

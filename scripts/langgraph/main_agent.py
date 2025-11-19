@@ -496,6 +496,10 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
             else:
                 direction = "insurance"
         return {"answer": answer, "direction": direction}
+    
+    # Clear any stale policy PDF path
+    if state.get("policy_pdf_path"):
+        state["policy_pdf_path"] = ""
 
     # First pass classification
     result = _classify(state["sanitized_question"])
@@ -530,10 +534,6 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
     # Mark awaiting_policy if routed to policy subgraph
 
     state["awaiting_policy_create"] = (direction == "policy_create")
-
-    # Clear any stale policy PDF path
-    if state.get("policy_pdf_path"):
-        state["policy_pdf_path"] = ""
 
     if direction == "claim":
         state["awaiting_claim"] = True
