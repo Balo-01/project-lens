@@ -23,7 +23,7 @@ from utils.prompt_utils import Persona
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
 import json
-load_dotenv()
+load_dotenv(override=True)
 TOOLS = [
     {
         "type": "function",
