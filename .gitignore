@@ -35,3 +35,9 @@ models/model_4topic/*.h5
 
 # NER model cache
 ner_model_cache/
+
+# Local logs and debug outputs
+logs/*
+!logs/.gitkeep
+data/claims/*.pdf
+data/claims/claims_records.json
