@@ -20,65 +20,6 @@ info_logger, error_logger = get_loggers(LoggerConfig())
 
 memory = MemorySaver()
 
-def route_intent_agent(state: RouterState):
-    """
-    Use the LLM to determine if the user wants to:
-    - file a new claim (FNOL flow)
-    - check claim status (Status flow)
-    - or something else (fallback)
-    """
-    # Get the last human message
-    last_human = None
-    for msg in reversed(state.get("messages")):
-        if isinstance(msg, HumanMessage):
-            last_human = msg
-            break
-
-    user = last_human.content.strip() if last_human else ""
-
-    # Build intent classification prompt
-    prompt = PromptTemplate.from_template("""
-    You are ProjectLens, an insurance assistant.
-    The user may want to:
-    1. file or report a new insurance claim (FNOL flow)
-    2. check or verify an existing claim's status (STATUS flow)
-
-    User message:
-    "{user_text}"
-
-    Respond with ONE WORD ONLY:
-    - "FNOL" if they want to file or report a claim
-    - "STATUS" if they want to check an existing claim
-    """)
-
-    chain = prompt | STRICT_LLM
-    response = chain.invoke({"user_text": user})
-    intent = response.content.strip().upper()
-
-    if "FNOL" in intent:
-        info_logger.info(f"Routing to FNOL subgraph.")
-        new_state = FNOLSubgraphState(messages=state.get("messages"), persona=state.get("persona"), context_chunks=[])
-        result = fnol_subgraph.invoke(new_state)
-
-        return {"messages": result.get("messages", []), "context_chunks": result.get("context_chunks", [])}
-    else:
-        info_logger.info(f"Routing to STATUS subgraph.")
-        new_state = StatusSubgraphState(messages=state.get("messages"), persona=state.get("persona"), context_chunks=[])
-        result = status_builder.invoke(new_state)
-
-        return {"messages": result.get("messages", []), "context_chunks": result.get("context_chunks", [])}
-
-
-main_builder = StateGraph(RouterState)
-
-main_builder.add_node("route_intent_agent", route_intent_agent)
-
-main_builder.add_edge(START, "route_intent_agent")
-
-claims_graph = main_builder.compile(checkpointer=memory)
-# Wrap the compiled claims graph with logging for all agent-tool calls (traceability/debugging)
-claims_graph = wrap_claims_tool(claims_graph, "travel_claims_graph", tag="agent-tool")
-
 fnol_builder = StateGraph(FNOLSubgraphState)
 
 fnol_builder.add_node("extract_fnol_fields_agent", extract_fnol_fields_agent)
@@ -131,9 +72,7 @@ fnol_builder.add_edge("create_claim_node", "summarize_fnol_agent")
 fnol_builder.add_edge("summarize_fnol_agent", END)
 fnol_builder.add_edge("escalate_to_human", END)
 
-fnol_subgraph = fnol_builder.compile(checkpointer=memory)
-# Wrap the FNOL subgraph with logging for all agent-tool calls (traceability/debugging)
-fnol_subgraph = wrap_claims_tool(fnol_subgraph, "fnol_subgraph", tag="agent-tool")
+fnol_graph = fnol_builder.compile(checkpointer=MemorySaver())
 
 status_builder = StateGraph(StatusSubgraphState)
 
@@ -191,6 +130,77 @@ status_builder.add_conditional_edges(
 status_builder.add_edge("summarize_status_agent", END)
 status_builder.add_edge("escalate_to_human", END)
 
-status_subgraph = status_builder.compile(checkpointer=memory)
-# Wrap the status subgraph with logging for all agent-tool calls (traceability/debugging)
-status_subgraph = wrap_claims_tool(status_subgraph, "status_subgraph", tag="agent-tool")
+status_graph = status_builder.compile(checkpointer=MemorySaver())
+
+def route_intent_agent(state: RouterState):
+    """
+    Use the LLM to determine if the user wants to:
+    - file a new claim (FNOL flow)
+    - check claim status (Status flow)
+    - or something else (fallback)
+    """
+    # Get the last human message
+    last_human = None
+    for msg in reversed(state.get("messages")):
+        if isinstance(msg, HumanMessage):
+            last_human = msg
+            break
+
+    user = last_human.content.strip() if last_human else ""
+
+    # Build intent classification prompt
+    prompt = PromptTemplate.from_template("""
+    You are ProjectLens, an insurance assistant.
+    The user may want to:
+    1. file or report a new insurance claim (FNOL flow)
+    2. check or verify an existing claim's status (STATUS flow)
+
+    User message:
+    "{user_text}"
+
+    Respond with ONE WORD ONLY:
+    - "FNOL" if they want to file or report a claim
+    - "STATUS" if they want to check an existing claim
+    """)
+
+    chain = prompt | STRICT_LLM
+    response = chain.invoke({"user_text": user})
+    intent = response.content.strip().upper()
+
+    if intent == "FNOL":
+        info_logger.info("Routing to FNOL subgraph.")
+        new_state = FNOLSubgraphState(
+            messages=state.get("messages"),
+            persona=state.get("persona") or ["policyholder"],
+            context_chunks=state.get("context_chunks", []),
+        )
+        result = fnol_graph.invoke(new_state)
+        return {
+            "messages": result.get("messages", []),
+            "persona": result.get("persona", []),
+            "context_chunks": result.get("context_chunks", []),
+        }
+    else:
+        info_logger.info("Routing to STATUS subgraph.")
+        new_state = StatusSubgraphState(
+            messages=state.get("messages"),
+            persona=state.get("persona") or ["policyholder"],
+            context_chunks=state.get("context_chunks", []),
+        )
+        result = status_graph.invoke(new_state)
+        return {
+            "messages": result.get("messages", []),
+            "persona": result.get("persona", []),
+            "context_chunks": result.get("context_chunks", []),
+        }
+
+
+main_builder = StateGraph(RouterState)
+
+main_builder.add_node("route_intent_agent", route_intent_agent)
+
+main_builder.add_edge(START, "route_intent_agent")
+
+claims_graph = main_builder.compile(checkpointer=memory)
+# Wrap the compiled claims graph with logging for all agent-tool calls (traceability/debugging)
+claims_graph = wrap_claims_tool(claims_graph, "travel_claims_graph", tag="agent-tool")
