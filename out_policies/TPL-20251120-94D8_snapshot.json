@@ -1,0 +1,45 @@
+{
+  "policy_id": "TPL-20251120-94D8",
+  "timestamp": "2025-11-20 10:37:50",
+  "data": {
+    "gdpr_consent": true,
+    "contact_name": "Chloe Patel",
+    "contact_email": "chloe.patel@sample.io",
+    "contact_phone": "+91-98102-33754",
+    "trip_type": "Single",
+    "start_date": "2026-09-17",
+    "end_date": "2026-09-30",
+    "destination_region": "EU",
+    "traveller_ages": [
+      22,
+      67,
+      35,
+      75,
+      11,
+      6,
+      26,
+      31
+    ],
+    "add_on_extreme_sports": true,
+    "add_on_cancellation": true,
+    "add_on_baggage": true
+  },
+  "quote": {
+    "final": 218,
+    "base": 203.84,
+    "addons": 160.0,
+    "inputs": {
+      "trip_type": "Single",
+      "region": "EU",
+      "days": 14,
+      "annual_base": null,
+      "max_days_factor": null,
+      "age_factor_avg": 1.0437,
+      "age_factor_top": null,
+      "add_on_extreme_sports": true,
+      "add_on_cancellation": true,
+      "add_on_baggage": true
+    },
+    "policy_id": "TPL-20251120-94D8"
+  }
+}

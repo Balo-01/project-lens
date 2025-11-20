@@ -1,0 +1,45 @@
+{
+  "policy_id": "TPL-20251120-10B5",
+  "timestamp": "2025-11-20 10:42:30",
+  "data": {
+    "gdpr_consent": true,
+    "contact_name": "Alex Ionita",
+    "contact_email": "dumitru@gmail.com",
+    "contact_phone": "+40 753 412 391",
+    "trip_type": "Single",
+    "start_date": "2027-05-19",
+    "end_date": "2027-05-29",
+    "destination_region": "Worldwide",
+    "traveller_ages": [
+      16,
+      19,
+      40,
+      32,
+      55,
+      21,
+      25,
+      92
+    ],
+    "add_on_extreme_sports": true,
+    "add_on_cancellation": true,
+    "add_on_baggage": true
+  },
+  "quote": {
+    "final": 231,
+    "base": 215.69,
+    "addons": 160.0,
+    "inputs": {
+      "trip_type": "Single",
+      "region": "Worldwide",
+      "days": 11,
+      "annual_base": null,
+      "max_days_factor": null,
+      "age_factor_avg": 1.125,
+      "age_factor_top": null,
+      "add_on_extreme_sports": true,
+      "add_on_cancellation": true,
+      "add_on_baggage": true
+    },
+    "policy_id": "TPL-20251120-10B5"
+  }
+}

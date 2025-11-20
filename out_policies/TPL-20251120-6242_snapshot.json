@@ -1,0 +1,40 @@
+{
+  "policy_id": "TPL-20251120-6242",
+  "timestamp": "2025-11-20 10:25:03",
+  "data": {
+    "gdpr_consent": true,
+    "contact_name": "Sorin Herghelegiu",
+    "contact_email": "sorin.herghe@gmail.com",
+    "contact_phone": "+40 753 124 259",
+    "trip_type": "Single",
+    "start_date": "2025-11-20",
+    "end_date": "2025-11-27",
+    "destination_region": "EU",
+    "traveller_ages": [
+      17,
+      18,
+      24
+    ],
+    "add_on_extreme_sports": false,
+    "add_on_cancellation": true,
+    "add_on_baggage": true
+  },
+  "quote": {
+    "final": 129,
+    "base": 120.8,
+    "addons": 100.0,
+    "inputs": {
+      "trip_type": "Single",
+      "region": "EU",
+      "days": 8,
+      "annual_base": null,
+      "max_days_factor": null,
+      "age_factor_avg": 0.8667,
+      "age_factor_top": null,
+      "add_on_extreme_sports": false,
+      "add_on_cancellation": true,
+      "add_on_baggage": true
+    },
+    "policy_id": "TPL-20251120-6242"
+  }
+}

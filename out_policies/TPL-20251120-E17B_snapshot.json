@@ -1,0 +1,42 @@
+{
+  "policy_id": "TPL-20251120-E17B",
+  "timestamp": "2025-11-20 10:33:47",
+  "data": {
+    "gdpr_consent": true,
+    "contact_name": "Brandon Lee",
+    "contact_email": "brandon.lee@demo.org",
+    "contact_phone": "+44-7700-900532",
+    "trip_type": "Single",
+    "start_date": "2025-12-07",
+    "end_date": "2025-12-15",
+    "destination_region": "Worldwide",
+    "traveller_ages": [
+      23,
+      27,
+      32,
+      31,
+      28
+    ],
+    "add_on_extreme_sports": true,
+    "add_on_cancellation": true,
+    "add_on_baggage": true
+  },
+  "quote": {
+    "final": 215,
+    "base": 200.5,
+    "addons": 160.0,
+    "inputs": {
+      "trip_type": "Single",
+      "region": "Worldwide",
+      "days": 9,
+      "annual_base": null,
+      "max_days_factor": null,
+      "age_factor_avg": 1.0,
+      "age_factor_top": null,
+      "add_on_extreme_sports": true,
+      "add_on_cancellation": true,
+      "add_on_baggage": true
+    },
+    "policy_id": "TPL-20251120-E17B"
+  }
+}

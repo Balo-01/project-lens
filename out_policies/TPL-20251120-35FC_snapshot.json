@@ -1,0 +1,41 @@
+{
+  "policy_id": "TPL-20251120-35FC",
+  "timestamp": "2025-11-20 10:30:05",
+  "data": {
+    "gdpr_consent": true,
+    "contact_name": "Alice Romero",
+    "contact_email": "alice.romero@testmail.com",
+    "contact_phone": "+40 721 251 924",
+    "trip_type": "Single",
+    "start_date": "2026-11-19",
+    "end_date": "2026-11-23",
+    "destination_region": "Domestic",
+    "traveller_ages": [
+      22,
+      30,
+      37,
+      42
+    ],
+    "add_on_extreme_sports": false,
+    "add_on_cancellation": false,
+    "add_on_baggage": true
+  },
+  "quote": {
+    "final": 60,
+    "base": 50.0,
+    "addons": 40.0,
+    "inputs": {
+      "trip_type": "Single",
+      "region": "Domestic",
+      "days": 5,
+      "annual_base": null,
+      "max_days_factor": null,
+      "age_factor_avg": 1.0,
+      "age_factor_top": null,
+      "add_on_extreme_sports": false,
+      "add_on_cancellation": false,
+      "add_on_baggage": true
+    },
+    "policy_id": "TPL-20251120-35FC"
+  }
+}

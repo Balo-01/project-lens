@@ -1,0 +1,42 @@
+{
+  "policy_id": "TPL-20251120-6F33",
+  "timestamp": "2025-11-20 09:46:25",
+  "data": {
+    "gdpr_consent": true,
+    "contact_name": "Tudor",
+    "contact_email": "tudor.gheorghe@gmail.com",
+    "contact_phone": "+40 731 512 792",
+    "trip_type": "Single",
+    "start_date": "2025-12-12",
+    "end_date": "2025-12-18",
+    "destination_region": "EU",
+    "traveller_ages": [
+      12,
+      64,
+      23,
+      53,
+      21
+    ],
+    "add_on_extreme_sports": true,
+    "add_on_cancellation": false,
+    "add_on_baggage": true
+  },
+  "quote": {
+    "final": 129,
+    "base": 120.79,
+    "addons": 100.0,
+    "inputs": {
+      "trip_type": "Single",
+      "region": "EU",
+      "days": 7,
+      "annual_base": null,
+      "max_days_factor": null,
+      "age_factor_avg": 0.99,
+      "age_factor_top": null,
+      "add_on_extreme_sports": true,
+      "add_on_cancellation": false,
+      "add_on_baggage": true
+    },
+    "policy_id": "TPL-20251120-6F33"
+  }
+}
