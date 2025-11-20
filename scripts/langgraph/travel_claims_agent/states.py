@@ -82,6 +82,8 @@ class FNOLSubgraphState(BaseModel):
     claim_id: str = ""
     interaction_validity: str = ""
     confidence: float = 0.0
+    raw_per_turn: Optional[List[float]] = Field(default_factory=list)
+    routing_decision: Optional[str] = ""
     cancel_requested: bool = False
     retry: bool = False
 
@@ -113,6 +115,8 @@ class StatusSubgraphState(BaseModel):
     clarification_needed: bool = False
     interaction_validity: str = ""
     confidence: float = 0.0
+    raw_per_turn: Optional[List[float]] = Field(default_factory=list)
+    routing_decision: Optional[str] = ""
     cancel_requested: bool = False
     retry: bool = False
 

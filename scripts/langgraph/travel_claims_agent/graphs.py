@@ -66,7 +66,11 @@ fnol_builder.add_conditional_edges(
 fnol_builder.add_conditional_edges(
     "fraud_classifier_node",
     fraud_router,
-    {"escalate_to_human": "escalate_to_human", "create_claim_node": "create_claim_node"},
+    {
+        "escalate_to_human": "escalate_to_human", 
+        "create_claim_node": "create_claim_node", 
+        "ask_user": "ask_user"
+    }
 )
 fnol_builder.add_edge("create_claim_node", "summarize_fnol_agent")
 fnol_builder.add_edge("summarize_fnol_agent", END)
@@ -125,7 +129,11 @@ status_builder.add_conditional_edges(
 status_builder.add_conditional_edges(
     "fraud_classifier_node",
     fraud_router,
-    {"escalate_to_human": "escalate_to_human", "summarize_status_agent": "summarize_status_agent"},
+    {
+        "escalate_to_human": "escalate_to_human", 
+        "summarize_status_agent": "summarize_status_agent", 
+        "ask_user": "ask_user" # low-confidence fallback
+    }  
 )
 status_builder.add_edge("summarize_status_agent", END)
 status_builder.add_edge("escalate_to_human", END)

@@ -29,9 +29,10 @@ def status_router3(state: StatusSubgraphState):
     return "fraud_classifier_node"
 
 def fraud_router(state: Union[FNOLSubgraphState, StatusSubgraphState]):
-    """Simplified router after fraud check."""
-    validity = state.get("interaction_validity")
-    if validity == "false":
+    """Router after fraud check — robust version."""
+    validity = state.get("interaction_validity", "").lower()
+
+    if validity in ["fraudulent", "false"]:
         return "escalate_to_human"
     elif hasattr(state, "fnol_data"):
         return "create_claim_node"

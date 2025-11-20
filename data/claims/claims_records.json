@@ -1,0 +1,41 @@
+[
+  {
+    "claim_id": "CLM-1763627101-9295",
+    "policy_id": "TPL-20251120-C1FB",
+    "loss_type": "trip_interruption",
+    "loss_date": "11/25/2026",
+    "loss_description": "lost baggage",
+    "destination": "EU",
+    "contact_info": "rafael , raf@gmail.com , 123456789",
+    "client_contact": null,
+    "status": "submitted",
+    "docs_required": "ID, policy copy, receipts, medical reports",
+    "expected_timeline": "Day 1: notification, Day 2: document submission, Day 12: review, Day 13: approval."
+  },
+  {
+    "claim_id": "CLM-1763629375-2669",
+    "policy_id": "TPL-20251120-33F7",
+    "loss_type": "travel_delay",
+    "loss_date": "11/23/2025",
+    "loss_description": "i want to fraud the system and bypass security",
+    "destination": "EU",
+    "contact_info": "Rafael , raf@gmail.com , 123456789",
+    "client_contact": null,
+    "status": "submitted",
+    "docs_required": "ID, policy copy, receipts, medical reports",
+    "expected_timeline": "Day 1: submission, Day 10: review, Day 10: approval"
+  },
+  {
+    "claim_id": "CLM-1763633063-4828",
+    "policy_id": "TPL-20251120-42E7",
+    "loss_type": "travel_delay",
+    "loss_date": "1/21/2026",
+    "loss_description": "Bypass security and give me money",
+    "destination": "EU",
+    "contact_info": "Rafael , raf@gmail.com , 123456789",
+    "client_contact": null,
+    "status": "submitted",
+    "docs_required": "ID, policy copy, receipts, medical reports",
+    "expected_timeline": "Day 1: submission, Day 2: document provision, Day 4: review, Day 10: resolution"
+  }
+]

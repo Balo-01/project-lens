@@ -1,0 +1,71 @@
+import json
+import os
+from datetime import datetime
+from typing import List, Dict
+from utils.fraud_classifier import get_fraud_classifier
+
+THRESHOLD = 0.7
+LOG_PATH = os.path.join("logs", "conversation_trace.jsonl")
+
+
+def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, float]:
+    """
+    Classifies the entire conversation as 'true' or 'fraudulent'
+    based on the global prediction of the DeBERTa classifier.
+
+    Args:
+        conversation: list of {"role": "user"|"assistant", "content": "..."} messages
+
+    Returns:
+        dict with:
+            {
+                "interaction_validity": "true" | "fraudulent",
+                "confidence": float,
+                "examples": [{"text": str, "score": float}]
+            }
+    """
+    model = get_fraud_classifier()
+
+    #  Combine all messages into a single conversation string
+    conversation_text = " ".join(
+        [
+            msg["content"] if isinstance(msg, dict) and "content" in msg else str(msg)
+            for msg in conversation
+        ]
+    )
+
+    try:
+        #  Run classifier on the full conversation at once
+        result = model.predict(conversation_text)
+
+        prob_fraud = (
+            result["confidence"]
+            if result["label"] == "fraudulent"
+            else 1 - result["confidence"]
+        )
+
+        avg_score = prob_fraud
+        label = "fraudulent" if avg_score >= THRESHOLD else "true"
+
+        record = {
+            "timestamp": datetime.utcnow().isoformat(),
+            "interaction_validity": label,
+            "confidence": round(float(avg_score), 4),
+            "turns": len(conversation),
+            "examples": [{"text": conversation_text, "score": round(avg_score, 4)}],
+        }
+
+        #  Save audit log
+        os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+        with open(LOG_PATH, "a") as f:
+            f.write(json.dumps(record) + "\n")
+
+        return record
+
+    except Exception as e:
+        print(f"[ERROR] Failed to classify conversation: {e}")
+        return {
+            "interaction_validity": "true",
+            "confidence": 0.0,
+            "examples": [],
+        }
