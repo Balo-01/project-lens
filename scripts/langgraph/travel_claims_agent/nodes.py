@@ -32,12 +32,16 @@ from config.config import LoggerConfig
 info_logger, error_logger = get_loggers(LoggerConfig())
 
 
+
+# Try importing Runnable from langchain_core; fallback to tuple if unavailable (for coverage/testing).
 try:
     from langchain_core.runnables import Runnable
 except Exception:  # pragma: no cover
     Runnable = tuple()  # harmless fallback
 
 
+
+# Utility: Check if an object is a Runnable (for agent tool compatibility).
 def _is_runnable(obj) -> bool:
     try:
         return isinstance(obj, Runnable)
@@ -45,26 +49,43 @@ def _is_runnable(obj) -> bool:
         return False
 
 
+
+# Utility: Check if an object supports invoke/ainvoke methods (for agent tool wrapping).
 def _supports_invoke(obj) -> bool:
     return callable(getattr(obj, "invoke", None)) or callable(getattr(obj, "ainvoke", None))
 
 
+
+# Wrapper class for agent tools to provide detailed logging for invoke/ainvoke calls.
 class ClaimsAgentToolLogger:
-    """Logs invoke/ainvoke with fixed tags: agent-tool-call/return/error."""
+    """
+    Logs every call, return, and error for agent tools using fixed tags.
+    Use this to wrap agent tools in travel_claims_agent for traceability and debugging.
+    """
     __claims_logger__ = True
 
     def __init__(self, tool, tool_name: str, tag: str = "agent-tool"):
+        """
+        Args:
+            tool: The agent tool to wrap (must support invoke/ainvoke).
+            tool_name: Name of the tool for log identification.
+            tag: Optional log tag for filtering (default: 'agent-tool').
+        """
         self._tool = tool
         self._tool_name = tool_name
-        self._tag = tag  # not used in tag text, but kept if you want to branch later
+        self._tag = tag
 
     @staticmethod
     def _safe_repr(val, limit=300):
+        """
+        Safely represent values for logging, masking sensitive info (emails, phones, IDs).
+        Truncates long output for readability.
+        """
         try:
             txt = repr(val)
         except Exception as exc:
             txt = f"<unrepresentable: {type(val).__name__}: {exc}>"
-        # mask emails, phones, and ids
+        # Mask emails, phone numbers, and IDs in logs
         txt = re.sub(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '***@***', txt)
         txt = re.sub(r'\+?\d[\d\-\s]{6,}\d', '***', txt)
         txt = re.sub(r'(?i)(policy[_\s-]?id\s*[:=]?\s*)(\w+)', r'\1***', txt)
@@ -75,42 +96,37 @@ class ClaimsAgentToolLogger:
 
     # ---- fixed-tag loggers ----
     def _log_call(self, method, args, kwargs):
+        """
+        Log the invocation of a tool method with arguments.
+        """
         info_logger.info(
             f"[agent-tool-call] {self._tool_name}.{method} "
             f"args={self._safe_repr(args)} kwargs={self._safe_repr(kwargs)}"
         )
 
     def _log_return(self, method, result, dur_ms):
+        """
+        Log the successful return of a tool method, including duration and result.
+        """
         info_logger.info(
             f"[agent-tool-return] {self._tool_name}.{method} "
             f"duration_ms={dur_ms} -> {self._safe_repr(result)}"
         )
 
     def _log_error(self, method, exc, dur_ms):
+        """
+        Log an error raised during tool method execution, including exception and duration.
+        """
         error_logger.error(
             f"[agent-tool-error] {self._tool_name}.{method} "
             f"duration_ms={dur_ms} raised {exc}",
             exc_info=True
         )
 
-    # pass-through for attributes; auto-wrap methods that return invoke-able tools
-    def __getattr__(self, attr):
-        target = getattr(self._tool, attr)
-        if not callable(target):
-            return target
-
-        @functools.wraps(target)
-        def _wrapped(*args, **kwargs):
-            out = target(*args, **kwargs)
-            if _is_runnable(out):
-                return out
-            if _supports_invoke(out) and not getattr(out, "__claims_logger__", False):
-                return ClaimsAgentToolLogger(out, f"{self._tool_name}.{attr}", tag=self._tag)
-            return out
-        return _wrapped
-
-    # sync
     def invoke(self, *args, **kwargs):
+        """
+        Synchronous invoke wrapper. Logs call, result, and errors for the tool's invoke method.
+        """
         method = "invoke"
         self._log_call(method, args, kwargs)
         t0 = time.perf_counter()
@@ -122,8 +138,10 @@ class ClaimsAgentToolLogger:
             self._log_error(method, exc, int((time.perf_counter() - t0) * 1000))
             raise
 
-    # async
     async def ainvoke(self, *args, **kwargs):
+        """
+        Asynchronous invoke wrapper. Logs call, result, and errors for the tool's ainvoke method.
+        """
         method = "ainvoke"
         self._log_call(method, args, kwargs)
         t0 = time.perf_counter()
@@ -136,8 +154,20 @@ class ClaimsAgentToolLogger:
             raise
 
 
+# Utility function to wrap agent tools with logging if not already wrapped.
 def wrap_claims_tool(tool, name: str, tag: str = "agent-tool"):
-    """Return a logging wrapper if tool supports invoke/ainvoke and isn't already wrapped."""
+    """
+    Wrap an agent tool with ClaimsAgentToolLogger for logging if it supports invoke/ainvoke.
+    Returns the original tool if already wrapped or unsupported.
+
+    Args:
+        tool: The agent tool to wrap.
+        name: Name for logging identification.
+        tag: Optional log tag (default: 'agent-tool').
+
+    Returns:
+        ClaimsAgentToolLogger instance or original tool.
+    """
     if tool is None or getattr(tool, "__claims_logger__", False):
         return tool
     if _supports_invoke(tool):

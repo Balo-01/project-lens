@@ -76,6 +76,7 @@ main_builder.add_node("route_intent_agent", route_intent_agent)
 main_builder.add_edge(START, "route_intent_agent")
 
 claims_graph = main_builder.compile(checkpointer=memory)
+# Wrap the compiled claims graph with logging for all agent-tool calls (traceability/debugging)
 claims_graph = wrap_claims_tool(claims_graph, "travel_claims_graph", tag="agent-tool")
 
 fnol_builder = StateGraph(FNOLSubgraphState)
@@ -131,6 +132,7 @@ fnol_builder.add_edge("summarize_fnol_agent", END)
 fnol_builder.add_edge("escalate_to_human", END)
 
 fnol_subgraph = fnol_builder.compile(checkpointer=memory)
+# Wrap the FNOL subgraph with logging for all agent-tool calls (traceability/debugging)
 fnol_subgraph = wrap_claims_tool(fnol_subgraph, "fnol_subgraph", tag="agent-tool")
 
 status_builder = StateGraph(StatusSubgraphState)
@@ -190,4 +192,5 @@ status_builder.add_edge("summarize_status_agent", END)
 status_builder.add_edge("escalate_to_human", END)
 
 status_subgraph = status_builder.compile(checkpointer=memory)
+# Wrap the status subgraph with logging for all agent-tool calls (traceability/debugging)
 status_subgraph = wrap_claims_tool(status_subgraph, "status_subgraph", tag="agent-tool")
