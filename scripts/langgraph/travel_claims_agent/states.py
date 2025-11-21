@@ -2,7 +2,7 @@ from typing import Annotated, List, Optional, Literal, Dict, Any
 
 from langchain_core.messages import BaseMessage
 from langgraph.graph import add_messages
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class RouterState(BaseModel):
@@ -31,12 +31,43 @@ class FNOLFields(BaseModel):
     ]] = None
     loss_date: Optional[str] = None
     description: Optional[str] = None
-    destination: Optional[Literal["Domestic", "EU", "Worldwide"]] = None
+    destination: Optional[Literal["Domestic", "Eu", "Worldwide"]] = None
     contact_name: Optional[str] = None
     contact_email: Optional[str] = None
     contact_phone: Optional[str] = None
     client_name: Optional[str] = None
     client_email: Optional[str] = None
+
+    @field_validator("loss_type", mode="before")
+    def validate_loss_type(cls, v):
+        if not v:
+            return None
+        v = v.strip().lower()
+
+        match True:
+            case _ if v.startswith("medical"):
+                return "medical_expense"
+            case _ if "cancel" in v:
+                return "trip_cancellation"
+            case _ if v.startswith("baggage"):
+                return "baggage_loss"
+            case _ if v.startswith("travel"):
+                return "travel_delay"
+            case _ if "theft" in v or "stolen" in v:
+                return "theft"
+            case _ if "interrupt" in v:
+                return "trip_interruption"
+            case _:
+                return None
+
+    @field_validator("destination", mode="before")
+    def validate_destination(cls, v):
+        if not v:
+            return None
+        v = v.strip().lower().capitalize()
+        if v in ["Domestic", "Eu", "Worldwide"]:
+            return v
+        return None
 
 class FNOLSubgraphState(BaseModel):
     messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
