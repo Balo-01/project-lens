@@ -28,6 +28,8 @@ from scripts.vector_store.retriever import retrieve_context
 from utils.pdf_to_text import extract_text_from_pdf
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
+from utils.fraud_routing import get_fraud_classifier   
+
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
@@ -378,24 +380,165 @@ def verify_policy_node(state: FNOLSubgraphState):
 
 
 
-def fraud_classifier_node(state: Union[FNOLSubgraphState, StatusSubgraphState]):
-    """Placeholder: simulate fraud detection classifier."""
-    # TODO: Replace with real classifier
-    confidence = 0.9
-    interaction_validity = "true"
+def fraud_classifier_node(state):
+    """
+    Fraud classifier node — final version (matches notebook behavior).
+    
+    - Concatenates all user messages into a single string (like in notebook)
+    - Runs DeBERTa model once on the full conversation
+    - Uses global threshold (0.7)
+    """
 
-    if confidence >= 0.7 and interaction_validity == "false":
-        fraud_flag = True
+    threshold = 0.7  
+    conversation = []
+
+    info_logger.info(" [fraud_classifier_node] Starting fraud detection...")
+    #  Safety: clear old conversation memory when starting a new FNOL
+    try:
+        from scripts.langgraph.travel_claims_agent.graphs import memory
+        if hasattr(memory, "memory"):
+            memory.memory = {}
+            info_logger.info("[fraud_classifier_node] MemorySaver cache cleared (safety reset).")
+    except Exception as e:
+        info_logger.warning(f"[fraud_classifier_node] Memory reset failed: {e}")
+
+    # --- Detect new claim intent ---
+    # --- Filter duplicate claim starts (safety) ---
+    if state.get("messages"):
+        unique_messages = []
+        seen_contents = set()
+        for m in state["messages"]:
+            if m.content.strip() not in seen_contents:
+                unique_messages.append(m)
+                seen_contents.add(m.content.strip())
+        state["messages"] = unique_messages
+
+    extraction_window = max(1, state.get("extraction_window", 5))
+    messages_from_conv_start = state.get("messages_from_conv_start", [])
+    messages = state.get("messages", [])
+
+    info_logger.info({
+        "node": "fraud_classifier_node",
+        "debug": {
+            "len_messages": len(messages),
+            "len_messages_from_conv_start": len(messages_from_conv_start),
+            "extraction_window": extraction_window,
+            "last_msg": messages[-1].content if messages else None
+        }
+    })
+
+   # --- Take only user messages (recent 2 turns is usually enough) ---
+    user_msgs = [m.content.strip() for m in messages if getattr(m, "type", None) == "human"]
+
+    # --- Filter near-duplicate messages (based on normalized content) ---
+    normalized_msgs = []
+    seen_msgs = set()
+    for um in user_msgs:
+        norm = re.sub(r'\s+', ' ', um.lower().strip())
+        # consider același mesaj dacă textul e identic sau foarte similar (80% overlap)
+        if any(norm in seen for seen in seen_msgs) or any(seen in norm for seen in seen_msgs):
+            continue
+        seen_msgs.add(norm)
+        normalized_msgs.append(um)
+
+    # --- Reconstruct conversation from filtered user messages ---
+    recent_user_text = " | ".join(normalized_msgs[-2:]) if normalized_msgs else ""
+
+    # --- Sanitize and extract only the most recent claim block ---
+    full_text = " | ".join([m.content.strip() for m in messages if getattr(m, "type", None) == "human"])
+    txt = full_text.strip()
+
+    # 1️⃣ Păstrează doar de la ultimul 'i want to make a claim' încolo
+    trigger = "i want to make a claim"
+    matches = [m.start() for m in re.finditer(trigger, txt.lower())]
+    if matches:
+        txt = txt[matches[-1]:]
+
+    # 2️⃣ Extrage toate blocurile 'Policy ... destination: ...' și păstrează doar ultimul complet
+    policy_blocks = re.findall(r'(Policy\s+TPL-[A-Za-z0-9-]+.*?destination:\s*\w+)', txt, re.DOTALL)
+    if policy_blocks:
+        txt = policy_blocks[-1]
+
+    # 3️⃣ Curăță textul de caractere inutile și spații
+    txt = re.sub(r'[\n\r]+', ' ', txt)
+    txt = re.sub(r'\s{2,}', ' ', txt)
+    txt = txt.strip('}" ').replace('""', '"')
+
+    # 4️⃣ Dacă tot ai dubluri FNOL + Policy în același text, taie tot înainte de ultimul 'Policy'
+    last_policy_idx = txt.lower().rfind("policy ")
+    if last_policy_idx != -1:
+        txt = txt[last_policy_idx:]
+
+    conversation_text = txt
+    info_logger.info(f"[FRAUD DEBUG] Full concatenated text (sanitized): {conversation_text}")
+
+
+    # --- Concatenate conversation  ---
+    conversation_text = txt if txt else recent_user_text
+    info_logger.info(f"[FRAUD DEBUG] Full concatenated text: {conversation_text}")
+    # --- Load model safely ---
+    try:
+        model = get_fraud_classifier()
+        info_logger.info("[fraud_classifier_node] Model loaded successfully.")
+    except Exception as e:
+        info_logger.error(f"[fraud_classifier_node] Failed to load classifier: {e}")
+        state["interaction_validity"] = "true"
+        state["confidence"] = 1.0
+        return {"routing_decision": "create_claim_node"}
+
+
+    try:
+        result = model.predict(conversation_text)
+        prob_fraud = result.get("prob", 0.0)
+        label = "fraudulent" if prob_fraud >= threshold else "true"
+        avg_score = prob_fraud
+        per_turn_scores = [prob_fraud]
+
+        info_logger.info(f"[FRAUD DEBUG] Full conversation prob={prob_fraud:.3f}, label={label}")
+        info_logger.info("──────────────────────────────")
+        info_logger.info(f"[DEBUG FRAUD INPUT] Conversation sent to model:\n{conversation_text}")
+        info_logger.info(f"[DEBUG FRAUD INPUT] Length (chars): {len(conversation_text)}")
+        info_logger.info("──────────────────────────────")
+
+
+    except Exception as e:
+        info_logger.error(f"[fraud_classifier_node] Error running classifier: {e}")
+        label, avg_score, per_turn_scores = "true", 1.0, []
+
+    # --- Routing ---
+    if label == "fraudulent":
+        routing = "escalate"
+        info_logger.info("[ALERT] Fraud detected → escalating to human review.")
     else:
-        fraud_flag = False
+        routing = "create_claim_node"
+        info_logger.info("[OK] Claim considered legitimate → proceeding with creation.")
 
-    info_logger.info(f"fraud_check_result: fraud_flag={fraud_flag} with confidence={confidence}, validity={interaction_validity}.")
-    return {
-        "fraud_flag": fraud_flag,
-        "interaction_validity": interaction_validity,
-        "confidence": confidence
+    # --- Log for audit ---
+    trace_entry = {
+        "timestamp": datetime.utcnow().isoformat(),
+        "policy_id": getattr(state.get("fnol_data", {}), "policy_id", None),
+        "label": label,
+        "confidence": round(float(avg_score), 4),
+        "routing_action": routing,
+        "persona": state.get("persona")[-1] if state.get("persona") else None,
+        "raw_per_turn": [round(s, 4) for s in per_turn_scores],
+        "conversation_excerpt": conversation_text[:500]
     }
 
+    os.makedirs("logs", exist_ok=True)
+    with open("logs/fraud_debug_log.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(trace_entry, ensure_ascii=False) + "\n")
+        print(f"[{trace_entry}ACESTA ESTE UN TEST] Logged fraud detection trace.")
+
+    info_logger.info(f"[fraud_classifier_node] Label={label}, Prob={avg_score:.3f}, Route={routing}")
+
+    # --- Save state ---
+    state["interaction_validity"] = label
+    state["confidence"] = avg_score
+    state["raw_per_turn"] = per_turn_scores
+    state["fraud_flag"] = (label == "fraudulent")
+
+    return {"routing_decision": routing}
 
 def create_claim_node(state: FNOLSubgraphState):
     """Placeholder: later replaced by RAG/Agent-based claim creation."""
@@ -744,9 +887,14 @@ def analyze_cancel_intent_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     Analyze the most recent human message (skipping assistant replies)
     to detect if the user wants to cancel or stop the process.
     """
+    # Dacă e fraudă → nu verifica cancel intent
+    if state.get("interaction_validity") == "fraudulent" or state.get("fraud_flag", False):
+        info_logger.info("[analyze_cancel_intent] Fraud already detected — skipping cancel intent check.")
+        return {"cancel_requested": False, "context_chunks": []}
+
     # 🧠 Find the last HumanMessage in the message list
     last_human_message = None
-    for msg in reversed(state.get("messages")):
+    for msg in reversed(state.get("messages", [])):
         if isinstance(msg, HumanMessage):
             last_human_message = msg
             break
@@ -786,6 +934,10 @@ def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     Detects if the user's message is a clarifying question like 'what does that mean?'.
     If so, answers using the context of the last AI message; otherwise, continues.
     """
+    # --- NU analiza dacă deja e fraudă ---
+    if state.get("interaction_validity") == "fraudulent":
+        info_logger.info("[analyze_cancel_intent] Fraud already detected — skipping cancel intent check.")
+        return {"cancel_requested": False}
     # 🧠 Find the last HumanMessage in the message list
     last_human_message = None
     for msg in reversed(state.get("messages")):

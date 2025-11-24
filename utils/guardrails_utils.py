@@ -259,3 +259,5 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
     logger.info("Output guardrails checked. Blocked: %s", is_blocked)
 
     return is_blocked, fallback_text
+
+

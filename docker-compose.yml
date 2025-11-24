@@ -17,7 +17,7 @@ services:
       - ./data:/app/data
       - ./logs:/app/logs
       - ./out_policies:/app/out_policies
-
+      - ./models:/app/models
   db:
     image: pgvector/pgvector:0.8.1-pg15
     container_name: pgvector_db

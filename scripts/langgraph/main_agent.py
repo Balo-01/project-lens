@@ -701,7 +701,9 @@ def make_n_claim(claims_graph):
     Supports human-in-the-loop (interrupt) and persona awareness.
     """
     def n_claim(state: AgentState) -> AgentState:
-        thread_id = state.get("thread_id") or "default"
+        thread_id = state.get("thread_id")
+        if not thread_id:
+            raise RuntimeError("thread_id missing in AgentState for claims subgraph")
         persona_val = (state.get("persona") or "policyholder").strip().lower()
         cfg = {"configurable": {"thread_id": thread_id}}
 
@@ -787,9 +789,9 @@ def make_n_policy(travel_graph):
         n_policy: A LangGraph node function that manages policy intake, HITL interrupts, and resume logic.
     """
     def n_policy(state: AgentState) -> AgentState:
-
-        thread_id = state.get("thread_id") or "default"
-        
+        thread_id = state.get("thread_id")
+        if not thread_id:
+            raise RuntimeError("thread_id missing in AgentState for policy subgraph")
         cfg = {"configurable": {"thread_id": thread_id}}
         
         if not state.get("policy_snapshot"):
@@ -1041,6 +1043,7 @@ def get_agent_graph(
             "history": _normalize_history(history),
             "persona": persona_val or persona,
             "base_system_prompt": base_prompt or base_system_prompt,
+            "thread_id": thread_id,  # <<< make the thread id available to subgraphs
         }
         cfg = {"configurable": {"thread_id": thread_id}}
         return graph.invoke(state_in, config=cfg)
