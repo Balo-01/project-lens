@@ -53,10 +53,10 @@ def extract_fnol_fields_agent(state: FNOLSubgraphState):
 
     Extract the following fields if they appear anywhere in the conversation:
     - policy_id
-    - loss_type (medical_expense / trip_cancellation / baggage_loss / travel_delay / theft / trip_interruption)
+    - loss_type (MUST be exactly one of: medical_expense / trip_cancellation / baggage_loss / travel_delay / theft / trip_interruption)
     - loss_date (m/d/yyyy)
     - description
-    - destination (Domestic / EU / Worldwide)
+    - destination (MUST be exactly one of: Domestic / EU / Worldwide)
     - contact_name
     - contact_email
     - contact_phone
@@ -67,7 +67,7 @@ def extract_fnol_fields_agent(state: FNOLSubgraphState):
 
     Persona: {persona}
     
-    Respond strictly in JSON format matching the FNOLFields model.
+    Respond strictly in JSON format matching the FNOLFields model. For the loss_type and destination fields, ensure the values match the specified options exactly.
     """)
 
     chain = prompt_template | structured_llm
@@ -196,6 +196,7 @@ def verify_policy_node(state: FNOLSubgraphState):
     if not os.path.exists(TravelAgentConfig.OUT_DIR):
         return {
             "policy_valid": False,
+            "extraction_window": 0,
             "messages": [AIMessage(content=f"Policy is not valid. Please provide another policy number.")]
         }
 
@@ -206,6 +207,7 @@ def verify_policy_node(state: FNOLSubgraphState):
             if not match:
                 return {
                     "policy_valid": False,
+                    "extraction_window": 0,
                     "messages": [AIMessage(content="Could not verify policy coverage dates.")]
                 }
 
