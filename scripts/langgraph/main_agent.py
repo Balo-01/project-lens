@@ -50,8 +50,8 @@ from scripts.langgraph.travel_policy_agent.utils import get_last_message
 
 from scripts.langgraph.travel_claims_agent.graphs import claims_graph
 
-logger_info, logger_error = get_loggers(LoggerConfig())
 
+logger_info, logger_error = get_loggers(LoggerConfig())
 
 # ======================== Types & State ========================
 

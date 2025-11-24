@@ -16,6 +16,7 @@ services:
       - ./documents:/app/documents
       - ./data:/app/data
       - ./logs:/app/logs
+      - ./out_policies:/app/out_policies
 
   db:
     image: pgvector/pgvector:0.8.1-pg15

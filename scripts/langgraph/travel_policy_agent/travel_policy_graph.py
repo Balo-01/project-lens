@@ -42,10 +42,80 @@ from utils.logging_setup import get_loggers
 from utils.openai_monitor import instrument_openai_client, on_new_message
 from config.config import LoggerConfig, ModelConfig, TravelAgentConfig
 
+
 instrument_openai_client()
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
+
+class LoggedTool:
+    """Thin wrapper that logs sync tool invocations via info_logger."""
+
+    def __init__(self, tool, name: str):
+        self._tool = tool
+        self._name = name
+
+    def __getattr__(self, item: str):
+        return getattr(self._tool, item)
+
+    def invoke(self, *args, **kwargs):
+        info_logger.info(
+            "[agent-tool-call] %s args=%s kwargs=%s",
+            self._name,
+            _format_tool_value(args),
+            _format_tool_value(kwargs),
+        )
+        try:
+            result = self._tool.invoke(*args, **kwargs)
+        except Exception as exc:  # pragma: no cover
+            info_logger.exception("[agent-tool-error] %s raised %s", self._name, exc)
+            raise
+        info_logger.info(
+            "[agent-tool-return] %s -> %s",
+            self._name,
+            _format_tool_value(result),
+        )
+        return result
+
+
+def _format_tool_value(value: Any, limit: int = 400) -> str:
+    """Return a safe string for logging tool data."""
+    try:
+        text = repr(value)
+    except Exception as exc:  # pragma: no cover
+        text = f"<unrepr {type(value).__name__}: {exc}>"
+    if len(text) > limit:
+        text = text[:limit] + " …(truncated)"
+    return text
+
+
+def wrap_tool(tool, name: str):
+    """Return a logging proxy if the tool supports invoke."""
+    invoke_fn = getattr(tool, "invoke", None)
+    if callable(invoke_fn):
+        return LoggedTool(tool, name)
+    return tool
+
+# Define LLM tools with different temperature settings for strict and question-answering tasks
+strict_llm = wrap_tool(
+    ChatOpenAI(
+        model=ModelConfig.MODEL,
+        temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE,
+    ),
+    "strict_llm",
+)
+question_llm = wrap_tool(
+    ChatOpenAI(
+        model=ModelConfig.MODEL,
+        temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE,
+    ),
+    "question_llm",
+)
+
+tools = {
+    "strict_llm": strict_llm,
+    "question_llm": question_llm,
+}
 # Define LLM tools with different temperature settings for strict and question-answering tasks
 tools = {
     "strict_llm": ChatOpenAI(model=ModelConfig.MODEL, temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE),
@@ -70,12 +140,30 @@ class CorrectionsPayload(BaseModel):
     items: List[Correction] = []
 
 # Register LLM tools with structured output models for downstream use in the agent graph     
-tools["question_llm_structured"] = tools["question_llm"].with_structured_output(QuestionResponse)
-tools["confirm_llm"] = tools["strict_llm"].with_structured_output(ConfirmationLabel)
-tools["intent_llm"] = tools["strict_llm"].with_structured_output(IntentLabel)
-tools["topic_llm"] = tools["strict_llm"].with_structured_output(TopicLabel)
-tools["extraction_response"] = tools["strict_llm"].with_structured_output(ExtractionResponse)
-tools["correction_extraction_llm"] = tools["strict_llm"].with_structured_output(CorrectionsPayload)
+tools["question_llm_structured"] = wrap_tool(
+    question_llm.with_structured_output(QuestionResponse),
+    "question_llm_structured",
+)
+tools["confirm_llm"] = wrap_tool(
+    strict_llm.with_structured_output(ConfirmationLabel),
+    "confirm_llm",
+)
+tools["intent_llm"] = wrap_tool(
+    strict_llm.with_structured_output(IntentLabel),
+    "intent_llm",
+)
+tools["topic_llm"] = wrap_tool(
+    strict_llm.with_structured_output(TopicLabel),
+    "topic_llm",
+)
+tools["extraction_response"] = wrap_tool(
+    strict_llm.with_structured_output(ExtractionResponse),
+    "extraction_response",
+)
+tools["correction_extraction_llm"] = wrap_tool(
+    strict_llm.with_structured_output(CorrectionsPayload),
+    "correction_extraction_llm",
+)
 
 def decision_node(state: TravelQAState) -> Command[Literal["handoff_general", "prepare_question", "review_confirm"]]:
     """
