@@ -54,9 +54,9 @@ pgvector                  # Vector embeddings extension for PostgreSQL
 # ============================================================
 # Machine Learning & AI
 # ============================================================
-transformers              # HuggingFace Transformers
+transformers==4.57.1           # HuggingFace Transformers
 torch==2.8.0              # PyTorch deep learning framework
-tensorflow                # TensorFlow deep learning framework
+tensorflow>=2.3            # TensorFlow deep learning framework
 numpy                     # Numerical computing
 scipy                     # Scientific computing
 scikit-learn              # Traditional ML algorithms
