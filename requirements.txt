@@ -1,7 +1,7 @@
 # ============================================================
 # Core Build & Packaging Tools
 # ============================================================
-pip>=24                  # Modern pip for dependency resolution
+pip>=24            # Modern pip for dependency resolution
 setuptools>=68           # Needed for legacy build packages
 wheel                    # Builds wheels for faster installations
 
@@ -72,4 +72,5 @@ langgraph                 # LangChain graph-based workflow orchestration
 # ============================================================
 matplotlib                # Plotting and data visualization
 
-tf-keras    
+tf-keras
+pytest
