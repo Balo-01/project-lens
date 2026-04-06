@@ -1,8 +1,16 @@
 import os, json, time, argparse
+import sys
+from pathlib import Path
 from statistics import mean
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
 from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # scripts/RAG_eval/... -> repo root
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))  # make app, config, scripts, and utils importable from any cwd
+
+from config.paths import ENV_FILE
 
 from deepeval.test_case import LLMTestCase
 from deepeval.metrics import (
@@ -263,7 +271,7 @@ def main(data_path: str, persona: Persona):
     - Aggregates results
     - Saves output to JSON
     """
-    load_dotenv(override=True)
+    load_dotenv(dotenv_path=ENV_FILE, override=True)
 
     # Load dataset from provided path
     questions = load_questions_jsonl(data_path)

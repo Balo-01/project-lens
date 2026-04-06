@@ -8,6 +8,7 @@ from pathlib import Path
 import base64
 
 from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
+from config.paths import POLICY_SOURCE_PDF
 
 from scripts.backend import save_message, load_history
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
@@ -83,7 +84,7 @@ if "system_prompt" not in st.session_state:
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
     policy_prompt = policy_prompt_builder(
-        pdf_paths=["./data/projectlens_master_expanded.pdf"],
+        pdf_paths=[POLICY_SOURCE_PDF],
         max_pages=None,
         size_cap_mb=80,
         clean=True,

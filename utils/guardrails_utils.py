@@ -9,10 +9,11 @@ from dotenv import load_dotenv
 from nemoguardrails import RailsConfig, LLMRails
 
 from config.config import ModelConfig
+from config.paths import ENV_FILE, CONFIG_GUARDRAILS_DIR
 
-load_dotenv()
+load_dotenv(dotenv_path=ENV_FILE)
 
-_NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
+_NEMO = LLMRails(RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR)))
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 

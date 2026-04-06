@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 from config.config import LoggerConfig
+from config.paths import LOGS_DIR
 
 def get_loggers(logger_config: LoggerConfig) -> tuple[logging.Logger, logging.Logger]:
     """
@@ -12,7 +13,7 @@ def get_loggers(logger_config: LoggerConfig) -> tuple[logging.Logger, logging.Lo
         Returns:
             tuple: A tuple containing the info logger and error logger.
     """
-    base_dir = Path('logs')
+    base_dir = LOGS_DIR
     base_dir.mkdir(parents=True, exist_ok=True)
 
     return (
