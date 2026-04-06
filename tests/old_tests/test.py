@@ -15,11 +15,11 @@ if __name__ == '__main__':
     with Database.get_session() as session:
         result = session.execute(
             text("""
-                SELECT table_name, column_name, data_type, is_nullable, column_default
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                ORDER BY table_name, ordinal_position;
-            """)
+                 SELECT table_name, column_name, data_type, is_nullable, column_default
+                 FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                 ORDER BY table_name, ordinal_position;
+                 """)
         )
 
         current_table = None
@@ -59,7 +59,7 @@ if __name__ == '__main__':
         repo.add_document(document)
 
     # Get a document by ID
-    document: Document = repo.get_document(doc_id=7) # Change the ID based on your inserted documents
+    document: Document = repo.get_document(doc_id=7)  # Change the ID based on your inserted documents
     if document:
         print(f"\nRetrieved Document ID {document.id}:")
         print(f"Name: {document.document_name}")
