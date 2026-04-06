@@ -10,10 +10,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-COPY start.sh .
+COPY start.sh ingest.sh ./
 RUN sed -i 's/\r$//' start.sh
+RUN sed -i 's/\r$//' ingest.sh
 
-RUN chmod +x start.sh
+RUN chmod +x start.sh ingest.sh
 CMD ["./start.sh"] 
 
 EXPOSE 5001
