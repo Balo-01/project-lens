@@ -1,100 +1,221 @@
-import httpx
-import openai
-import time
+import collections
 import json
 import threading
-import collections
-import streamlit as st
-from zoneinfo import ZoneInfo
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from utils.logging_setup import get_loggers
+from typing import Any, Optional
+from zoneinfo import ZoneInfo
+from utils.log_safety import sanitize_log_value
+
+import httpx
+import openai
+
 from config.config import LoggerConfig
-from config.paths import LOGS_DIR
+from utils.logging_setup import get_loggers
+
+
+@dataclass(frozen=True)
+class TelemetryContext:
+    conversation_id: str
+    session_id: Optional[str] = None
+    persona: Optional[str] = None
+    mode: Optional[str] = None
 
 
 romania_tz = ZoneInfo("Europe/Bucharest")
 _client_instrumented = False
 
-
-
-LOGS_DIR.mkdir(parents=True, exist_ok=True)
-LOG_FILE = LOGS_DIR / "openai_monitor.log"
-
+base_dir = Path("logs")
+base_dir.mkdir(parents=True, exist_ok=True)
+LOG_FILE = base_dir / "openai_monitor.log"
 
 lock = threading.Lock()
-trace_dict = collections.defaultdict(list)
 trace_lock = threading.Lock()
-
+trace_dict = collections.defaultdict(list)
 
 logging_info, logging_error = get_loggers(LoggerConfig())
 
+_current_telemetry_context: ContextVar[Optional[TelemetryContext]] = ContextVar(
+    "current_telemetry_context",
+    default=None,
+)
 
-def _write_log(record: dict) -> None:
+def _write_log(record: dict):
+    safe_record = sanitize_log_value(record)
     with lock:
-        with open(LOG_FILE, "a") as f:
-            f.write(json.dumps(record) + "\n")
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(safe_record) + "\n")
 
 
-def on_request_start(request) -> None:
+def _get_current_context() -> Optional[TelemetryContext]:
+    return _current_telemetry_context.get()
+
+
+def set_telemetry_context(ctx: TelemetryContext):
+    _current_telemetry_context.set(ctx)
+
+
+@contextmanager
+def bind_telemetry_context(ctx: TelemetryContext):
+    token = _current_telemetry_context.set(ctx)
+    try:
+        yield
+    finally:
+        _current_telemetry_context.reset(token)
+
+
+def _require_context(ctx: Optional[TelemetryContext]) -> TelemetryContext:
+    if ctx and ctx.conversation_id:
+        return ctx
+    raise ValueError("TelemetryContext is required and must include conversation_id.")
+
+
+def _ctx_from_request(request) -> Optional[TelemetryContext]:
+    return request.extensions.get("telemetry_context") or _get_current_context()
+
+
+def start_conversation(ctx: TelemetryContext):
+    ctx = _require_context(ctx)
+    set_telemetry_context(ctx)
+    with trace_lock:
+        if ctx.conversation_id not in trace_dict:
+            trace_dict[ctx.conversation_id] = []
+
+
+def log_user_message(ctx: TelemetryContext, message: str):
+    ctx = _require_context(ctx)
+    set_telemetry_context(ctx)
+
+    record = {
+        "event_type": "user_message",
+        "message_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "conversation_id": ctx.conversation_id,
+        "session_id": ctx.session_id,
+        "persona": ctx.persona,
+        "mode": ctx.mode,
+        "message": message,
+        "api_calls": [],
+    }
+    with trace_lock:
+        trace_dict[ctx.conversation_id].append(record)
+    _write_log(record)
+
+
+def log_event(ctx: TelemetryContext, event_name: str, payload: Optional[dict] = None):
+    ctx = _require_context(ctx)
+    set_telemetry_context(ctx)
+
+    record = {
+        "event_type": "event",
+        "event_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "conversation_id": ctx.conversation_id,
+        "session_id": ctx.session_id,
+        "persona": ctx.persona,
+        "mode": ctx.mode,
+        "event_name": event_name,
+        "payload": payload or {},
+    }
+    with trace_lock:
+        trace_dict[ctx.conversation_id].append(record)
+    _write_log(record)
+
+
+def get_trace(conversation_id: str) -> list[dict]:
+    with trace_lock:
+        return list(trace_dict.get(conversation_id, []))
+
+
+def on_request_start(request):
     request.extensions["start_time"] = time.perf_counter()
+    ctx = _get_current_context()
+    if ctx:
+        request.extensions["telemetry_context"] = ctx
 
 
-def on_request_end(response) -> None:
+def on_request_end(response):
     start = response.request.extensions.get("start_time", None)
     duration = time.perf_counter() - start if start else 0.0
+    ctx = _ctx_from_request(response.request)
+
     record = {
+        "event_type": "api_call",
         "call_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "conversation_id": ctx.conversation_id if ctx else None,
+        "session_id": ctx.session_id if ctx else None,
         "method": response.request.method,
         "endpoint": response.request.url.path,
         "duration": f"{duration:.2f}s",
         "status_code": response.status_code,
         "error": "",
     }
-    with trace_lock:
-        if trace_dict[st.session_state.session_id]:
-            trace_dict[st.session_state.session_id][-1]["api_calls"].append(record)
-        logging_info.info(f"[TRACE DICT]: {json.dumps(trace_dict)}")
+
+    if ctx:
+        with trace_lock:
+            entries = trace_dict.get(ctx.conversation_id, [])
+            if entries and "api_calls" in entries[-1]:
+                entries[-1]["api_calls"].append(record)
+            else:
+                trace_dict[ctx.conversation_id].append(
+                    {
+                        "event_type": "api_call",
+                        "call_timestamp": record["call_timestamp"],
+                        "conversation_id": record["conversation_id"],
+                        "session_id": record["session_id"],
+                        "persona": ctx.persona,
+                        "mode": ctx.mode,
+                        "api_call": record,
+                    }
+                )
+
+
     _write_log(record)
 
 
-def on_request_error(request, exception) -> None:
+def on_request_error(request, exception):
+    ctx = _ctx_from_request(request)
+
     record = {
+        "event_type": "api_call",
         "call_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "conversation_id": ctx.conversation_id if ctx else None,
+        "session_id": ctx.session_id if ctx else None,
         "method": request.method,
         "endpoint": request.url.path,
         "duration": "0.00s",
         "status_code": 500,
         "error": str(exception),
     }
-    with trace_lock:
-        if trace_dict[st.session_state.session_id]:
-            trace_dict[st.session_state.session_id][-1]["api_calls"].append(record)
+
+    if ctx:
+        with trace_lock:
+            entries = trace_dict.get(ctx.conversation_id, [])
+            if entries and "api_calls" in entries[-1]:
+                entries[-1]["api_calls"].append(record)
+            else:
+                trace_dict[ctx.conversation_id].append(
+                    {
+                        "event_type": "api_call",
+                        "call_timestamp": record["call_timestamp"],
+                        "conversation_id": record["conversation_id"],
+                        "session_id": record["session_id"],
+                        "persona": ctx.persona,
+                        "mode": ctx.mode,
+                        "api_call": record,
+                    }
+                )
+
     _write_log(record)
 
-def on_new_message(message, persona, mode) -> None:
-    record = {
-        "message_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
-        "persona": persona,
-        "mode": mode,
-        "message": message,
-        "api_calls": []
-    }
-    with trace_lock:
-        trace_dict[st.session_state.session_id].append(record)
-        logging_info.info(f"[TRACE DICT]: {json.dumps(trace_dict)}")
-    _write_log(record)
 
-def on_new_conversation(conversation_id) -> None:
-    with trace_lock:
-        if conversation_id not in trace_dict:
-            trace_dict[conversation_id] = []
-
-def instrument_openai_client() -> None:
+def instrument_openai_client():
     global _client_instrumented
 
     if _client_instrumented:
-        logging_info.info("[openai_monitor] Client already instrumented — skipping re-init.")
+        logging_info.info("[openai_monitor] Client already instrumented - skipping re-init.")
         return
 
     instrumented_client = httpx.Client(
@@ -103,16 +224,43 @@ def instrument_openai_client() -> None:
             "response": [on_request_end],
             "exception": [on_request_error],
         },
-        limits=httpx.Limits(max_keepalive_connections=0, max_connections=10)
+        limits=httpx.Limits(max_keepalive_connections=0, max_connections=10),
     )
 
     original_init = openai.OpenAI.__init__
 
-    def patched_init(self, *args, **kwargs) -> None:
-        kwargs['http_client'] = instrumented_client
+    def patched_init(self, *args, **kwargs):
+        kwargs["http_client"] = instrumented_client
         original_init(self, *args, **kwargs)
 
     openai.OpenAI.__init__ = patched_init
     _client_instrumented = True
+    logging_info.info("[openai_monitor] Logging OpenAI calls to %s", LOG_FILE)
 
-    logging_info.info(f"[openai_monitor] Logging OpenAI calls to {LOG_FILE}")
+
+# Backward-compatible wrappers
+def on_new_conversation(conversation_id: str):
+    start_conversation(
+        TelemetryContext(
+            conversation_id=conversation_id,
+            session_id=conversation_id,
+        )
+    )
+
+
+def on_new_message(
+    message: str,
+    persona: Optional[str],
+    mode: Optional[str],
+    conversation_id: Optional[str] = None,
+):
+    cid = conversation_id or "unknown-conversation"
+    log_user_message(
+        TelemetryContext(
+            conversation_id=cid,
+            session_id=cid,
+            persona=persona,
+            mode=mode,
+        ),
+        message,
+    )

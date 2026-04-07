@@ -292,7 +292,7 @@ if st.session_state.persona is None:
 elif not st.session_state.disabled:
     prompt = st.chat_input("Type your message...", disabled=False)
     if prompt:
-        on_new_message(prompt, st.session_state.persona, st.session_state.mode)
+        on_new_message(prompt, st.session_state.persona, st.session_state.mode, st.session_state.session_id)
 
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
