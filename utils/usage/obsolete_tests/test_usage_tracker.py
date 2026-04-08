@@ -1,6 +1,7 @@
 import unittest
 from utils.usage.usage_tracker import UsageTracker
 
+# OBSOLETE
 
 class TestUsageTracker(unittest.TestCase):
     def setUp(self):
