@@ -1,8 +1,6 @@
 from __future__ import annotations
-from typing import Union
-from langchain_core.language_models.chat_models import BaseChatModel
+from typing import Any
 from langchain_core.messages import BaseMessage
-from openai import OpenAI
 
 from utils.prompt_utils import Persona, Tone, Domain, generate_system_prompt
 from utils.logging_setup import get_loggers
@@ -17,10 +15,10 @@ _PERSONA_TONE_RULES = {
 }
 
 def check_answer_tone( 
-    model: Union[BaseChatModel, OpenAI],
+    model: dict[str, Any] | None,
     persona: Persona,
     answer_text: str,
-    messages: list[BaseMessage] = [],
+    messages: list[BaseMessage] | None = None,
     answer_function=None,
 ) -> str:
     """
@@ -28,6 +26,8 @@ def check_answer_tone(
       - "YES" if answer respects tone rules aligned with current persona
       - "NO: <reasons>" if it doesn't respects and which rules are violated"""
     try:
+        messages = messages or []
+
         system_prompt = generate_system_prompt(
             persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,  
             tone=Tone.GENERAL_INSURANCE_TONE_CHECKER_PROMPT,

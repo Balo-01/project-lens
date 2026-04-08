@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from config.config import ModelConfig, EmbeddingConfig
-
+from utils.openai_monitor import create_instrumented_http_client
 
 class LLMService:
     def __init__(self) -> None:
@@ -14,7 +14,11 @@ class LLMService:
         if not self._api_key:
             raise ValueError("OPENAI_API_KEY is not set.")
 
-        self._client = OpenAI(api_key=self._api_key)
+        self._http_client = create_instrumented_http_client()
+        self._client = OpenAI(
+            api_key=self._api_key,
+            http_client=self._http_client,
+)
 
     def chat(
         self,
