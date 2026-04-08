@@ -4,10 +4,10 @@ from scripts.vector_store.search import DocumentSearcher
 
 
 def test_search_exact_returns_matches_with_highlight(
-    fake_chunks,
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
+        fake_chunks,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
 ):
     repo = make_search_repo(documents=fake_chunks)
     searcher = DocumentSearcher(repo)
@@ -24,10 +24,10 @@ def test_search_exact_returns_matches_with_highlight(
 
 
 def test_search_exact_is_case_insensitive(
-    fake_chunks,
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
+        fake_chunks,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
 ):
     repo = make_search_repo(documents=fake_chunks)
     searcher = DocumentSearcher(repo)
@@ -41,10 +41,10 @@ def test_search_exact_is_case_insensitive(
 
 
 def test_search_exact_respects_max_results(
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
-    make_search_chunk,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
+        make_search_chunk,
 ):
     chunks = [
         make_search_chunk(
@@ -84,10 +84,10 @@ def test_search_exact_respects_max_results(
 
 
 def test_search_exact_returns_empty_when_no_match(
-    fake_chunks,
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
+        fake_chunks,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
 ):
     repo = make_search_repo(documents=fake_chunks)
     searcher = DocumentSearcher(repo)
@@ -99,10 +99,10 @@ def test_search_exact_returns_empty_when_no_match(
 
 
 def test_search_exact_returns_empty_on_exception(
-    monkeypatch,
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
+        monkeypatch,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
 ):
     repo = make_search_repo(documents=[])
     searcher = DocumentSearcher(repo)
@@ -122,10 +122,10 @@ def test_search_exact_returns_empty_on_exception(
 
 
 def test_search_cosine_returns_sorted_results(
-    fake_chunks,
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
+        fake_chunks,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
 ):
     repo = make_search_repo(
         documents=fake_chunks,
@@ -144,10 +144,10 @@ def test_search_cosine_returns_sorted_results(
 
 
 def test_search_cosine_respects_top_k(
-    fake_chunks,
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
+        fake_chunks,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
 ):
     repo = make_search_repo(
         documents=fake_chunks,
@@ -162,10 +162,10 @@ def test_search_cosine_respects_top_k(
 
 
 def test_search_cosine_filters_out_invalid_embedding_lengths(
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
-    make_search_chunk,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
+        make_search_chunk,
 ):
     chunks = [
         make_search_chunk(
@@ -198,11 +198,11 @@ def test_search_cosine_filters_out_invalid_embedding_lengths(
 
 
 def test_search_cosine_returns_empty_on_exception(
-    monkeypatch,
-    fake_chunks,
-    fake_error_logger_search,
-    patched_search_loggers,
-    make_search_repo,
+        monkeypatch,
+        fake_chunks,
+        fake_error_logger_search,
+        patched_search_loggers,
+        make_search_repo,
 ):
     repo = make_search_repo(
         documents=fake_chunks,

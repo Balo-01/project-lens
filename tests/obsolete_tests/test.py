@@ -16,6 +16,7 @@ from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
 
 # This file is just an example and should be deleted after the actual logic is implemented
+#OBSOLETE
 
 def main(settings: AppSettings) -> None:
     Database.configure(settings.database)
