@@ -20,6 +20,9 @@ info_logger, error_logger = get_loggers(LoggerConfig())
 
 memory = MemorySaver()
 
+# Accept retrieval dependencies from the caller (UI layer) instead of relying
+# on global/session state. This keeps the graph backend-agnostic.
+
 def build_claims_graph(retrieval_deps):
 
     fnol_builder = StateGraph(FNOLSubgraphState)
@@ -29,6 +32,8 @@ def build_claims_graph(retrieval_deps):
     fnol_builder.add_node("ask_user", ask_user)
     fnol_builder.add_node("verify_policy_node", verify_policy_node)
     fnol_builder.add_node("fraud_classifier_node", fraud_classifier_node)
+    # Inject retrieval dependencies into nodes via closures (lambda),
+    # so nodes remain pure and do not depend on external state.
     fnol_builder.add_node("create_claim_node", lambda s: create_claim_node(s, retrieval_deps))
     fnol_builder.add_node("summarize_fnol_agent", summarize_fnol_agent)
     fnol_builder.add_node("escalate_to_human", escalate_to_human)
