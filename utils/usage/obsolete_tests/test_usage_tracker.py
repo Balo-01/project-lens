@@ -9,6 +9,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from utils.usage.usage_tracker import UsageTracker
 
+# OBSOLETE
 
 class TestUsageTracker(unittest.TestCase):
     def setUp(self):

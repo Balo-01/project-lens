@@ -11,6 +11,7 @@ from utils.usage.usage_calculator import UsageCalculator
 from utils.usage.usage_models import DEFAULT_TOTALS_TEMPLATE
 
 
+# OBSOLETE
 
 class TestUsageCalculator(unittest.TestCase):
     def setUp(self):
