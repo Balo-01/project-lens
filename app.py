@@ -13,7 +13,7 @@ from config.paths import POLICY_SOURCE_PDF
 from scripts.backend import save_message, load_history
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
-from scripts.vector_store.retriever import retrieve_context
+from scripts.vector_store.retriever import RetrievalDeps, retrieve_context
 from scripts.langgraph.main_agent import get_agent_graph
 
 from utils.persona_change_checker import check_persona_change
@@ -107,6 +107,9 @@ if "ner_model" not in st.session_state:
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
 
+if "retrieval_deps" not in st.session_state:
+    st.session_state.retrieval_deps = None
+
 if "last_user_message" not in st.session_state:
     st.session_state.last_user_message = None
 
@@ -128,6 +131,7 @@ if "use_resume" not in st.session_state:
     st.session_state.use_resume = False
 
 # --- Persist the compiled LangGraph + helpers across reruns ---
+#
 if "lg_graph" not in st.session_state:
     st.session_state.lg_graph = None
 if "lg_run_step" not in st.session_state:
@@ -205,10 +209,15 @@ PERSONA_CONFIG = {
 }
 
 # Build graph only once per session (kept in session_state)
-if st.session_state.models and st.session_state.lg_graph is None:
+if (
+    st.session_state.models
+    and st.session_state.retrieval_deps is not None
+    and st.session_state.lg_graph is None
+):
     g, run_step, resume_step = get_agent_graph(
         models=st.session_state.models,
-        persona=st.session_state.persona,  # optional
+        retrieval_deps=st.session_state.retrieval_deps,
+        persona=st.session_state.persona,
         base_system_prompt=st.session_state.system_prompt,
     )
     st.session_state.lg_graph = g
@@ -228,6 +237,7 @@ def set_persona(persona):
 def mode_change_callback():
     # change the mode in the session state to the selected radio button value
     st.session_state.mode = st.session_state.radio_mode
+
     if (
         st.session_state.mode == "RAG" or st.session_state.mode == "Agentic"
     ) and not st.session_state.rag_ready:
@@ -237,6 +247,12 @@ def mode_change_callback():
 
         if st.session_state.ner_model is None:
             st.session_state.ner_model = EntityProcessor()
+
+            st.session_state.retrieval_deps = RetrievalDeps(
+            ner_model=st.session_state.ner_model,
+            rerank_model=st.session_state.models.get("low_temp"),
+            searcher=DocumentSearcher(DocumentsRepository()),
+        )
 
         st.session_state.rag_ready = True
 
@@ -318,8 +334,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty()
 
-        if st.session_state.ner_model:
-            st.session_state.ner_model.empty_entities()
+        st.session_state.entities = []
         st.session_state.pop("last_context", None)
 
         with st.spinner("Thinking..."):
@@ -429,26 +444,30 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         # handled by existing persona switch logic
                         ...
 
-                    # --- Retrieve RAG context ---
-                    context_chunks = retrieve_context(
-                        st.session_state.last_user_message
-                    )
-                    st.session_state.last_context = context_chunks
-           
+                    context_chunks = []
 
-                    # --- Build prompt depending on mode ---
+                    # --- Retrieve RAG context only in RAG mode ---
                     if st.session_state.mode == "RAG":
-                        rag_system_prompt = (
-                            base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+                        if st.session_state.ner_model is not None:
+                            ner_result = st.session_state.ner_model.retrieve_and_mask_entities(
+                                st.session_state.last_user_message
+                            )
+                            st.session_state.entities = [e["text"] for e in ner_result["entities"]]
+
+                        context_chunks = retrieve_context(
+                            st.session_state.last_user_message,
+                            st.session_state.retrieval_deps,
                         )
+                        st.session_state.last_context = context_chunks
+
+                        rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
                         only_text_chunks = [c["content"] for c in context_chunks]
-                      
+
                         prompt_to_answer = build_prompt(
                             only_text_chunks,
                             st.session_state.last_user_message,
                             rag_system_prompt,
                         )
-
                     else:
                         prompt_to_answer = base_prompt
 
@@ -560,6 +579,7 @@ with st.sidebar:
         st.session_state.rag_repo = None
         st.session_state.searcher = None
         st.session_state.ner_model = None
+        st.session_state.retrieval_deps = None
 
         st.session_state.lg_graph = None
         st.session_state.lg_run_step = None

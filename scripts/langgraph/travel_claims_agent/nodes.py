@@ -1,7 +1,6 @@
 import base64
 import os
 import random
-import time
 import json
 from datetime import datetime
 import functools
@@ -542,17 +541,17 @@ def fraud_classifier_node(state):
 
     return {"routing_decision": routing}
 
-def create_claim_node(state: FNOLSubgraphState):
+def create_claim_node(state: FNOLSubgraphState, retrieval_deps):
     """Placeholder: later replaced by RAG/Agent-based claim creation."""
     fnol = state.get("fnol_data")
     claims = []
 
     query_docs = f"Required documents for {fnol.loss_type} insurance claims."
-    docs_results = retrieve_context(query_docs, top_k=2)
+    docs_results = retrieve_context(query_docs, retrieval_deps, top_k=2)
     docs_context = " ".join([r["content"] for r in docs_results])
 
     query_timeline = f"Claim processing timeline for {fnol.loss_type} insurance claims."
-    timeline_results = retrieve_context(query_timeline, top_k=2)
+    timeline_results = retrieve_context(query_timeline, retrieval_deps, top_k=2)
     timeline_context = " ".join(
         [r["content"] for r in timeline_results])
 
@@ -815,7 +814,7 @@ def verify_user_identity_node(state: StatusSubgraphState):
                                                             content=f"Contact information is not matching. Please try again.")]}
 
 
-def summarize_status_agent(state: StatusSubgraphState):
+def summarize_status_agent(state: StatusSubgraphState, retrieval_deps): 
     """LLM-generated claim status summary."""
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
     claim_id = state.get("status_data").claim_id
@@ -828,7 +827,7 @@ def summarize_status_agent(state: StatusSubgraphState):
     claim = next((c for c in claims if c["claim_id"] == claim_id), None)
 
     query_stage = f"Information about {claim['status']} {claim['loss_type']} insurance claims."
-    stage_context = retrieve_context(query_stage, top_k=2)
+    stage_context = retrieve_context(query_stage, retrieval_deps, top_k=2)
     stage_context_cleaned = " ".join(
         [r["content"] for r in stage_context])
 
@@ -972,9 +971,8 @@ def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     else:
         return {"clarification_needed": False}
 
-def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState], retrieval_deps):    
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
-
     last_human_message = None
     for msg in reversed(state.get("messages")):
         if isinstance(msg, HumanMessage):
@@ -983,7 +981,7 @@ def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
 
     user = last_human_message.content.strip()
 
-    rag_answer = retrieve_context(user, top_k=2)
+    rag_answer = retrieve_context(user, retrieval_deps, top_k=2)
     context_text = " ".join(r["content"] for r in rag_answer if "content" in r)
 
     prompt_explain = PromptTemplate.from_template("""
