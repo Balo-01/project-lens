@@ -798,6 +798,7 @@ def make_n_policy(travel_graph) -> Callable[[AgentState], AgentState]:
         
         if not state.get("policy_snapshot"):
             inner_state = initial_state.copy()
+            inner_state["thread_id"] = thread_id
             inner_state["persona"] = (state.get("persona") or "policyholder").strip().lower()
 
             delta = travel_graph.invoke(inner_state, cfg) 
@@ -825,7 +826,7 @@ def make_n_policy(travel_graph) -> Callable[[AgentState], AgentState]:
             user_input = state.get("user_input") or ""
 
             delta = travel_graph.invoke(
-                Command(resume=user_input, update={"persona": new_persona}),
+                Command(resume=user_input, update={"persona": new_persona, "thread_id": thread_id}),
                 config=cfg
             )
 

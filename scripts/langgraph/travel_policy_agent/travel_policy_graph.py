@@ -77,6 +77,13 @@ class LoggedTool:
         )
         return result
 
+def _conversation_id_from_state(state: TravelQAState) -> str:
+    return (
+        state.get("thread_id")
+        or state.get("conversation_id")
+        or "unknown-conversation"
+    )
+
 
 def _format_tool_value(value: Any, limit: int = 400) -> str:
     """Return a safe string for logging tool data."""
@@ -269,7 +276,7 @@ def await_user(state: TravelQAState) -> Dict[str, Any] | Command:
     
     is_blocked, _ = guardrails_check_output("N/A", question, info_logger)
     if is_blocked:
-        on_new_message(f"Travel policy agent event: Output guardrails triggered for question: {question}", persona=persona, mode="Agentic")
+        on_new_message(f"Travel policy agent event: Output guardrails triggered for question: {question}", persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
         question = ModelConfig.BLOCK_MSG or "Sorry, I can’t help with that."
 
     payload = {
@@ -421,7 +428,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
 
         if is_blocked:
             on_new_message(f"Travel policy agent event: Input guardrails triggered for user input: {user_text}",
-                            persona=persona, mode="Agentic")
+                            persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
             message = "I can’t process this request. Could you please rephrase?"
             reply = (question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text or message)
 
@@ -435,7 +442,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
         
         intent = intent_llm.invoke(build_intent_detection_prompt(user_text)).intent
         on_new_message(f"Travel policy agent event: intent detected: {intent} from user input: {user_text}",
-                            persona=persona, mode="Agentic")
+                            persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
         
         if intent == "handoff_general":
             message = "I can’t help with that request. Do you want to be transferred to the General Assistant?"
@@ -467,7 +474,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
         prompt = build_topic_classification_prompt(user_text, last_ai, field)
         topic = topic_llm.invoke(prompt).label
         on_new_message(f"Travel policy agent event: topic detected: {topic} from user input: {user_text}",
-                       persona=persona, mode="Agentic")
+                       persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
         
         if topic == "policy_faq":
             return Command(
@@ -632,7 +639,7 @@ def make_answer_interpreter(extraction_response, question_llm_structured) -> Cal
             )
 
         on_new_message(f"Travel policy agent event: Data extraction\n\n{json.dumps(new_data, indent=2)}",
-                    persona=persona, mode="Agentic")
+                    persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
         
         return Command(goto="decision_node",
             update={
@@ -753,7 +760,7 @@ def make_review_confirm(question_llm_structured, confirm_llm) -> Callable[[Trave
             label = confirm_llm.invoke(prompt).label
 
             if label == "affirmative":
-                on_new_message(f"Travel policy agent event: Policy confirmed by user. Confirmation snapshot:{rows} ", persona=persona, mode="Agentic")
+                on_new_message(f"Travel policy agent event: Policy confirmed by user. Confirmation snapshot:{rows} ", persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
                 return Command(
                     goto="quote_issue",
                     update={
@@ -761,7 +768,7 @@ def make_review_confirm(question_llm_structured, confirm_llm) -> Callable[[Trave
                         "review_step": "",
                     }
                 )
-            on_new_message(f"Travel policy agent event: Policy rejected by user. Confirmation snapshot: {rows} ", persona=persona, mode="Agentic")
+            on_new_message(f"Travel policy agent event: Policy rejected by user. Confirmation snapshot: {rows} ", persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
             
             return Command(
                 goto="correction_node",
@@ -879,7 +886,7 @@ def make_correction_node(correction_extraction_llm, question_llm_structured) -> 
                             updated_data.pop("start_date", None)
                             updated_data.pop("end_date", None)
 
-                on_new_message(f"Travel policy agent event: Updated data with user input:{json.dumps(updated_data, indent=2)}", persona=persona, mode="Agentic")
+                on_new_message(f"Travel policy agent event: Updated data with user input:{json.dumps(updated_data, indent=2)}", persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
 
                 return Command(
                     goto="decision_node",
@@ -943,7 +950,7 @@ def make_quote_issue(question_llm_structured, confirm_llm) -> Callable[[TravelQA
 
                 save_policy_snapshot(state) 
                 on_new_message(f"Travel policy agent event: Quote accepted by user for policy {policy_id}. Quote details:\n\n{json.dumps(quote, indent=2)}",
-                            persona=persona, mode="Agentic")
+                            persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
                 
                 return Command(
                     goto="handoff_general", 
@@ -956,7 +963,7 @@ def make_quote_issue(question_llm_structured, confirm_llm) -> Callable[[TravelQA
                     }
                 )  
             on_new_message(f"Travel policy agent event: Quote refused by user. Quote details:\n\n{json.dumps(quote, indent=2)}",
-                            persona=persona, mode="Agentic")
+                            persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
             return Command(
                 goto="handoff_general",
                 update={
@@ -985,7 +992,7 @@ def make_quote_issue(question_llm_structured, confirm_llm) -> Callable[[TravelQA
         question_text = f"{question}\n\n{TravelAgentConfig.DISCLAIMER}"
 
         on_new_message(f"Travel policy agent event: Quote computed\n\n{json.dumps(result['quote'], indent=2)}",
-                       persona=persona, mode="Agentic")
+                       persona=persona, mode="Agentic", conversation_id=_conversation_id_from_state(state))
         
         return Command(
             goto="await_user",
