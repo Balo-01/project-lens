@@ -2,7 +2,7 @@ import os, json, time, argparse
 from statistics import mean
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
-from dotenv import load_dotenv
+from config.settings import AppSettings, load_settings
 
 from deepeval.test_case import LLMTestCase
 from deepeval.metrics import (
@@ -14,6 +14,8 @@ from deepeval.metrics import (
 )
 
 from app import PERSONA_CONFIG
+from scripts.vector_store.database import Database
+from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.retriever import retrieve_context
 from utils.chat_utils import process_question, init_chatbot
 from utils.prompt_builder import build_prompt
@@ -254,7 +256,7 @@ def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str)
 
 
 # ================== 6) MAIN ==========================
-def main(data_path: str, persona: Persona):
+def main(data_path: str, persona: Persona, settings: AppSettings):
     """
     Orchestrates the evaluation pipeline:
     - Loads test questions from the given file path
@@ -263,15 +265,19 @@ def main(data_path: str, persona: Persona):
     - Aggregates results
     - Saves output to JSON
     """
-    load_dotenv(override=True)
+    Database.configure(settings.database)
+    DocumentsRepository.configure(settings.openai.api_key)
 
     # Load dataset from provided path
     questions = load_questions_jsonl(data_path)
 
     # Initialize chatbot models
     models = {
-        "basic": init_chatbot(),
-        "low_temp": init_chatbot(place="low_temp")
+        "basic": init_chatbot(api_key=settings.openai.api_key),
+        "low_temp": init_chatbot(
+            place="low_temp",
+            api_key=settings.openai.api_key,
+        )
     }
 
     # Run evaluation for all cases
@@ -313,4 +319,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     persona_enum = getattr(Persona, args.persona.upper())
-    main(data_path=args.data_path, persona=persona_enum)
+    main(data_path=args.data_path, persona=persona_enum, settings=load_settings())

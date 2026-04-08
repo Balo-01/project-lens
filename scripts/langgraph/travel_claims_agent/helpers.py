@@ -10,6 +10,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from config.config import ModelConfig, TravelAgentConfig
+from config.settings import AppSettings, EmailSettings
 
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
@@ -17,16 +18,43 @@ from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
+STRICT_LLM: ChatOpenAI | None = None
+CREATIVE_LLM: ChatOpenAI | None = None
+_EMAIL_SETTINGS: EmailSettings | None = None
 
-STRICT_LLM = ChatOpenAI(
-    model=ModelConfig.MODEL,
-    temperature= TravelAgentConfig.STRICT_LLM_TEMPERATURE
-)
 
-CREATIVE_LLM = ChatOpenAI(
-    model=ModelConfig.MODEL,
-    temperature= TravelAgentConfig.QUESTION_LLM_TEMPERATURE
-)
+def configure_claims_agent(settings: AppSettings) -> None:
+    global STRICT_LLM, CREATIVE_LLM, _EMAIL_SETTINGS
+
+    STRICT_LLM = ChatOpenAI(
+        model=ModelConfig.MODEL,
+        api_key=settings.openai.api_key,
+        temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE,
+    )
+    CREATIVE_LLM = ChatOpenAI(
+        model=ModelConfig.MODEL,
+        api_key=settings.openai.api_key,
+        temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE,
+    )
+    _EMAIL_SETTINGS = settings.email
+
+
+def _require_strict_llm() -> ChatOpenAI:
+    if STRICT_LLM is None:
+        raise RuntimeError("Claims agent is not configured. Call configure_claims_agent() from the app entrypoint.")
+    return STRICT_LLM
+
+
+def _require_creative_llm() -> ChatOpenAI:
+    if CREATIVE_LLM is None:
+        raise RuntimeError("Claims agent is not configured. Call configure_claims_agent() from the app entrypoint.")
+    return CREATIVE_LLM
+
+
+def _require_email_settings() -> EmailSettings:
+    if _EMAIL_SETTINGS is None:
+        raise RuntimeError("Claims agent email settings are not configured. Call configure_claims_agent() from the app entrypoint.")
+    return _EMAIL_SETTINGS
 
 CLAIM_JSON = os.path.join(TravelAgentConfig.CLAIMS_DIR, "claims_records.json")
 
@@ -136,11 +164,16 @@ def send_email(confidence: float, interaction_validity: str) -> None:
     Sends an email alert to a random human agent when a fraudulent claim is detected.
     Returns a confirmation message.
     """
-    agent_emails = os.getenv("AGENT_EMAILS")
-    if not agent_emails:
+    email_settings = _require_email_settings()
+    if not email_settings.agent_emails:
         info_logger.info("No agent email addresses configured.")
+        return
 
-    recipients = [e.strip() for e in agent_emails.split(",") if e.strip()]
+    if not email_settings.user or not email_settings.password:
+        info_logger.info("Email credentials are not fully configured.")
+        return
+
+    recipients = list(email_settings.agent_emails)
     target_email = random.choice(recipients)
 
     subject = "Revision required – Fraudulent situation detected"
@@ -153,12 +186,12 @@ def send_email(confidence: float, interaction_validity: str) -> None:
 
     msg = MIMEText(body)
     msg["Subject"] = subject
-    msg["From"] = os.getenv("EMAIL_USER")
+    msg["From"] = email_settings.user
     msg["To"] = target_email
 
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(os.getenv("EMAIL_USER"), os.getenv("EMAIL_PASS"))
+            server.login(email_settings.user, email_settings.password)
             server.send_message(msg)
         info_logger.info(f"Email sent to {target_email} regarding fraudulent session.")
     except Exception as e:

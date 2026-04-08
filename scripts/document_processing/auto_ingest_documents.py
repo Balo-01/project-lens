@@ -1,9 +1,8 @@
 from scripts.vector_store.document_repository import DocumentsRepository
+from scripts.vector_store.database import Database
+from config.settings import AppSettings, load_settings
 from config.config import LoggerConfig
 from pathlib import Path
-from scripts.document_processing.embedding_documents import (
-    process_and_store_file,
-)
 from utils.logging_setup import get_loggers
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -53,14 +52,17 @@ def ingest_new_files_from_folder(
     files_from_folder = set(f.name for f in files_from_folder)
     files_for_add = files_from_folder - files_from_db
 
+    from scripts.document_processing.embedding_documents import process_and_store_file
+
     for file_name in files_for_add:
         file_path = folder_path / file_name
         process_and_store_file(file_path)
 
 
-if __name__ == "__main__":
+def main(settings: AppSettings, folder_path: Path = Path("documents")) -> None:
+    Database.configure(settings.database)
+    DocumentsRepository.configure(settings.openai.api_key)
     repo = DocumentsRepository()
-    folder_path = Path("documents")
 
     files_from_db = get_all_files_from_db(repo)
     logger_info.info(f"Files in DB: {files_from_db}")
@@ -70,3 +72,7 @@ if __name__ == "__main__":
 
     remove_deleted_files_from_db(repo, files_from_db, files_from_folder)
     ingest_new_files_from_folder(files_from_db, files_from_folder, folder_path)
+
+
+if __name__ == "__main__":
+    main(settings=load_settings())

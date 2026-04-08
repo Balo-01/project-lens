@@ -1,20 +1,14 @@
 from __future__ import annotations
 
-import os
 import json
 from logging import Logger
 from typing import  Tuple, Any, Optional, Set
 
-from dotenv import load_dotenv
 from nemoguardrails import RailsConfig, LLMRails
 
 from config.config import ModelConfig
 
-load_dotenv()
-
 _NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
-
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 print("Initialised _NEMO")
 

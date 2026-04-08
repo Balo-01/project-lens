@@ -1,7 +1,6 @@
-import os
 from openai import OpenAI
-from dotenv import load_dotenv
 from sqlalchemy import text
+from config.settings import AppSettings, load_settings
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.document import Document
@@ -10,7 +9,10 @@ from scripts.vector_store.models import DocumentModel
 # Run from the root directory using: python -m tests.test (I love Python packages)
 # This file is just an example and should be deleted after the actual logic is implemented
 
-if __name__ == '__main__':
+def main(settings: AppSettings) -> None:
+    Database.configure(settings.database)
+    DocumentsRepository.configure(settings.openai.api_key)
+
     # Database schema inspection
     with Database.get_session() as session:
         result = session.execute(
@@ -82,8 +84,7 @@ if __name__ == '__main__':
         print(f"Created At: {doc.created_at}")
 
     # Add embeddings to documents
-    load_dotenv()
-    client: OpenAI = OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
+    client: OpenAI = OpenAI(api_key=settings.openai.api_key)
 
     for doc in documents:
         response = client.embeddings.create(
@@ -119,3 +120,7 @@ if __name__ == '__main__':
         print(f"\nNew document added with ID: {new_doc_id}")
     else:
         print("Failed to add new document.")
+
+
+if __name__ == '__main__':
+    main(settings=load_settings())
