@@ -9,16 +9,13 @@ from scripts.PDF_ocr.pdf_to_text import (
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.models import DocumentModel
 from config.config import LoggerConfig
-import sys
 from typing import List
 from pathlib import Path
 import re
 import json
-from config.config import EmbeddingConfig
 from utils.logging_setup import get_loggers
-import openai
+from services.llm_service import llm_service
 
-embedding_model = EmbeddingConfig.MODEL
 repo = DocumentsRepository()
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -111,6 +108,16 @@ def generate_meta_data(chunk, chunk_index=None, total_chunks=None):
         metadata["total_chunks"] = total_chunks
     return metadata
 
+def get_embedding(text: str) -> list[float]:
+    """
+    Generates an embedding through the centralized LLM service.
+    """
+    try:
+        logger_info.info("Generating embedding for a chunk via llm_service.")
+        return llm_service.embed_text(text)
+    except Exception as e:
+        logger_error.error(f"Error generating embedding: {e}", exc_info=True)
+        raise
 
 def add_chunks_into_db(chunks):
     logger_info.info(f"Inserting {len(chunks)} chunks into the database.")
@@ -129,25 +136,16 @@ def add_chunks_into_db(chunks):
                 metadata=metadata
             )
             doc_id = repo.add_document(doc_model)
-            repo.add_embedding(doc_id, get_embedding(content))
-            logger_info.info(f"Inserted chunk {i} with DB id: {doc_id}")
+            if doc_id is not None:
+                repo.add_embedding(doc_id, get_embedding(content))
+                logger_info.info(f"Inserted chunk {i} with DB id: {doc_id}")
+            else:
+                logger_error.error(f"Failed to insert chunk {i}; no document ID returned.")
         except Exception as e:
             logger_error.error(
                 f"Error inserting chunk {i}: {e}", exc_info=True
             )
 
-
-def get_embedding(chunk):
-    try:
-        logger_info.info("Generating embedding for a chunk.")
-        response = openai.embeddings.create(
-            input=chunk,
-            model=embedding_model
-        )
-        return response.data[0].embedding
-    except Exception as e:
-        logger_error.error(f"Error generating embedding: {e}", exc_info=True)
-        raise
 
 def process_and_store_file(file_path):
     """
@@ -175,5 +173,4 @@ def process_and_store_file(file_path):
     except Exception as e:
         logger_error.error(f"Error processing {file_path}: {e}", exc_info=True)
         print(f"Error processing {file_path}: {e}")
-
 

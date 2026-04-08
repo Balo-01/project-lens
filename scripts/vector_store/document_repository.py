@@ -1,6 +1,3 @@
-import os
-from openai import OpenAI
-from dotenv import load_dotenv
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
@@ -15,9 +12,6 @@ class DocumentsRepository:
         """
         self._session = Database.get_session()
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
-
-        load_dotenv()
-        self._client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
     def add_document(self, doc: DocumentModel) -> int | None:
         """
@@ -145,6 +139,7 @@ class DocumentsRepository:
             self._logger_error.error(f'Error adding embedding for document ID {doc_id}: {e}')
         finally:
             self._session.close()
+
     def document_exists(self, document_name: str) -> bool:
         """
         Verifică dacă există deja documente cu acest nume în baza de date.
@@ -195,27 +190,17 @@ class DocumentsRepository:
             self._logger_error.error(f"Error fetching distinct document names: {e}")
             return []
 
-    def query_similar_data(self, query: str, top_k: int = 5) -> list[Document]:
+    def query_similar_by_embedding(
+        self,
+        query_embedding: list[float],
+        top_k: int = 5,
+    ) -> list[Document]:
         """
-        Query for documents most similar to the input query using embeddings.
-
-        Args:
-            query (str): The query string to embed and compare.
-            top_k (int, optional): The number of top similar documents to return. Defaults to 5.
-
-        Returns:
-            list[Document]: A list of the most similar documents.
+        Query for documents most similar to a provided embedding vector.
         """
         documents = []
 
         try:
-            response = self._client.embeddings.create(
-                input=query,
-                model="text-embedding-3-large"
-            )
-
-            query_embedding = response.data[0].embedding
-
             documents = (
                 self._session.query(Document)
                 .filter(Document.embedding != None)
@@ -224,9 +209,11 @@ class DocumentsRepository:
                 .all()
             )
 
-            self._logger_info.info(f'{len(documents)} similar documents retrieved for the query.')
+            self._logger_info.info(
+                f"{len(documents)} similar documents retrieved for the embedding query."
+            )
         except Exception as e:
-            self._logger_error.error(f'Error querying similar data: {e}')
+            self._logger_error.error(f"Error querying similar data: {e}")
         finally:
             self._session.close()
 

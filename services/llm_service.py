@@ -1,0 +1,97 @@
+import os
+from typing import Any, Iterable
+
+from dotenv import load_dotenv
+from openai import OpenAI
+
+from config.config import ModelConfig, EmbeddingConfig
+
+
+class LLMService:
+    def __init__(self) -> None:
+        load_dotenv(override=True)
+        self._api_key = os.getenv("OPENAI_API_KEY")
+        if not self._api_key:
+            raise ValueError("OPENAI_API_KEY is not set.")
+
+        self._client = OpenAI(api_key=self._api_key)
+
+    def chat(
+        self,
+        messages: list[dict[str, Any]],
+        model: str | None = None,
+        temperature: float | None = None,
+        max_output_tokens: int | None = None,
+        top_p: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | None = None,
+    ) -> Any:
+        kwargs: dict[str, Any] = {
+            "model": model or ModelConfig.MODEL,
+            "input": messages,
+            "temperature": (
+                temperature if temperature is not None else ModelConfig.TEMPERATURE
+            ),
+            "max_output_tokens": (
+                max_output_tokens
+                if max_output_tokens is not None
+                else ModelConfig.MAX_TOKENS
+            ),
+            "top_p": top_p if top_p is not None else ModelConfig.TOP_P,
+        }
+
+        if tools is not None:
+            kwargs["tools"] = tools
+        if tool_choice is not None:
+            kwargs["tool_choice"] = tool_choice
+
+        return self._client.responses.create(**kwargs)
+
+    def parse_structured(
+        self,
+        messages: list[dict[str, Any]],
+        text_format: Any,
+        model: str | None = None,
+        temperature: float = 0.0,
+        max_output_tokens: int | None = None,
+    ) -> Any:
+        return self._client.responses.parse(
+            model=model or ModelConfig.MODEL,
+            input=messages,
+            temperature=temperature,
+            max_output_tokens=(
+                max_output_tokens
+                if max_output_tokens is not None
+                else ModelConfig.MAX_TOKENS
+            ),
+            text_format=text_format,
+        )
+
+    def embed_text(
+        self,
+        text: str,
+        model: str | None = None,
+    ) -> list[float]:
+        response = self._client.embeddings.create(
+            input=text,
+            model=model or EmbeddingConfig.MODEL,
+        )
+        return response.data[0].embedding
+
+    def embed_texts(
+        self,
+        texts: Iterable[str],
+        model: str | None = None,
+    ) -> list[list[float]]:
+        text_list = list(texts)
+        if not text_list:
+            return []
+
+        response = self._client.embeddings.create(
+            input=text_list,
+            model=model or EmbeddingConfig.MODEL,
+        )
+        return [item.embedding for item in response.data]
+
+
+llm_service = LLMService()
