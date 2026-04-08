@@ -7,6 +7,8 @@ from openai import OpenAI
 
 client = OpenAI()
 
+# OBSOLETE
+
 def embedding(text: str):
     """
     Generate an embedding for the given text using OpenAI.

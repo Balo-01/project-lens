@@ -10,6 +10,8 @@ from scripts.vector_store.models import DocumentModel
 # Run from the root directory using: python -m tests.test (I love Python packages)
 # This file is just an example and should be deleted after the actual logic is implemented
 
+#OBSOLETE
+
 if __name__ == '__main__':
     # Database schema inspection
     with Database.get_session() as session:
