@@ -51,12 +51,12 @@ class AppSettings:
 
 
 def _get_required_env(name: str) -> str:
-	"""Citeste o variabila obligatorie din environment.
+	"""Read a required environment variable.
 
-	Ce elimina:
-	- apelurile repetitive os.getenv("...") raspandite in module diferite
-	- validarile duplicate pentru chei obligatorii precum OPENAI_API_KEY sau DB_HOST
-	- erorile tarzii aparute in runtime cand o valoare lipseste dar este folosita mult mai jos
+	This avoids:
+	- repetitive os.getenv("...") calls spread across multiple modules
+	- duplicated validation for required keys such as OPENAI_API_KEY or DB_HOST
+	- late runtime failures when a missing value is only used much later
 	"""
 	value = os.getenv(name)
 	if value is None or not value.strip():
@@ -65,12 +65,12 @@ def _get_required_env(name: str) -> str:
 
 
 def _get_optional_env(name: str, default: str | None = None) -> str | None:
-	"""Citeste o variabila optionala si o normalizeaza.
+	"""Read and normalize an optional environment variable.
 
-	Ce elimina:
-	- logica repetata de tipul if os.getenv(...) else default in mai multe fisiere
-	- verificari manuale pentru stringuri goale sau spatii
-	- diferente de comportament intre module care trateaza altfel valorile optionale
+	This avoids:
+	- repeated if os.getenv(...) else default logic across multiple files
+	- manual checks for empty or whitespace-only strings
+	- inconsistent handling of optional values between modules
 	"""
 	value = os.getenv(name)
 	if value is None:
@@ -80,12 +80,12 @@ def _get_optional_env(name: str, default: str | None = None) -> str | None:
 
 
 def _get_csv_env(name: str) -> tuple[str, ...]:
-	"""Citeste o variabila CSV si o transforma intr-un tuple curat.
+	"""Read a CSV environment variable and return a normalized tuple.
 
-	Ce elimina:
-	- parsarea manuala a listelor separate prin virgula, cum este AGENT_EMAILS
-	- cod duplicat cu split(",") si strip() in helper-ele de business
-	- riscul de a pastra elemente goale sau spatii invalide in configuratie
+	This avoids:
+	- manual parsing of comma-separated lists such as AGENT_EMAILS
+	- duplicated split(",") and strip() logic in business helpers
+	- keeping empty items or invalid whitespace entries in configuration
 	"""
 	value = _get_optional_env(name, "")
 	if not value:
@@ -94,17 +94,17 @@ def _get_csv_env(name: str) -> tuple[str, ...]:
 
 
 def build_settings() -> AppSettings:
-	"""Construieste obiectul AppSettings din environment.
+	"""Build the AppSettings object from environment variables.
 
-	Ce elimina:
-	- accesul direct la environment din modulele aplicatiei
-	- raspandirea configuratiei in locuri multiple fara o structura comuna
-	- dependentele ascunse, pentru ca de aici incolo componentele pot primi un obiect clar de configurare
+	This avoids:
+	- direct environment access from application modules
+	- scattered configuration logic without a shared structure
+	- hidden dependencies, because components can now receive a clear settings object
 
 	Important:
-	- os.getenv() este folosit intentionat doar aici.
-	- valorile obligatorii sunt validate imediat.
-	- valorile optionale sunt normalizate intr-o forma consistenta.
+	- os.getenv() is intentionally used only here.
+	- required values are validated immediately.
+	- optional values are normalized into a consistent form.
 	"""
 
 	return AppSettings(
@@ -128,15 +128,15 @@ def build_settings() -> AppSettings:
 
 @lru_cache(maxsize=1)
 def load_settings() -> AppSettings:
-	"""Incarca .env o singura data, apoi construieste si memoreaza configuratia.
+	"""Load .env once, then build and cache the application settings.
 
-	Ce elimina:
-	- apelurile multiple load_dotenv() din diverse module
-	- side effects la import time, cand configuratia era citita automat doar pentru ca un fisier era importat
-	- reconstructia repetata a aceleiasi configuratii in timpul executiei
+	This avoids:
+	- multiple load_dotenv() calls across different modules
+	- import-time side effects where configuration is loaded just because a file is imported
+	- rebuilding the same settings object repeatedly during execution
 
-	Aceasta ar trebui sa fie singura functie publica folosita de entrypoint-uri,
-	precum app.py sau scripturile standalone.
+	This should be the only public function used by entrypoints,
+	such as app.py or standalone scripts.
 	"""
 
 	load_dotenv(override=True)
