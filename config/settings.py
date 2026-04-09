@@ -51,13 +51,7 @@ class AppSettings:
 
 
 def _get_required_env(name: str) -> str:
-	"""Read a required environment variable.
-
-	This avoids:
-	- repetitive os.getenv("...") calls spread across multiple modules
-	- duplicated validation for required keys such as OPENAI_API_KEY or DB_HOST
-	- late runtime failures when a missing value is only used much later
-	"""
+	"""Return a required environment variable with surrounding whitespace removed."""
 	value = os.getenv(name)
 	if value is None or not value.strip():
 		raise SettingsError(f"Missing required environment variable: {name}")
@@ -65,13 +59,7 @@ def _get_required_env(name: str) -> str:
 
 
 def _get_optional_env(name: str, default: str | None = None) -> str | None:
-	"""Read and normalize an optional environment variable.
-
-	This avoids:
-	- repeated if os.getenv(...) else default logic across multiple files
-	- manual checks for empty or whitespace-only strings
-	- inconsistent handling of optional values between modules
-	"""
+	"""Return an optional environment variable, or the default when empty."""
 	value = os.getenv(name)
 	if value is None:
 		return default
@@ -80,13 +68,7 @@ def _get_optional_env(name: str, default: str | None = None) -> str | None:
 
 
 def _get_csv_env(name: str) -> tuple[str, ...]:
-	"""Read a CSV environment variable and return a normalized tuple.
-
-	This avoids:
-	- manual parsing of comma-separated lists such as AGENT_EMAILS
-	- duplicated split(",") and strip() logic in business helpers
-	- keeping empty items or invalid whitespace entries in configuration
-	"""
+	"""Parse a comma-separated environment variable into a tuple of values."""
 	value = _get_optional_env(name, "")
 	if not value:
 		return ()
@@ -94,18 +76,7 @@ def _get_csv_env(name: str) -> tuple[str, ...]:
 
 
 def build_settings() -> AppSettings:
-	"""Build the AppSettings object from environment variables.
-
-	This avoids:
-	- direct environment access from application modules
-	- scattered configuration logic without a shared structure
-	- hidden dependencies, because components can now receive a clear settings object
-
-	Important:
-	- os.getenv() is intentionally used only here.
-	- required values are validated immediately.
-	- optional values are normalized into a consistent form.
-	"""
+	"""Build validated application settings from environment variables."""
 
 	return AppSettings(
 		openai=OpenAISettings(
@@ -128,16 +99,7 @@ def build_settings() -> AppSettings:
 
 @lru_cache(maxsize=1)
 def load_settings() -> AppSettings:
-	"""Load .env once, then build and cache the application settings.
-
-	This avoids:
-	- multiple load_dotenv() calls across different modules
-	- import-time side effects where configuration is loaded just because a file is imported
-	- rebuilding the same settings object repeatedly during execution
-
-	This should be the only public function used by entrypoints,
-	such as app.py or standalone scripts.
-	"""
+	"""Load .env, then build and cache the application settings."""
 
 	load_dotenv(override=True)
 	return build_settings()
