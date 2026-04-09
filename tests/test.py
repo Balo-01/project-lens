@@ -89,7 +89,7 @@ if __name__ == '__main__':
         print(f"Created At: {doc.created_at}")
 
     # Add embeddings to documents
-    load_dotenv(dotenv_path=ENV_FILE, override=True)
+    load_dotenv(dotenv_path=ENV_FILE)
     client: OpenAI = OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
 
     for doc in documents:

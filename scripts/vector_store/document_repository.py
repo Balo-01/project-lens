@@ -17,7 +17,7 @@ class DocumentsRepository:
         self._session = Database.get_session()
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
 
-        load_dotenv(dotenv_path=ENV_FILE, override=True)
+        load_dotenv(dotenv_path=ENV_FILE)
         self._client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
     def add_document(self, doc: DocumentModel) -> int | None:

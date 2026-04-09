@@ -5,8 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 
 
-load_dotenv(dotenv_path=ENV_FILE, override=True) #override ensures that any existing environment variables 
-                                                 # are overwritten by those in the .env file
+load_dotenv(dotenv_path=ENV_FILE)
 
 
 class Database:

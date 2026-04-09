@@ -271,7 +271,7 @@ def main(data_path: str, persona: Persona):
     - Aggregates results
     - Saves output to JSON
     """
-    load_dotenv(dotenv_path=ENV_FILE, override=True)
+    load_dotenv(dotenv_path=ENV_FILE)
 
     # Load dataset from provided path
     questions = load_questions_jsonl(data_path)

@@ -24,7 +24,7 @@ from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
 from config.paths import ENV_FILE, POLICIES_CSV
 import json
-load_dotenv(dotenv_path=ENV_FILE, override=True)
+load_dotenv(dotenv_path=ENV_FILE)
 
 TOOLS = [
     {
