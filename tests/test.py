@@ -12,6 +12,7 @@ from config.paths import ENV_FILE
 from sqlalchemy import text
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
+from scripts.vector_store.embedding_service import get_embedding
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
 
@@ -104,7 +105,7 @@ if __name__ == '__main__':
 
     # Query similar documents
     query: str = "Who founded Liverpool FC?"
-    results: list[Document] = repo.query_similar_data(query, top_k=3)
+    results: list[Document] = repo.query_similar_data(get_embedding(query), top_k=3)
     print(f"\nTop {len(results)} results for query: '{query}'")
     for entry in results:
         print(f"\nDocument ID {entry.id}:")

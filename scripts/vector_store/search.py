@@ -5,6 +5,7 @@ import logging
 from config.config import ModelConfig, NERConfig, LoggerConfig
 from transformers import AutoTokenizer, AutoModelForTokenClassification
 from transformers import pipeline
+from scripts.vector_store.embedding_service import get_embedding
 from utils.logging_setup import get_loggers
 
 import streamlit as st
@@ -111,10 +112,7 @@ class DocumentSearcher:
         Logs any errors encountered during execution.
         """
         try:
-            response = self.repository._client.embeddings.create(
-                input=query, model=ModelConfig.EMBEDDING_MODEL
-            )
-            query_embedding = np.array(response.data[0].embedding)
+            query_embedding = np.array(get_embedding(query))
 
             all_chunks = self.repository.list_documents()
             results = []

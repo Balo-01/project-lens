@@ -12,18 +12,20 @@ class Database:
     _engine = None
     _session = None
 
-    _user = os.getenv("DB_USER")
-    _password = os.getenv("DB_PASSWORD")
-    _db_name = os.getenv("DB_NAME")
-    _db_host = os.getenv("DB_HOST")
+    @classmethod
+    def _build_db_url(cls):
+        user = os.getenv("DB_USER")
+        password = os.getenv("DB_PASSWORD")
+        db_name = os.getenv("DB_NAME")
+        db_host = os.getenv("DB_HOST")
 
-    _db_url = f"postgresql+psycopg://{_user}:{_password}@{_db_host}:5432/{_db_name}"
+        return f"postgresql+psycopg://{user}:{password}@{db_host}:5432/{db_name}"
 
     @classmethod
     def _init_engine(cls) -> None:
         if cls._engine is None:
             cls._engine = create_engine(
-                cls._db_url,
+                cls._build_db_url(),
                 pool_pre_ping=True,
                 pool_size=5,
                 max_overflow=10,

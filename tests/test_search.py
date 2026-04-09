@@ -9,6 +9,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 
 from scripts.vector_store.document_repository import DocumentsRepository
+from scripts.vector_store.embedding_service import get_embedding
 from scripts.vector_store.search import DocumentSearcher
 from scripts.vector_store.document import Document
 from openai import OpenAI
@@ -76,16 +77,20 @@ def main():
         }
     ]
 
-    for chunk in chunks:
-        doc = Document(
-            id=chunk["id"],
-            document_name=chunk["document_name"],
-            content=chunk["content"],
-            meta=chunk["meta"],
-            embedding=chunk["embedding"]
-        )
-        repo._session.add(doc)
-    repo._session.commit()
+    session = Database.get_session()
+    try:
+        for chunk in chunks:
+            doc = Document(
+                id=chunk["id"],
+                document_name=chunk["document_name"],
+                content=chunk["content"],
+                meta=chunk["meta"],
+                embedding=chunk["embedding"]
+            )
+            session.add(doc)
+        session.commit()
+    finally:
+        session.close()
     print("Documents added.")
 
     query_exact = "John Smith"
