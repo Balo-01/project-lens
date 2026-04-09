@@ -20,7 +20,7 @@ from scripts.chatbot_eval.metrics.rag_metrics import (
     evaluate_toxicity,
 )
 
-load_dotenv(dotenv_path=ENV_FILE, override=True) 
+load_dotenv(dotenv_path=ENV_FILE) 
 
 def run(path: str, use_toxicity: bool = False):
     with open(path, "r", encoding="utf-8") as f:
