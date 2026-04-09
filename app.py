@@ -8,15 +8,13 @@ from pathlib import Path
 import base64
 
 from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
-from config.settings import load_settings
 from config.paths import POLICY_SOURCE_PDF
 
 from scripts.backend import save_message, load_history
-from scripts.vector_store.database import Database
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.retriever import retrieve_context
-from scripts.langgraph.travel_claims_agent.helpers import configure_claims_agent
+from scripts.langgraph.main_agent import get_agent_graph
 
 from utils.persona_change_checker import check_persona_change
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
@@ -29,9 +27,12 @@ from utils.chat_utils import (
 )
 from utils.openai_monitor import (
     instrument_openai_client,
-    on_new_message,
-    on_new_conversation,
+    TelemetryContext,
+    start_conversation,
+    log_user_message,
+    bind_telemetry_context,
 )
+
 from utils.prompt_utils import (
     Persona,
     GREETING_MESSAGES,
@@ -51,14 +52,7 @@ from utils.chat_utils import (
 from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 
-settings = load_settings()
-
 logger_info, logger_error = get_loggers(LoggerConfig())
-Database.configure(settings.database)
-DocumentsRepository.configure(settings.openai.api_key)
-configure_claims_agent(settings)
-
-from scripts.langgraph.main_agent import get_agent_graph
 
 
 ############################################################
@@ -72,11 +66,22 @@ st.title("ProjectLens Chatbot")
 # Session State Initialization #
 ############################################################
 
+def build_telemetry_context() -> TelemetryContext:
+    return TelemetryContext(
+        conversation_id=st.session_state.session_id,
+        session_id=st.session_state.session_id,
+        persona=st.session_state.persona,
+        mode=st.session_state.mode,
+    )
+
 if "mode" not in st.session_state:
     st.session_state.mode = "Basic"
 
 if "mode_locked" not in st.session_state:
     st.session_state.mode_locked = False
+
+if "persona" not in st.session_state:
+    st.session_state.persona = None
 
 if "openai_instrumented" not in st.session_state:
     instrument_openai_client()
@@ -84,7 +89,15 @@ if "openai_instrumented" not in st.session_state:
 
 if "session_id" not in st.session_state:
     st.session_state.session_id = str(uuid.uuid4())
-    on_new_conversation(st.session_state.session_id)
+    start_conversation(
+        TelemetryContext(
+            conversation_id=st.session_state.session_id,
+            session_id=st.session_state.session_id,
+            persona=st.session_state.persona,
+            mode=st.session_state.mode,
+        )
+    )
+
 
 if "system_prompt" not in st.session_state:
     main_prompt = generate_system_prompt(
@@ -107,12 +120,8 @@ if "messages_loaded" not in st.session_state:
     st.session_state.messages_loaded = True
 
 if "models" not in st.session_state:
-    init_chatbot(place="basic", api_key=settings.openai.api_key)
-    init_chatbot(
-        mcnf=LowTempModelConfig(),
-        place="low_temp",
-        api_key=settings.openai.api_key,
-    )
+    init_chatbot(place="basic")
+    init_chatbot(mcnf=LowTempModelConfig(), place="low_temp")
 
 if "ner_model" not in st.session_state:
     st.session_state.ner_model = None
@@ -122,9 +131,6 @@ if "disabled" not in st.session_state:
 
 if "last_user_message" not in st.session_state:
     st.session_state.last_user_message = None
-
-if "persona" not in st.session_state:
-    st.session_state.persona = None
 
 if "entities" not in st.session_state:
     st.session_state.entities = []
@@ -229,7 +235,7 @@ if st.session_state.models and st.session_state.lg_graph is None:
     st.session_state.lg_resume_step = resume_step
 
 
-def set_persona(persona) -> None:
+def set_persona(persona):
     st.session_state.persona = persona.value
     st.session_state.system_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
@@ -238,7 +244,7 @@ def set_persona(persona) -> None:
     )
 
 
-def mode_change_callback() -> None:
+def mode_change_callback():
     # change the mode in the session state to the selected radio button value
     st.session_state.mode = st.session_state.radio_mode
     if (
@@ -292,7 +298,8 @@ if st.session_state.persona is None:
 elif not st.session_state.disabled:
     prompt = st.chat_input("Type your message...", disabled=False)
     if prompt:
-        on_new_message(prompt, st.session_state.persona, st.session_state.mode, st.session_state.session_id)
+        ctx = build_telemetry_context()
+        log_user_message(ctx, prompt)
 
         st.session_state.messages.append({"role": "user", "content": prompt})
         save_message(st.session_state.session_id, "user", prompt)
@@ -330,192 +337,192 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
     with st.chat_message("assistant"):
         container = st.empty()
+        telemetry_ctx = build_telemetry_context()
 
         if st.session_state.ner_model:
             st.session_state.ner_model.empty_entities()
         st.session_state.pop("last_context", None)
 
-        with st.spinner("Thinking..."):
-            if st.session_state.mode == "Agentic":
-                # ---- Run or Resume using persisted helpers ----
-                if st.session_state.use_resume and st.session_state.pending_interrupt:
-                    result = st.session_state.lg_resume_step(
-                        thread_id=st.session_state.session_id,
-                        human_value=st.session_state.last_user_message,
+        with bind_telemetry_context(telemetry_ctx):
+            with st.spinner("Thinking..."):
+                if st.session_state.mode == "Agentic":
+                    # ---- Run or Resume using persisted helpers ----
+                    if st.session_state.use_resume and st.session_state.pending_interrupt:
+                        result = st.session_state.lg_resume_step(
+                            thread_id=st.session_state.session_id,
+                            human_value=st.session_state.last_user_message,
+                        )
+                        # Clear interrupt flags now that we resumed
+                        st.session_state.pending_interrupt = False
+                        st.session_state.pending_question = None
+                        st.session_state.use_resume = False
+                    else:
+                        result = st.session_state.lg_run_step(
+                            st.session_state.last_user_message,
+                            thread_id=st.session_state.session_id,
+                            history=st.session_state.messages,
+                            persona_val=st.session_state.persona,
+                            base_prompt=base_prompt or st.session_state.system_prompt,
+                        )
+
+                    # ---- Handle interrupt (clarification) ----
+                    interrupts = result.get("__interrupt__") or []
+                    if interrupts:
+                        intr = interrupts[0]
+                        clar_q = intr.value.get(
+                            "question", "Could you clarify your question?"
+                        )
+                        container.markdown(clar_q, unsafe_allow_html=True)
+
+                        st.session_state.messages.append(
+                            {"role": "assistant", "content": clar_q}
+                        )
+                        save_message(st.session_state.session_id, "assistant", clar_q)
+
+                        st.session_state.pending_interrupt = True
+                        st.session_state.pending_question = clar_q
+
+                        st.session_state["skip_references"] = True
+                        st.session_state.disabled = False
+                        st.session_state.last_user_message = None
+                        st.rerun()
+
+                    # ---- Normal answer path ----
+                    reply = result.get("answer", "")
+
+                    pdf_path = result.get("policy_pdf_path")
+
+                    if pdf_path:
+                        fname = Path(pdf_path).name
+                        with open(pdf_path, "rb") as f:
+                            b64 = base64.b64encode(f.read()).decode("utf-8")
+                        reply += (
+                            f'\n\n<a href="data:application/pdf;base64,{b64}" '
+                            f'download="{fname}">Click to download your generated travel policy PDF: ({fname})</a>'
+                        )
+
+                    if result.get("context_chunks"):
+                        st.session_state.last_context = result["context_chunks"]
+
+                    st.session_state["skip_references"] = not result.get(
+                        "show_references", False
                     )
-                    # Clear interrupt flags now that we resumed
-                    st.session_state.pending_interrupt = False
-                    st.session_state.pending_question = None
-                    st.session_state.use_resume = False
+
+                    if result.get("show_references") and result.get("context_chunks"):
+                        coverage_answer_builder(
+                            query=st.session_state.last_user_message or "",
+                            retrieved_chunks=result["context_chunks"],
+                            persona=st.session_state.persona,
+                        )
                 else:
-                    result = st.session_state.lg_run_step(
-                        st.session_state.last_user_message,
-                        thread_id=st.session_state.session_id,
-                        history=st.session_state.messages,
-                        persona_val=st.session_state.persona,
-                        base_prompt=base_prompt or st.session_state.system_prompt,
-                    )
+                    # Familiar flow for Basic and RAG modes
 
-                # ---- Handle interrupt (clarification) ----
-                interrupts = result.get("__interrupt__") or []
-                if interrupts:
-                    intr = interrupts[0]
-                    clar_q = intr.value.get(
-                        "question", "Could you clarify your question?"
-                    )
-                    container.markdown(clar_q, unsafe_allow_html=True)
+                    if ModelConfig.OPTION == "VANILLA":
+                        input_redirect_function = _attempt_input_redirect_openai
+                    else:
+                        input_redirect_function = _attempt_input_redirect_langchain
 
-                    st.session_state.messages.append(
-                        {"role": "assistant", "content": clar_q}
-                    )
-                    save_message(st.session_state.session_id, "assistant", clar_q)
+                    question = st.session_state.last_user_message
 
-                    st.session_state.pending_interrupt = True
-                    st.session_state.pending_question = clar_q
-
-                    st.session_state["skip_references"] = True
-                    st.session_state.disabled = False
-                    st.session_state.last_user_message = None
-                    st.rerun()
-
-                # ---- Normal answer path ----
-                reply = result.get("answer", "")
-
-                pdf_path = result.get("policy_pdf_path")
-
-                if pdf_path:
-                    fname = Path(pdf_path).name
-                    with open(pdf_path, "rb") as f:
-                        b64 = base64.b64encode(f.read()).decode("utf-8")
-                    reply += (
-                        f'\n\n<a href="data:application/pdf;base64,{b64}" '
-                        f'download="{fname}">Click to download your generated travel policy PDF: ({fname})</a>'
-                    )
-
-                if result.get("context_chunks"):
-                    st.session_state.last_context = result["context_chunks"]
-
-                st.session_state["skip_references"] = not result.get(
-                    "show_references", False
-                )
-
-                if result.get("show_references") and result.get("context_chunks"):
-                    coverage_answer_builder(
-                        query=st.session_state.last_user_message or "",
-                        retrieved_chunks=result["context_chunks"],
-                        persona=st.session_state.persona,
-                    )
-            else:
-                # Familiar flow for Basic and RAG modes
-
-                if ModelConfig.OPTION == "VANILLA":
-                    input_redirect_function = _attempt_input_redirect_openai
-                else:
-                    input_redirect_function = _attempt_input_redirect_langchain
-
-                question = st.session_state.last_user_message
-
-                blocked, fallback_or_redirect = guardrails_check_input(
-                    question,
-                    logger_info,
-                    lambda: input_redirect_function(
-                        st.session_state.models.get("basic"),
-                        base_prompt,
+                    blocked, sanitized_question = guardrails_check_input(
                         question,
                         logger_info,
-                    ),
-                    ModelConfig,
-                )
-
-                if blocked:
-                    reply = fallback_or_redirect or getattr(
-                        ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+                        lambda: input_redirect_function(
+                            st.session_state.models.get("basic"),
+                            base_prompt,
+                            question,
+                            logger_info,
+                        ),
+                        ModelConfig,
                     )
 
-                else:
-                    # --- Check if user requested persona change ---
-                    persona_decision = check_persona_change(
-                        model=st.session_state.models.get("low_temp"),
-                        user_text=st.session_state.last_user_message,
-                        messages=st.session_state.messages,
-                        answer_function=answer_question,
-                    )
-                    if str(persona_decision).upper().startswith("YES:"):
-                        # handled by existing persona switch logic
-                        ...
-
-                    # --- Retrieve RAG context ---
-                    context_chunks = retrieve_context(
-                        st.session_state.last_user_message
-                    )
-                    st.session_state.last_context = context_chunks
-           
-
-                    # --- Build prompt depending on mode ---
-                    if st.session_state.mode == "RAG":
-                        rag_system_prompt = (
-                            base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
-                        )
-                        only_text_chunks = [c["content"] for c in context_chunks]
-                      
-                        prompt_to_answer = build_prompt(
-                            only_text_chunks,
-                            st.session_state.last_user_message,
-                            rag_system_prompt,
-                        )
+                    if blocked:
+                        reply = sanitized_question
 
                     else:
-                        prompt_to_answer = base_prompt
-
-                    # --- Query LLM and generate reply ---
-                    reply = process_question(
-                        st.session_state.last_user_message,
-                        st.session_state.models,
-                        prompt_to_answer,
-                        st.session_state.messages,
-                    )
-
-                    is_blocked, fallback_out = guardrails_check_output(
-                        question, reply, logger_info
-                    )
-
-                    if is_blocked:
-                        reply = fallback_out or getattr(
-                            ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+                        # --- Check if user requested persona change ---
+                        persona_decision = check_persona_change(
+                            model=st.session_state.models.get("low_temp"),
+                            user_text=st.session_state.last_user_message,
+                            messages=st.session_state.messages,
+                            answer_function=answer_question,
                         )
-                    else:
-                        # --- Normalize reply for keyword detection ---
-                        normalized_reply = " ".join(reply.lower().split())
+                        if str(persona_decision).upper().startswith("YES:"):
+                            # handled by existing persona switch logic
+                            ...
 
-                        # --- Detect fallback / uncertainty messages ---
-                        fallback_phrases = [
-                            "[fallback]",
-                            "i'm sorry",
-                            "i can only assist",
-                            "only answer",
-                            "not related to insurance",
-                            "cannot answer",
-                            "outside insurance",
-                            "not fully certain",
-                            "please escalate this to human review",
-                        ]
+                        # --- Retrieve RAG context ---
+                        context_chunks = retrieve_context(
+                            st.session_state.last_user_message
+                        )
+                        st.session_state.last_context = context_chunks
+            
 
-                        # --- Handle fallback or uncertain responses ---
-                        if any(x in normalized_reply for x in fallback_phrases):
-                            # Store flag to skip reference redraw on rerun
-                            st.session_state["skip_references"] = True
+                        # --- Build prompt depending on mode ---
+                        if st.session_state.mode == "RAG":
+                            rag_system_prompt = (
+                                base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+                            )
+                            only_text_chunks = [c["content"] for c in context_chunks]
+                        
+                            prompt_to_answer = build_prompt(
+                                only_text_chunks,
+                                st.session_state.last_user_message,
+                                rag_system_prompt,
+                            )
+
                         else:
-                            st.session_state["skip_references"] = False
-                            # --- Show references only for valid RAG answers ---
-                            if (
-                                st.session_state.mode == "RAG"
-                                and st.session_state.last_context
-                            ):
-                                coverage_answer_builder(
-                                    query=st.session_state.last_user_message,
-                                    retrieved_chunks=context_chunks,
-                                    persona=st.session_state.persona,
-                                )
+                            prompt_to_answer = base_prompt
+
+                        # --- Query LLM and generate reply ---
+                        reply = process_question(
+                            st.session_state.last_user_message,
+                            st.session_state.models,
+                            prompt_to_answer,
+                            st.session_state.messages,
+                        )
+
+                        is_blocked, fallback_out = guardrails_check_output(
+                            sanitized_question, reply, logger_info
+                        )
+
+                        if is_blocked:
+                            reply = fallback_out or getattr(
+                                ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+                            )
+                        else:
+                            # --- Normalize reply for keyword detection ---
+                            normalized_reply = " ".join(reply.lower().split())
+
+                            # --- Detect fallback / uncertainty messages ---
+                            fallback_phrases = [
+                                "[fallback]",
+                                "i'm sorry",
+                                "i can only assist",
+                                "only answer",
+                                "not related to insurance",
+                                "cannot answer",
+                                "outside insurance",
+                                "not fully certain",
+                                "please escalate this to human review",
+                            ]
+
+                            # --- Handle fallback or uncertain responses ---
+                            if any(x in normalized_reply for x in fallback_phrases):
+                                # Store flag to skip reference redraw on rerun
+                                st.session_state["skip_references"] = True
+                            else:
+                                st.session_state["skip_references"] = False
+                                # --- Show references only for valid RAG answers ---
+                                if (
+                                    st.session_state.mode == "RAG"
+                                    and st.session_state.last_context
+                                ):
+                                    coverage_answer_builder(
+                                        query=st.session_state.last_user_message,
+                                        retrieved_chunks=context_chunks,
+                                        persona=st.session_state.persona,
+                                    )
 
     container.markdown(reply, unsafe_allow_html=True)
     st.session_state.messages.append({"role": "assistant", "content": reply})
@@ -559,7 +566,16 @@ with st.sidebar:
 
     if st.sidebar.button("🔄 Start new conversation"):
         st.session_state.session_id = str(uuid.uuid4())
-        on_new_conversation(st.session_state.session_id)
+        st.session_state.persona = None
+        start_conversation(
+            TelemetryContext(
+                conversation_id=st.session_state.session_id,
+                session_id=st.session_state.session_id,
+                persona=st.session_state.persona,
+                mode=st.session_state.mode,
+            )
+        )
+
         st.session_state.messages = [{"role": "assistant", "content": PERSONA_WELCOME}]
         save_message(st.session_state.session_id, "assistant", PERSONA_WELCOME)
 
@@ -567,7 +583,6 @@ with st.sidebar:
         st.session_state.disabled = False
         st.session_state.last_user_message = None
         st.session_state.new_session_started = True
-        st.session_state.persona = None
 
         st.session_state.mode_locked = False
         st.session_state.mode = "Basic"
