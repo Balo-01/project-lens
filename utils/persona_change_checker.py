@@ -20,7 +20,7 @@ _PERSONA_LABELS = {
 def check_persona_change(
     model: Union[BaseChatModel, OpenAI],
     user_text: str,
-    messages: list[BaseMessage] = [],
+    messages: Optional[list[BaseMessage]] = None,
     answer_function=None,
 ) -> str:
     """
@@ -31,6 +31,9 @@ def check_persona_change(
       - "YES: PROSPECT"
       - "YES: BROKER"
     """
+        if messages is None:
+                messages = []
+
     try:
         system_prompt = generate_system_prompt(
             persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
@@ -59,6 +62,6 @@ def check_persona_change(
         verdict = (resp or "").strip().upper()
         logger_info.info("persona_change verdict=%s", verdict[:160])
         return verdict
-    except Exception as e:
+    except (AttributeError, TypeError, ValueError, RuntimeError) as e:
         logger_error.error("Error detecting persona change: %s", str(e), exc_info=True)
         return "NO"

@@ -215,7 +215,7 @@ if st.session_state.models and st.session_state.lg_graph is None:
     st.session_state.lg_resume_step = resume_step
 
 
-def set_persona(persona):
+def set_persona(persona) -> None:
     st.session_state.persona = persona.value
     st.session_state.system_prompt = generate_system_prompt(
         persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
@@ -224,7 +224,7 @@ def set_persona(persona):
     )
 
 
-def mode_change_callback():
+def mode_change_callback() -> None:
     # change the mode in the session state to the selected radio button value
     st.session_state.mode = st.session_state.radio_mode
     if (
@@ -401,7 +401,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
                 question = st.session_state.last_user_message
 
-                blocked, sanitized_question = guardrails_check_input(
+                blocked, fallback_or_redirect = guardrails_check_input(
                     question,
                     logger_info,
                     lambda: input_redirect_function(
@@ -414,7 +414,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
                 )
 
                 if blocked:
-                    reply = sanitized_question
+                    reply = fallback_or_redirect or getattr(
+                        ModelConfig, "BLOCK_MSG", "Sorry, I can’t help with that."
+                    )
 
                 else:
                     # --- Check if user requested persona change ---
@@ -460,7 +462,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     )
 
                     is_blocked, fallback_out = guardrails_check_output(
-                        sanitized_question, reply, logger_info
+                        question, reply, logger_info
                     )
 
                     if is_blocked:

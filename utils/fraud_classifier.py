@@ -4,12 +4,15 @@ from transformers import (
     TFAutoModelForSequenceClassification,
     AutoConfig
 )
+from config.config import LoggerConfig
+from utils.logging_setup import get_loggers
 
 MODEL_PATH = "models/deberta_v3_base_fraud_classifier"
+logger_info, logger_error = get_loggers(LoggerConfig())
 
 
 class FraudClassifier:
-    def __init__(self, model_path: str = MODEL_PATH):
+    def __init__(self, model_path: str = MODEL_PATH) -> None:
 
         # --- Load config ---
         config_obj = AutoConfig.from_pretrained(model_path)
@@ -24,7 +27,7 @@ class FraudClassifier:
             from_pt=False  # 
         )
 
-    def predict(self, text: str):
+    def predict(self, text: str) -> Dict[str, Any]:
         try:
             # --- Tokenize input ---
             inputs = self.tokenizer(
@@ -45,14 +48,28 @@ class FraudClassifier:
 
             return {"label": label, "confidence": confidence, "prob": prob}
 
-        except Exception as e:
+        except (AttributeError, TypeError, ValueError, RuntimeError) as e:
+            logger_error.error(
+                "[fraud_classifier] Inference pipeline error (%s): %s",
+                e.__class__.__name__,
+                e,
+                exc_info=True,
+            )
+            return {"label": "true", "confidence": 0.0, "prob": 0.0}
+        except (FloatingPointError, OverflowError) as e:
+            logger_error.error(
+                "[fraud_classifier] Numeric computation error (%s): %s",
+                e.__class__.__name__,
+                e,
+                exc_info=True,
+            )
             return {"label": "true", "confidence": 0.0, "prob": 0.0}
 
 
 # --- Singleton pattern ---
 _classifier_instance = None
 
-def get_fraud_classifier():
+def get_fraud_classifier() -> FraudClassifier:
     global _classifier_instance
     if _classifier_instance is None:
         _classifier_instance = FraudClassifier(MODEL_PATH)

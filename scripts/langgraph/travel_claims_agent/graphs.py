@@ -140,7 +140,7 @@ status_builder.add_edge("escalate_to_human", END)
 
 status_graph = status_builder.compile(checkpointer=MemorySaver())
 
-def route_intent_agent(state: RouterState):
+def route_intent_agent(state: RouterState) -> dict:
     """
     Use the LLM to determine if the user wants to:
     - file a new claim (FNOL flow)
