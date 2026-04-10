@@ -1,16 +1,19 @@
 import json
 import os
 from datetime import datetime
-from typing import List, Dict
+from typing import List, Dict, Any
 from utils.fraud_classifier import get_fraud_classifier
 
 from config.paths import CONVERSATION_TRACE_LOG
+from utils.logging_setup import get_loggers
+from config.config import LoggerConfig
 
 THRESHOLD = 0.7
 LOG_PATH = str(CONVERSATION_TRACE_LOG) # absolute path kept as str so the rest of the file behaves the same
+logger_info, logger_error = get_loggers(LoggerConfig())
 
 
-def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, float]:
+def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, Any]:
     """
     Classifies the entire conversation as 'true' or 'fraudulent'
     based on the global prediction of the DeBERTa classifier.
@@ -64,8 +67,25 @@ def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, float
 
         return record
 
-    except Exception as e:
-        print(f"[ERROR] Failed to classify conversation: {e}")
+    except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as e:
+        logger_error.error(
+            "[fraud_routing] Failed to classify conversation (%s): %s",
+            e.__class__.__name__,
+            e,
+            exc_info=True,
+        )
+        return {
+            "interaction_validity": "true",
+            "confidence": 0.0,
+            "examples": [],
+        }
+    except (OSError, json.JSONDecodeError) as e:
+        logger_error.error(
+            "[fraud_routing] Failed to persist fraud trace (%s): %s",
+            e.__class__.__name__,
+            e,
+            exc_info=True,
+        )
         return {
             "interaction_validity": "true",
             "confidence": 0.0,
