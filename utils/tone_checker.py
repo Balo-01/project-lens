@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Union
+from typing import Optional, Union
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from openai import OpenAI
@@ -20,13 +20,16 @@ def check_answer_tone(
     model: Union[BaseChatModel, OpenAI],
     persona: Persona,
     answer_text: str,
-    messages: list[BaseMessage] = [],
+    messages: Optional[list[BaseMessage]] = None,
     answer_function=None,
 ) -> str:
     """
     LLM-based tone check. Returns:
       - "YES" if answer respects tone rules aligned with current persona
       - "NO: <reasons>" if it doesn't respects and which rules are violated"""
+        if messages is None:
+                messages = []
+
     try:
         system_prompt = generate_system_prompt(
             persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,  
@@ -56,6 +59,6 @@ def check_answer_tone(
         )
         return verdict
 
-    except Exception as e:
+    except (AttributeError, TypeError, ValueError, RuntimeError) as e:
         logger_error.error("Error checking tone: %s", str(e), exc_info=True)
         return "An error occurred while checking tone."

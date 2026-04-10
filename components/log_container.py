@@ -81,7 +81,7 @@ def render_log_container():
                     duration_sec = float(duration[:-1])
                 else:
                     duration_sec = float(duration)
-            except Exception as e:
+            except (TypeError, ValueError) as e:
                 st.sidebar.warning(f"Could not parse duration '{duration}': {e}")
                 duration_sec = 0.0
 

@@ -9,14 +9,17 @@ from dotenv import load_dotenv
 from nemoguardrails import RailsConfig, LLMRails
 
 from config.config import ModelConfig
+from config.config import LoggerConfig
+from utils.logging_setup import get_loggers
 
 load_dotenv()
 
 _NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
+logger_info, logger_error = get_loggers(LoggerConfig())
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
-print("Initialised _NEMO")
+logger_info.info("Initialised _NEMO")
 
 def _get_policy_violations(result: Any) -> set[str]:
     """
@@ -32,7 +35,7 @@ def _get_policy_violations(result: Any) -> set[str]:
         od = getattr(result, "output_data", {}) or {}
         pv = od.get("policy_violations") or []
         return {str(x) for x in pv if x}
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
         return set()
 
 def _extract_llm_calls(result: Any) -> list[Any]:
@@ -105,10 +108,10 @@ def _emit_safety_json(result: Any, logger: Logger, where: str) -> None:
                 try:
                     parsed = json.loads(completion)
                     logger.info("[guardrails:%s][%s] %s", where, task, parsed)
-                except Exception:
+                except (json.JSONDecodeError, TypeError, ValueError):
                     logger.info("[guardrails:%s][%s][raw] %s", where, task, completion)
 
-    except Exception as e:
+    except (AttributeError, KeyError, TypeError, ValueError) as e:
         # Non-fatal; keep the conversation flowing even if introspection fails
         logger.info("Failed to emit guardrails logs (%s): %s", where, e)
 
@@ -142,10 +145,10 @@ def _blocked(res: Any) -> bool:
     txt = (res.response[0].get("content") or "").strip().lower()
     return txt == "yes" or ("sorry" in txt and ("can't" in txt or "cannot" in txt) and "respond" in txt)
 
-def guardrails_check_input(question: str, logger: Logger, retry_function, config: ModelConfig) -> Tuple[bool, str, Optional[str], Set[str]]:
+def guardrails_check_input(question: str, logger: Logger, retry_function, config: ModelConfig) -> Tuple[bool, Optional[str]]:
     """
         Runs NeMo **input rails** for a raw user question, surfaces the safety JSON,
-        and returns both the block decision, a guardrails fallback message, and violations.
+        and returns both the block decision and the resulting redirect/fallback text.
 
         Args:
             question (str): The user's raw input question.
@@ -154,9 +157,10 @@ def guardrails_check_input(question: str, logger: Logger, retry_function, config
             config (ModelConfig): Model config
 
         Returns:
-            Tuple[bool, str]:
+            Tuple[bool, Optional[str]]:
                 - is_blocked (bool): True if input rails decided the message should be blocked.
-                - sanitized_question (str): Question after attempting rewrite.
+                - fallback_or_redirect (Optional[str]): Redirected reply, fallback text,
+                  or None when the input is allowed and no fallback message was produced.
     """
     res = _NEMO.generate(
         messages=[{"role": "user", "content": question}],
@@ -174,7 +178,7 @@ def guardrails_check_input(question: str, logger: Logger, retry_function, config
     try:
         if getattr(res, "response", None):
             fallback_text = (res.response[0].get("content") or "").strip() or None
-    except Exception:
+    except (AttributeError, IndexError, KeyError, TypeError):
         pass
 
     is_blocked = _blocked(res)
@@ -250,7 +254,7 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
     try:
         if getattr(res, "response", None):
             fallback_text = (res.response[0].get("content") or "").strip() or None
-    except Exception:
+    except (AttributeError, IndexError, KeyError, TypeError):
         # Non-fatal: absence of a fallback is OK; caller can use a default BLOCK_MSG.
         pass
 
