@@ -3,7 +3,7 @@ from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
-
+from services.llm_service import llm_service
 
 class DocumentsRepository:
     def __init__(self):
@@ -190,17 +190,22 @@ class DocumentsRepository:
             self._logger_error.error(f"Error fetching distinct document names: {e}")
             return []
 
-    def query_similar_by_embedding(
-        self,
-        query_embedding: list[float],
-        top_k: int = 5,
-    ) -> list[Document]:
+    def query_similar_data(self, query: str, top_k: int = 5) -> list[Document]:
         """
-        Query for documents most similar to a provided embedding vector.
+        Query for documents most similar to the input query using embeddings.
+
+        Args:
+            query (str): The query string to embed and compare.
+            top_k (int, optional): The number of top similar documents to return.
+
+        Returns:
+            list[Document]: A list of the most similar documents.
         """
         documents = []
 
         try:
+            query_embedding = llm_service.embed_text(query)
+
             documents = (
                 self._session.query(Document)
                 .filter(Document.embedding != None)
@@ -209,9 +214,7 @@ class DocumentsRepository:
                 .all()
             )
 
-            self._logger_info.info(
-                f"{len(documents)} similar documents retrieved for the embedding query."
-            )
+            self._logger_info.info(f"{len(documents)} similar documents retrieved for the query.")
         except Exception as e:
             self._logger_error.error(f"Error querying similar data: {e}")
         finally:
