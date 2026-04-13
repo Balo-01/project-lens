@@ -9,10 +9,9 @@ from langchain_openai import ChatOpenAI
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from config.config import ModelConfig, TravelAgentConfig
+from config.config import ModelConfig, TravelAgentConfig, LoggerConfig
 
 from utils.logging_setup import get_loggers
-from config.config import LoggerConfig
 from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
 
 info_logger, error_logger = get_loggers(LoggerConfig())

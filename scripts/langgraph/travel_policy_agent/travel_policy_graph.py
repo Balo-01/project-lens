@@ -116,11 +116,15 @@ tools = {
     "strict_llm": strict_llm,
     "question_llm": question_llm,
 }
+
+#am comentat urmatoarele linii
+#pentru a evita suprascrierea si inconsistenta intre tool-urile wrapped si cele instantiate direct
+
 # Define LLM tools with different temperature settings for strict and question-answering tasks
-tools = {
-    "strict_llm": ChatOpenAI(model=ModelConfig.MODEL, temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE),
-    "question_llm": ChatOpenAI(model=ModelConfig.MODEL, temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE),
-}
+#tools = {
+#    "strict_llm": ChatOpenAI(model=ModelConfig.MODEL, temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE),
+#    "question_llm": ChatOpenAI(model=ModelConfig.MODEL, temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE),
+#}
 
 # Structured output models for LLM responses
 class QuestionResponse(BaseModel):

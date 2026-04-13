@@ -1,20 +1,28 @@
 from langchain_core.documents import Document
 from langchain_community.document_loaders import UnstructuredFileLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from scripts.PDF_ocr.pdf_to_text import (
+
+#from scripts.PDF_ocr.pdf_to_text import (
+#    read_source_to_bytes,
+#    _extract_lines_with_pypdf,
+#    clean_pages_to_text,
+#)
+
+# am importat din utils.pdf_to_text pentru a elimina fisierul duplicat din pdf_ocr
+from utils.pdf_to_text import (
     read_source_to_bytes,
     _extract_lines_with_pypdf,
     clean_pages_to_text,
 )
+
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.models import DocumentModel
-from config.config import LoggerConfig
+from config.config import LoggerConfig, EmbeddingConfig
 import sys
 from typing import List
 from pathlib import Path
 import re
 import json
-from config.config import EmbeddingConfig
 from utils.logging_setup import get_loggers
 import openai
 

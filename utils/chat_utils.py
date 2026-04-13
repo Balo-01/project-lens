@@ -227,7 +227,7 @@ def run_chat(
     system_prompt: str = "",
     messages: list[BaseMessage] = [],
 ) -> dict:
-    import json
+    #import json
     """
     Runs a chat interaction using OpenAI vanilla and NeMo guardrails for input and output safety, returns the model's output.
 
