@@ -17,7 +17,7 @@ default:
 variables:
   IMAGE_NAME: "$CI_PROJECT_PATH_SLUG:$CI_COMMIT_SHORT_SHA"
   DOCKER_HOST: tcp://docker:2375
-  DOCKER_TLS_CERTDIR:""
+  DOCKER_TLS_CERTDIR: ""
 
 .docker_job:
   image: docker:27
