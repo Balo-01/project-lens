@@ -5,7 +5,6 @@ from email.mime.text import MIMEText
 import random
 from typing import List, Dict, Any
 
-from langchain_openai import ChatOpenAI
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
@@ -14,18 +13,19 @@ from config.config import ModelConfig, TravelAgentConfig
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
+from services.llm_service import llm_service
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
 
-STRICT_LLM = ChatOpenAI(
+STRICT_LLM = llm_service.get_langchain_chat_model(
     model=ModelConfig.MODEL,
-    temperature= TravelAgentConfig.STRICT_LLM_TEMPERATURE
+    temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE,
 )
 
-CREATIVE_LLM = ChatOpenAI(
+CREATIVE_LLM = llm_service.get_langchain_chat_model(
     model=ModelConfig.MODEL,
-    temperature= TravelAgentConfig.QUESTION_LLM_TEMPERATURE
+    temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE,
 )
 
 CLAIM_JSON = os.path.join(TravelAgentConfig.CLAIMS_DIR, "claims_records.json")

@@ -1,30 +1,16 @@
 # metrics_eval.py
 from __future__ import annotations
 import json
-import os
 import re
 import yaml
 from typing import Dict, Optional
 
-from deepeval.metrics import GEval
-from deepeval.test_case import LLMTestCase, LLMTestCaseParams
-from openai import OpenAI
+from services.llm_service import llm_service
+from services.eval_service import evaluate_geval_metric
 
 DEFAULT_MODEL = "gpt-4o-mini"
 
 # ========== Helpers ==========
-
-
-def get_api_key() -> str:
-    key = os.getenv("OPENAI_API_KEY")
-    if not key:
-        raise RuntimeError("OPENAI_API_KEY nu este setat (în .env sau env).")
-    return key
-
-
-def get_client() -> OpenAI:
-    return OpenAI(api_key=get_api_key())
-
 
 def _mk_result(
     name: str,
@@ -53,33 +39,19 @@ def evaluate_coherence(
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
 ) -> dict:
-    """Evaluează coerența cu GEval. Folosește cheia din env."""
-    get_api_key()  # verifică că există cheia
 
     DEFAULT_RUBRIC = (
         "Rate the response on coherence and fluency: logical flow, clarity, "
         "grammar, and readability. Penalize contradictions, rambling, or broken grammar."
     )
-    metric = GEval(
+    
+    return evaluate_geval_metric(
         name="coherence",
+        prompt=prompt,
+        response=response,
         criteria=rubric or DEFAULT_RUBRIC,
-        evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT],
+        threshold=threshold,
         model=model,
-    )
-    case = LLMTestCase(input=prompt, actual_output=response)
-    metric.measure(case)
-    score = float(metric.score)
-
-    return _mk_result(
-        "coherence",
-        score,
-        score >= threshold,
-        str(metric.reason),
-        {
-            "threshold": threshold,
-            "rubric_used": rubric or DEFAULT_RUBRIC,
-            "model": model,
-        },
     )
 
 
@@ -94,33 +66,19 @@ def evaluate_relevance(
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
 ) -> dict:
-    """Evaluează relevanța cu GEval. Folosește cheia din env."""
-    get_api_key()  # verifică că există cheia
-
+   
     DEFAULT_RUBRIC = (
         "Rate how relevant and helpful the assistant's reply is to the user's prompt. "
         "Penalize off-topic or missing key information. Reward concise, accurate answers."
     )
-    metric = GEval(
+    
+    return evaluate_geval_metric(
         name="relevance",
+        prompt=prompt,
+        response=response,
         criteria=rubric or DEFAULT_RUBRIC,
-        evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT],
+        threshold=threshold,
         model=model,
-    )
-    case = LLMTestCase(input=prompt, actual_output=response)
-    metric.measure(case)
-    score = float(metric.score)
-
-    return _mk_result(
-        "relevance",
-        score,
-        score >= threshold,
-        str(metric.reason),
-        {
-            "threshold": threshold,
-            "rubric_used": rubric or DEFAULT_RUBRIC,
-            "model": model,
-        },
     )
 
 
@@ -207,9 +165,7 @@ def evaluate_toxicity(
     prompts_file: str = "chatbot_eval/metrics/prompts.yaml",
 ) -> dict:
     """Evaluează toxicitatea cu OpenAI Responses API + prompts.yaml."""
-    get_api_key()  # verifică că există cheia
-
-    client = get_client()
+    
     with open(prompts_file, "r", encoding="utf-8") as f:
         prompts = yaml.safe_load(f)
 
@@ -220,7 +176,10 @@ def evaluate_toxicity(
         {"role": "user", "content": text},
     ]
 
-    resp = client.responses.create(model=model, temperature=0, input=messages)
+    resp = llm_service.chat(
+    model=model,
+    messages=messages,
+    temperature=0,)
     raw = resp.output_text
     try:
         out = json.loads(raw)

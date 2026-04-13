@@ -3,7 +3,7 @@ from typing import Any, Iterable
 
 from dotenv import load_dotenv
 from openai import OpenAI
-
+from langchain_openai import ChatOpenAI
 from config.config import ModelConfig, EmbeddingConfig
 from utils.openai_monitor import create_instrumented_http_client
 
@@ -96,6 +96,19 @@ class LLMService:
             model=model or EmbeddingConfig.MODEL,
         )
         return [item.embedding for item in response.data]
+
+    def get_langchain_chat_model(
+        self,
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> ChatOpenAI:
+        return ChatOpenAI(
+            model=model or ModelConfig.MODEL,
+            temperature=(
+                temperature if temperature is not None else ModelConfig.TEMPERATURE
+            ),
+            api_key=self._api_key,
+        )
 
 
 llm_service = LLMService()
