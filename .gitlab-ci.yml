@@ -15,7 +15,7 @@ default:
     - docker
 
 variables:
-  IMAGE_NAME: "$CI_PROJECT_PATH_SLUG:$CI_COMMIT_SHORT_SHA"
+  IMAGE_NAME: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
   DOCKER_HOST: tcp://docker:2375
   DOCKER_TLS_CERTDIR: ""
 
@@ -24,6 +24,7 @@ variables:
   services:
     - name: docker:27-dind
   before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
     - docker info
 
 build_image:
@@ -31,10 +32,11 @@ build_image:
   extends: .docker_job
   script:
     - docker build --pull -t "$IMAGE_NAME" .
+    - docker push "$IMAGE_NAME"
 
 validate:
   stage: validate
   extends: .docker_job
   script:
-    - docker build --pull -t "$IMAGE_NAME" .
+    - docker pull "$IMAGE_NAME"
     - docker run --rm "$IMAGE_NAME" pytest
