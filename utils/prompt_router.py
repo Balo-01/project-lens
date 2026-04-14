@@ -1,7 +1,5 @@
 # 1. import stuff
 from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
-
-# from utils.chat_utils import answer_question
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from openai import OpenAI

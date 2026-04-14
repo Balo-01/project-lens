@@ -43,14 +43,6 @@ from utils.prompt_utils import (
     RAG_EXTRA_INSTRUCTIONS,
 )
 
-# este importat mai sus utils.chat_utils, am mutat acolo importurile
-#from utils.chat_utils import (
-#    init_chatbot,
-#    process_question,
-#    init_chatbot,
-#    answer_question,
-#)
-
 from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 

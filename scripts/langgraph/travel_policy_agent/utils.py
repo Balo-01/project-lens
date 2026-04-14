@@ -14,11 +14,7 @@ from reportlab.lib import colors
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from config.config import TravelAgentConfig
-from utils.logging_setup import get_loggers
 from utils.prompt_utils import generate_system_prompt, Persona, Tone
-from config.config import LoggerConfig
-
-info_logger, error_logger = get_loggers(LoggerConfig())
 
 def is_unfilled(value) -> bool:
     """
