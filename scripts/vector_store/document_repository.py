@@ -43,6 +43,7 @@ class DocumentsRepository:
             )
 
             session.add(document)
+            session.flush()
             if owns_session:
                 session.commit()
             document_id = document.id
