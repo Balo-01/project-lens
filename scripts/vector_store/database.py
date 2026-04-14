@@ -20,7 +20,7 @@ class Database:
     _db_url = f"postgresql+psycopg://{_user}:{_password}@{_db_host}:5432/{_db_name}"
 
     @classmethod
-    def _init_engine(cls):
+    def _init_engine(cls) -> None:
         if cls._engine is None:
             cls._engine = create_engine(
                 cls._db_url,

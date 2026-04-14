@@ -26,9 +26,12 @@ from scripts.vector_store.retriever import retrieve_context
 from utils.chat_utils import process_question, init_chatbot
 from utils.prompt_builder import build_prompt
 from utils.prompt_utils import Persona, generate_system_prompt, Domain
+from utils.logging_setup import get_loggers
 
 # ================== 0) CONFIG ======================
-from config.config import RagevalConfig
+from config.config import LoggerConfig, RagevalConfig
+
+info_logger, _ = get_loggers(LoggerConfig())
 
 OUTPUT_PATH = RagevalConfig.OUTPUT_PATH
 EVAL_MODEL = RagevalConfig.EVAL_MODEL
@@ -76,7 +79,7 @@ def rag_pipeline(
         system_prompt=prompt,
         messages=[],
     )
-    print(f"GPT Answer: {answer}")
+    info_logger.info(f"GPT Answer: {answer}")
     return {
         "question": question,
         "contexts": contexts,
@@ -242,7 +245,7 @@ def aggregate(results: List[CaseResult]) -> Dict[str, Any]:
     }
 
 
-def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str):
+def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str) -> None:
     """
     Saves the evaluation results and summary into a JSON file.
 
@@ -258,7 +261,7 @@ def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str)
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
-    print(f"[OK] Saved: {out_path}")
+    info_logger.info(f"[OK] Saved: {out_path}")
 
 
 # ================== 6) MAIN ==========================
@@ -300,7 +303,7 @@ def main(data_path: str, persona: Persona):
     # Aggregate results and save
     summary = aggregate(results)
     save_json(results, summary, OUTPUT_PATH)
-    print(f"[INFO] Summary: {summary}")
+    info_logger.info(f"[INFO] Summary: {summary}")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import os
+import json
 import streamlit as st
 from logging import Logger
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
-from typing import Union
+from typing import Optional, Union
 
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import BaseMessage
@@ -73,7 +74,7 @@ def answer_question(
     question: str,
     model: Union[BaseChatModel, OpenAI],
     system_prompt: str = "",
-    messages: list[BaseMessage] = [],
+    messages: Optional[list[BaseMessage]] = None,
 ) -> str:
     """
     Processes a user question using the selected model and system prompt, returning the chatbot's reply.
@@ -88,6 +89,8 @@ def answer_question(
         str: The chatbot's reply to the question.
     """
     logger_info, logger_error = get_loggers(LoggerConfig())
+    if messages is None:
+        messages = []
 
     try:
 
@@ -112,8 +115,17 @@ def answer_question(
         )
         return result["content"]
 
-    except Exception as e:
-        logger_error.error("Error processing question: %s", str(e), exc_info=True)
+    except OpenAIError as e:
+        logger_error.error("Error processing question (OpenAI): %s", str(e), exc_info=True)
+        return "An error occurred while processing your question."
+    except KeyError as e:
+        logger_error.error("Error processing question (missing key): %s", str(e), exc_info=True)
+        return "An error occurred while processing your question."
+    except (TypeError, ValueError) as e:
+        logger_error.error("Error processing question (type/value): %s", str(e), exc_info=True)
+        return "An error occurred while processing your question."
+    except AttributeError as e:
+        logger_error.error("Error processing question (attribute): %s", str(e), exc_info=True)
         return "An error occurred while processing your question."
 
 
@@ -121,8 +133,10 @@ def process_question(
     question: str,
     models: dict,
     system_prompt: str = "",
-    messages: list[BaseMessage] = [],
+    messages: Optional[list[BaseMessage]] = None,
 ) -> str:
+    if messages is None:
+        messages = []
     # 1. Check if the question is related to insurance domain
     domain_check_response = check_question_domain(
         models.get("low_temp"), question, messages, answer_function=answer_question
@@ -147,7 +161,8 @@ def init_chatbot(
     Returns:
         None
     """
-    print("Initializing chatbot with option:", mcnf.OPTION)
+    logger_info, _ = get_loggers(LoggerConfig())
+    logger_info.info("Initializing chatbot with option: %s", mcnf.OPTION)
 
     if mcnf.OPTION == "VANILLA":
         model = OpenAI(api_key=OPENAI_API_KEY)
@@ -182,7 +197,7 @@ def run_chat_langchain(
     logger_error: Logger,
     question: str,
     system_prompt: str = "",
-    chat_history: list[BaseMessage] = [],
+    chat_history: Optional[list[BaseMessage]] = None,
 ) -> dict:
     """
     Runs a chat interaction using LangChain agent with function calling (tools).
@@ -209,7 +224,34 @@ def run_chat_langchain(
 
         return {"content": output}
 
-    except Exception as chatError:
+    except OpenAIError as chatError:
+        logger_error.error(
+            "Prompt: %s | OpenAI error: %s: %s",
+            question,
+            chatError.__class__.__name__,
+            str(chatError),
+            exc_info=True,
+        )
+        return {"content": "Something went wrong in the conversation."}
+    except RuntimeError as chatError:
+        logger_error.error(
+            "Prompt: %s | Runtime error: %s: %s",
+            question,
+            chatError.__class__.__name__,
+            str(chatError),
+            exc_info=True,
+        )
+        return {"content": "Something went wrong in the conversation."}
+    except (TypeError, ValueError) as chatError:
+        logger_error.error(
+            "Prompt: %s | Type/Value error: %s: %s",
+            question,
+            chatError.__class__.__name__,
+            str(chatError),
+            exc_info=True,
+        )
+        return {"content": "Something went wrong in the conversation."}
+    except AttributeError as chatError:
         logger_error.error(
             "Prompt: %s | Error: %s: %s",
             question,
@@ -227,9 +269,8 @@ def run_chat(
     logger_error: Logger,
     question: str,
     system_prompt: str = "",
-    messages: list[BaseMessage] = [],
+    messages: Optional[list[BaseMessage]] = None,
 ) -> dict:
-    import json
     """
     Runs a chat interaction using OpenAI vanilla and NeMo guardrails for input and output safety, returns the model's output.
 
@@ -246,6 +287,10 @@ def run_chat(
         dict: A dictionary with keys 'content' (str) and 'error' (str or None).
     """
 
+
+    # Compose system prompt with extra instructions for function calling
+    if messages is None:
+        messages = []
 
     # Compose system prompt with extra instructions for function calling
     system_prompt_extra_guide = (
@@ -288,7 +333,10 @@ def run_chat(
                     logger_info.info("[run_chat] Executing get_policy_details function call.")
                     try:
                         args = json.loads(call.arguments or "{}")
-                    except Exception as ex:
+                    except json.JSONDecodeError as ex:
+                        logger_info.error("[run_chat] Failed to decode function arguments JSON: %s", ex)
+                        args = {}
+                    except TypeError as ex:
                         logger_info.error("[run_chat] Failed to parse function arguments: %s", ex)
                         args = {}
                     policy_id = args.get("policy_id", "")
@@ -342,7 +390,10 @@ def run_chat(
                                     f"Status: {details.get('status', '-')}, "
                                     f"Claims: {details.get('claims', '-')}"
                                 )
-                        except Exception as ex:
+                        except json.JSONDecodeError as ex:
+                            logger_info.error("[run_chat] Error decoding fallback JSON output: %s", ex)
+                            final_text = result or "Sorry, I could not generate a response."
+                        except (TypeError, AttributeError) as ex:
                             logger_info.error("[run_chat] Error formatting fallback output: %s", ex)
                             final_text = result or "Sorry, I could not generate a response."
 
@@ -379,9 +430,18 @@ def run_chat(
         logger_error.error("[run_chat] OpenAIError - Prompt: %s | Error: %s", question, str(e))
         return {"content": " Sorry, an OpenAI error occurred.", "error": str(e)}
 
-    except Exception as e:
-        logger_error.exception("[run_chat] Unexpected error during request: %s", question)
-        return {"content": " An unexpected error occurred.", "error": str(e)}
+    except KeyError as e:
+        logger_error.exception("[run_chat] Missing expected key while processing request: %s", question)
+        return {"content": " An unexpected error occurred.", "error": f"{e.__class__.__name__}: {e}"}
+    except (TypeError, ValueError) as e:
+        logger_error.exception("[run_chat] Invalid data type/value while processing request: %s", question)
+        return {"content": " An unexpected error occurred.", "error": f"{e.__class__.__name__}: {e}"}
+    except AttributeError as e:
+        logger_error.exception("[run_chat] Missing expected attribute while processing request: %s", question)
+        return {"content": " An unexpected error occurred.", "error": f"{e.__class__.__name__}: {e}"}
+    except RuntimeError as e:
+        logger_error.exception("[run_chat] Runtime error while processing request: %s", question)
+        return {"content": " An unexpected error occurred.", "error": f"{e.__class__.__name__}: {e}"}
 
 REWRITE_INSTRUCTIONS = (
     "You are ProjectLens, an insurance assistant. The user's message may be out of scope. "
@@ -426,7 +486,13 @@ def _attempt_input_redirect_langchain(
         chain = prompt | model
         out = chain.invoke({"ux": user_text})
         return (getattr(out, "content", out) or "").strip()
-    except Exception as e:
+    except RuntimeError as e:
+        logger.info("Input redirect (LangChain) runtime error: %s", e)
+        return ""
+    except (TypeError, ValueError) as e:
+        logger.info("Input redirect (LangChain) type/value error: %s", e)
+        return ""
+    except AttributeError as e:
         logger.info("Input redirect (LangChain) failed: %s", e)
         return ""
 
@@ -470,7 +536,13 @@ def _attempt_input_redirect_openai(
             max_output_tokens=200,
         )
         return (resp.output_text or "").strip()
-    except Exception as e:
+    except OpenAIError as e:
+        logger.info("Input redirect (OpenAI) API error: %s", e)
+        return ""
+    except (TypeError, ValueError) as e:
+        logger.info("Input redirect (OpenAI) type/value error: %s", e)
+        return ""
+    except AttributeError as e:
         logger.info("Input redirect (OpenAI) failed: %s", e)
         return ""
 
@@ -479,7 +551,7 @@ def check_tone(
     reply: str,
     models: dict,
     persona: Persona | None,
-    messages: list[BaseMessage] = [],
+    messages: Optional[list[BaseMessage]] = None,
 ) -> str:
     """
     LLM-based tone check of assistan's reply
@@ -489,6 +561,9 @@ def check_tone(
     -return the "YES" or "NO" and the rules that weren't respected
 
     """
+    if messages is None:
+        messages = []
+
     active_persona = persona
     verdict = check_answer_tone(
         model=models.get("low_temp"),
@@ -508,7 +583,7 @@ def check_tone(
             )
         else:
             logger_info.info("tone_pass | persona=%s", active_persona.value)
-    except Exception:
+    except (AttributeError, TypeError):
         pass
 
     return verdict

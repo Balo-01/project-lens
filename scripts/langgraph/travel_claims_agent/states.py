@@ -10,13 +10,13 @@ class RouterState(BaseModel):
     persona: List[str] = Field(default_factory=list)
     context_chunks: List[Dict[str, Any]] = Field(default_factory=list)
 
-    def __getitem__(self, item):
+    def __getitem__(self, item) -> Any:
         return getattr(self, item)
 
-    def __setitem__(self, item, value):
+    def __setitem__(self, item, value) -> None:
         return setattr(self, item, value)
 
-    def get(self, item, default=None):
+    def get(self, item, default=None) -> Any:
         return getattr(self, item, default)
 
 class FNOLFields(BaseModel):
@@ -39,7 +39,7 @@ class FNOLFields(BaseModel):
     client_email: Optional[str] = None
 
     @field_validator("loss_type", mode="before")
-    def validate_loss_type(cls, v):
+    def validate_loss_type(cls, v) -> Optional[str]:
         if not v:
             return None
         v = v.strip().lower()
@@ -61,7 +61,7 @@ class FNOLFields(BaseModel):
                 return None
 
     @field_validator("destination", mode="before")
-    def validate_destination(cls, v):
+    def validate_destination(cls, v) -> Optional[str]:
         if not v:
             return None
         v = v.strip().lower().capitalize()
@@ -87,13 +87,13 @@ class FNOLSubgraphState(BaseModel):
     cancel_requested: bool = False
     retry: bool = False
 
-    def __getitem__(self, item):
+    def __getitem__(self, item) -> Any:
         return getattr(self, item)
 
-    def __setitem__(self, item, value):
+    def __setitem__(self, item, value) -> None:
         return setattr(self, item, value)
 
-    def get(self, item, default=None):
+    def get(self, item, default=None) -> Any:
         return getattr(self, item, default)
 
 
@@ -120,11 +120,11 @@ class StatusSubgraphState(BaseModel):
     cancel_requested: bool = False
     retry: bool = False
 
-    def __getitem__(self, item):
+    def __getitem__(self, item) -> Any:
         return getattr(self, item)
 
-    def __setitem__(self, item, value):
+    def __setitem__(self, item, value) -> None:
         return setattr(self, item, value)
 
-    def get(self, item, default=None):
+    def get(self, item, default=None) -> Any:
         return getattr(self, item, default)
