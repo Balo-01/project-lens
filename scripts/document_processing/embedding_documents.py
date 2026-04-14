@@ -32,7 +32,6 @@ def load_documents(input_path) -> List[Document]:
 
     """
     path = Path(input_path)
-    print(path)
     suffix = path.suffix.lower()
     logger_info.info(f"Loading documents from {input_path}")
 
@@ -170,10 +169,8 @@ def process_and_store_file(file_path):
         logger_info.info(
             f"Generated {len(chunks)} chunks for {file_path}."
         )
-        print(f"Embedding pipeline finished for {file_path}. {len(chunks)} chunks processed.")
 
     except Exception as e:
         logger_error.error(f"Error processing {file_path}: {e}", exc_info=True)
-        print(f"Error processing {file_path}: {e}")
 
 
