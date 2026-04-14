@@ -1,7 +1,7 @@
 import json
 import os
 from datetime import datetime
-from typing import List, Dict
+from typing import List, Dict, Any
 from utils.fraud_classifier import get_fraud_classifier
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig

@@ -27,7 +27,7 @@ def check_answer_tone(
     LLM-based tone check. Returns:
       - "YES" if answer respects tone rules aligned with current persona
       - "NO: <reasons>" if it doesn't respects and which rules are violated"""
-        if messages is None:
+    if messages is None:
                 messages = []
 
     try:

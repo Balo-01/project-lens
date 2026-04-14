@@ -6,6 +6,7 @@ from transformers import (
 )
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
+from typing import Dict, Any
 
 MODEL_PATH = "models/deberta_v3_base_fraud_classifier"
 logger_info, logger_error = get_loggers(LoggerConfig())

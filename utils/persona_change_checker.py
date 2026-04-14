@@ -31,7 +31,7 @@ def check_persona_change(
       - "YES: PROSPECT"
       - "YES: BROKER"
     """
-        if messages is None:
+    if messages is None:
                 messages = []
 
     try:
