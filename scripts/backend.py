@@ -8,11 +8,19 @@ import json
 # Contract & orchestrator
 from utils.message_history.history_store import HistoryStore
 from utils.message_history.tracker import ChatHistoryTracker
+from utils.message_history.types import (
+    StoredMessage,
+    TrackedMessage,
+    UiMessage,
+    empty_conversation,
+    to_ui_messages,
+)
 
 # Low-level JSON utils
 from utils.json_chat_memory import (
     initialize_conversation_file,
     load_conversation_from_json,
+    save_conversation_to_json,
 )
 
 # (optional) if you also have save_message_to_json, we avoid using it to preserve the timestamp from the tracker
@@ -39,37 +47,35 @@ class JsonFileHistoryStore(HistoryStore):
         """
         return self.base / f"{session_id}.json"
 
-    def append(self, user_id: Optional[str], session_id: str, message: Dict) -> None:
+    def append(
+        self, user_id: Optional[str], session_id: str, message: StoredMessage
+    ) -> None:
         """
             Appends a message to the conversation history for the given session.
 
             Args:
                 user_id (Optional[str]): The ID of the user sending the message.
                 session_id (str): The session identifier.
-                message (Dict): The message dictionary containing role, message, and timestamp.
+                message (StoredMessage): The canonical message payload.
 
             Returns:
                 None
             """
         fp = self._file(session_id)
+        resolved_user_id = user_id or "anonymous"
         if not fp.exists():
-            initialize_conversation_file(str(fp), session_id, user_id or "anonymous")
+            initialize_conversation_file(str(fp), session_id, resolved_user_id)
 
-        data = load_conversation_from_json(str(fp))
-        data.setdefault("session_id", session_id)
-        data.setdefault("user_id", user_id)
-        data.setdefault("messages", [])
-        # we preserve the exact structure from message_history.types.Message (role/message/timestamp)
-        data["messages"].append(
-            {
-                "role": message["role"],
-                "message": message["message"],
-                "timestamp": message["timestamp"],
-            }
+        data = load_conversation_from_json(
+            str(fp), session_id_hint=session_id, user_id_hint=user_id
         )
-        fp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        if data.get("user_id") is None and user_id is not None:
+            data["user_id"] = user_id
 
-    def list_messages(self, user_id: Optional[str], session_id: str) -> List[Dict]:
+        data["messages"].append(message)
+        save_conversation_to_json(str(fp), data)
+
+    def list_messages(self, user_id: Optional[str], session_id: str) -> List[UiMessage]:
         """
             Retrieves the list of messages for a given session, formatted for UI or model input.
 
@@ -78,16 +84,13 @@ class JsonFileHistoryStore(HistoryStore):
                 session_id (str): The session identifier.
 
             Returns:
-                List[Dict]: A list of message dictionaries with 'role' and 'content' keys.
+                List[UiMessage]: A list of message dictionaries with 'role' and 'content' keys.
             """
         fp = self._file(session_id)
-        data = load_conversation_from_json(str(fp))
-        msgs = data.get("messages", [])
-        # map to the simplified format required by the UI/OpenAI: {"role", "content"}
-        return [
-            {"role": m.get("role", "user"), "content": m.get("message", "")}
-            for m in msgs
-        ]
+        data = load_conversation_from_json(
+            str(fp), session_id_hint=session_id, user_id_hint=user_id
+        )
+        return to_ui_messages(data)
 
     # extra helper for resetting a conversation
     def clear(self, session_id: str) -> int:
@@ -103,14 +106,13 @@ class JsonFileHistoryStore(HistoryStore):
         fp = self._file(session_id)
         if not fp.exists():
             return 0
-        data = load_conversation_from_json(str(fp))
+        data = load_conversation_from_json(str(fp), session_id_hint=session_id)
         n = len(data.get("messages", []))
-        skeleton = {
-            "session_id": data.get("session_id", session_id),
-            "user_id": data.get("user_id", None),
-            "messages": [],
-        }
-        fp.write_text(json.dumps(skeleton, indent=2), encoding="utf-8")
+        skeleton = empty_conversation(
+            session_id=data.get("session_id", session_id),
+            user_id=data.get("user_id"),
+        )
+        save_conversation_to_json(str(fp), skeleton)
         return n
 
 
@@ -123,7 +125,7 @@ _tracker = ChatHistoryTracker(_store)
 
 def save_message(
     session_id: str, role: str, content: str, user_id: Optional[str] = None
-) -> Dict:
+) -> TrackedMessage:
     """
     Validates, timestamps, and persists a message (user or assistant).
     Returns the saved message (with metadata).
@@ -133,10 +135,8 @@ def save_message(
     )
 
 
-def load_history(session_id: str, user_id: Optional[str] = None) -> List[Dict]:
-    """
-    Loads message history (ordered) mapped to role/content – ready for UI or model input.
-    """
+def load_history(session_id: str, user_id: Optional[str] = None) -> List[UiMessage]:
+    """Loads message history mapped to role/content for UI/model input."""
     return _store.list_messages(user_id, session_id)
 
 
@@ -145,4 +145,5 @@ def reset_session(session_id: str) -> int:
     Clears the message history for the given session_id and returns the number of deleted messages.
     """
     return _store.clear(session_id)
+
 

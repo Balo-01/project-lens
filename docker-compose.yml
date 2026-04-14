@@ -16,6 +16,7 @@ services:
       - ./documents:/app/documents
       - ./data:/app/data
       - ./logs:/app/logs
+      - ./conversations:/app/conversations
       - ./out_policies:/app/out_policies
       - ./models:/app/models
   db:
