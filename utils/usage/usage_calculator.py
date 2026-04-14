@@ -145,9 +145,15 @@ class UsageCalculator:
                 "output_cost_usd": output_cost_usd,
                 "total_cost_usd": round(input_cost_usd + output_cost_usd, 6),
             }
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            self.logger_error.exception(
+                "cost_per_interaction failed due to invalid input/config; returning default totals: %s",
+                exc,
+            )
+            return dict(DEFAULT_TOTALS_TEMPLATE)
         except Exception as exc:
             self.logger_error.exception(
-                "cost_per_interaction failed; returning default totals: %s",
+                "cost_per_interaction failed unexpectedly; returning default totals: %s",
                 exc,
             )
             return dict(DEFAULT_TOTALS_TEMPLATE)
