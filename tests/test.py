@@ -1,4 +1,13 @@
 from openai import OpenAI
+import os
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1] 
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT)) 
+
+from openai import OpenAI
 from sqlalchemy import text
 from config.settings import AppSettings, load_settings
 from scripts.vector_store.database import Database
@@ -6,7 +15,6 @@ from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
 
-# Run from the root directory using: python -m tests.test (I love Python packages)
 # This file is just an example and should be deleted after the actual logic is implemented
 
 def main(settings: AppSettings) -> None:

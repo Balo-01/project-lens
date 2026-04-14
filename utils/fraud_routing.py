@@ -4,8 +4,10 @@ from datetime import datetime
 from typing import List, Dict
 from utils.fraud_classifier import get_fraud_classifier
 
+from config.paths import CONVERSATION_TRACE_LOG
+
 THRESHOLD = 0.7
-LOG_PATH = os.path.join("logs", "conversation_trace.jsonl")
+LOG_PATH = str(CONVERSATION_TRACE_LOG) # absolute path kept as str so the rest of the file behaves the same
 
 
 def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, float]:

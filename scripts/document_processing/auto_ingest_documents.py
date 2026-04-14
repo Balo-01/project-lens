@@ -1,8 +1,19 @@
+import sys
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # scripts/document_processing/... -> repo root
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))  # make config, scripts, and utils importable from any cwd
+    
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.database import Database
 from config.settings import AppSettings, load_settings
 from config.config import LoggerConfig
 from pathlib import Path
+
+from config.paths import DOCUMENTS_DIR
+from scripts.document_processing.embedding_documents import (
+    process_and_store_file,
+)
 from utils.logging_setup import get_loggers
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -52,14 +63,12 @@ def ingest_new_files_from_folder(
     files_from_folder = set(f.name for f in files_from_folder)
     files_for_add = files_from_folder - files_from_db
 
-    from scripts.document_processing.embedding_documents import process_and_store_file
-
     for file_name in files_for_add:
         file_path = folder_path / file_name
         process_and_store_file(file_path)
 
 
-def main(settings: AppSettings, folder_path: Path = Path("documents")) -> None:
+def main(settings: AppSettings, folder_path: Path = DOCUMENTS_DIR) -> None:
     Database.configure(settings.database)
     DocumentsRepository.configure(settings.openai.api_key)
     repo = DocumentsRepository()

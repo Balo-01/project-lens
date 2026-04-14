@@ -5,7 +5,9 @@ from transformers import (
     AutoConfig
 )
 
-MODEL_PATH = "models/deberta_v3_base_fraud_classifier"
+from config.paths import MODELS_DIR_DEBERTA
+
+MODEL_PATH = str(MODELS_DIR_DEBERTA) # Update with the actual path to your model
 
 
 class FraudClassifier:
@@ -21,7 +23,7 @@ class FraudClassifier:
         # --- Load TensorFlow model ---
         self.model = TFAutoModelForSequenceClassification.from_pretrained(
             model_path,
-            from_pt=False  # 
+            from_pt=False  # Load TensorFlow model directly
         )
 
     def predict(self, text: str):

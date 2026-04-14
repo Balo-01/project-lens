@@ -1,5 +1,7 @@
 from __future__ import annotations
-from typing import Protocol, List, Dict, Optional
+from typing import Protocol, List, Optional
+
+from .types import StoredMessage, UiMessage
 
 class HistoryStore(Protocol):
     """
@@ -7,30 +9,30 @@ class HistoryStore(Protocol):
 
     Defines the required methods for storing and retrieving chat messages.
     """
-    def append(self, user_id: Optional[str], session_id: str, message: Dict) -> None:
+    def append(
+        self, user_id: Optional[str], session_id: str, message: StoredMessage
+    ) -> None:
         """
         Appends a message to the conversation history for the given session.
 
         Args:
             user_id (Optional[str]): The ID of the user sending the message.
             session_id (str): The session identifier.
-            message (Dict): The message dictionary containing chat details.
+            message (StoredMessage): The canonical persisted message payload.
 
         Returns:
             None
         """
         ...
 
-    def list_messages(self, user_id: Optional[str], session_id: str) -> List[Dict]:
+    def list_messages(self, user_id: Optional[str], session_id: str) -> List[UiMessage]:
         """
-                Appends a message to the conversation history for the given session.
+                Returns messages for the given session in UI/model shape.
 
                 Args:
                     user_id (Optional[str]): The ID of the user sending the message.
                     session_id (str): The session identifier.
-                    message (Dict): The message dictionary containing chat details.
-
                 Returns:
-                    None
+                    List[UiMessage]
                 """
         ...

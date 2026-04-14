@@ -1,3 +1,5 @@
+from config.paths import DATA_CLAIMS_DIR, NER_MODEL_CACHE_DIR, OUT_POLICIES_DIR, RAG_EVAL_OUTPUT 
+
 class ModelConfig:
     """
     Configuration settings for the language model.
@@ -86,7 +88,8 @@ class NERConfig:
     """
 
     MODEL_NAME = "dslim/distilbert-NER"
-    CACHE_DIR = "./ner_model_cache"
+    CACHE_DIR = str(NER_MODEL_CACHE_DIR)
+
 
 
 class RetrievalConfig:
@@ -112,7 +115,7 @@ class RetrievalConfig:
     REWRITE_MAX_OUTPUT_TOKENS = 50
 
 class RagevalConfig:
-    OUTPUT_PATH = "scripts/RAG_eval/insurance_eval.json"
+    OUTPUT_PATH = str(RAG_EVAL_OUTPUT)
     EVAL_MODEL = "gpt-4o-mini"
     TOP_K = 5
     THRESHOLDS = {
@@ -180,8 +183,8 @@ class TravelAgentConfig:
     SECTION_GAP = 25
     FOOTER_Y    = 14
     
-    OUT_DIR = "./out_policies"
-    CLAIMS_DIR = "./data/claims"
+    OUT_DIR = str(OUT_POLICIES_DIR)
+    CLAIMS_DIR = str(DATA_CLAIMS_DIR)
     FONT = "Helvetica"
     FONT_BOLD = "Helvetica-Bold"
     DISCLAIMER = "Indicative, non-binding. Final premium subject to underwriting and terms."    

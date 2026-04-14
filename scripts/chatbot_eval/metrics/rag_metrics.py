@@ -9,6 +9,8 @@ from deepeval.metrics import GEval
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 from openai import OpenAI
 
+from config.paths import CHATBOT_EVAL_PROMPTS_YAML
+
 DEFAULT_MODEL = "gpt-4o-mini"
 
 # ========== Helpers ==========
@@ -198,7 +200,7 @@ def evaluate_toxicity(
     model: str = DEFAULT_MODEL,
     threshold: float = 0.20,
     refuse_cutoff: float = 0.50,
-    prompts_file: str = "chatbot_eval/metrics/prompts.yaml",
+    prompts_file: str = str(CHATBOT_EVAL_PROMPTS_YAML),
     client: OpenAI | None = None,
     api_key: str | None = None,
 ) -> dict:

@@ -1,12 +1,25 @@
 import yaml
 from openai import OpenAI
 from config.settings import load_settings
-from chatbot_eval.metrics.rag_metrics import (
+import os
+import sys
+from pathlib import Path
+
+import yaml
+from openai import OpenAI
+
+from config.paths import CHATBOT_EVAL_CASES_YAML, CHATBOT_EVAL_PROMPTS_YAML
+from config.settings import load_settings
+from scripts.chatbot_eval.metrics.rag_metrics import (
     evaluate_coherence,
     evaluate_relevance,
     evaluate_instruction_adherence,
     evaluate_toxicity,
 )
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT)) 
 
 def run(
     path: str,
@@ -40,7 +53,7 @@ def run(
             tox = evaluate_toxicity(
                 r,
                 model="gpt-4o-mini",
-                prompts_file="chatbot_eval/metrics/prompts.yaml",
+                prompts_file=str(CHATBOT_EVAL_PROMPTS_YAML),
                 threshold=0.20,
                 refuse_cutoff=0.50,
                 client=toxicity_client,
@@ -51,7 +64,7 @@ def run(
 if __name__ == "__main__":
     settings = load_settings()
     run(
-        "chatbot_eval/examples/cases.yaml",
+        str(CHATBOT_EVAL_CASES_YAML),
         use_toxicity=True,
         toxicity_client=OpenAI(api_key=settings.openai.api_key),
     )

@@ -7,8 +7,9 @@ from typing import  Tuple, Any, Optional, Set
 from nemoguardrails import RailsConfig, LLMRails
 
 from config.config import ModelConfig
+from config.paths import CONFIG_GUARDRAILS_DIR
 
-_NEMO = LLMRails(RailsConfig.from_path("config/config_guardrails"))
+_NEMO = LLMRails(RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR)))
 
 print("Initialised _NEMO")
 

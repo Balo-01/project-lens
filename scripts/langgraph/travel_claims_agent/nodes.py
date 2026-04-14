@@ -7,6 +7,7 @@ from datetime import datetime
 import functools
 import time
 from pathlib import Path
+from config.paths import FRAUD_DEBUG_LOG
 from typing import Union
 import re
 
@@ -525,8 +526,9 @@ def fraud_classifier_node(state):
         "conversation_excerpt": conversation_text[:500]
     }
 
-    os.makedirs("logs", exist_ok=True)
-    with open("logs/fraud_debug_log.jsonl", "a", encoding="utf-8") as f:
+    FRAUD_DEBUG_LOG_PATH = str(FRAUD_DEBUG_LOG) #str -> for keeping the downstream open()/os.path logic unchanged
+    os.makedirs(os.path.dirname(FRAUD_DEBUG_LOG_PATH), exist_ok=True)
+    with open(FRAUD_DEBUG_LOG_PATH, "a", encoding="utf-8") as f:
         f.write(json.dumps(trace_entry, ensure_ascii=False) + "\n")
         print(f"[{trace_entry}ACESTA ESTE UN TEST] Logged fraud detection trace.")
 
