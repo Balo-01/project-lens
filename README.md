@@ -44,6 +44,14 @@ Vector Database: http://localhost:5432
    docker compose up
 ```
 
+### Ingest and index documents
+Document ingestion is no longer triggered automatically when the app starts.
+Run it explicitly after the containers are up, or whenever files in `documents/` change.
+
+```bash
+   docker compose exec streamlit ./ingest.sh
+```
+
 ### Stop the app
 ```bash
    docker compose down

@@ -1,10 +1,11 @@
 import os
 from dotenv import load_dotenv
+from config.paths import ENV_FILE
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 
 
-load_dotenv()
+load_dotenv(dotenv_path=ENV_FILE)
 
 
 class Database:

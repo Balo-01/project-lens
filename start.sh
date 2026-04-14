@@ -10,5 +10,4 @@ done
 truncate -s 0 logs/openai_monitor.log
 >&2 echo "Emptying openai_monitor.log"
 
-python -m scripts.document_processing.auto_ingest_documents
 streamlit run app.py --server.port=5001

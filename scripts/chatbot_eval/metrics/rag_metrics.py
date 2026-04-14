@@ -8,6 +8,8 @@ from typing import Dict, Optional
 from services.llm_service import llm_service
 from services.eval_service import evaluate_geval_metric
 
+from config.paths import CHATBOT_EVAL_PROMPTS_YAML
+
 DEFAULT_MODEL = "gpt-4o-mini"
 
 # ========== Helpers ==========
@@ -162,7 +164,7 @@ def evaluate_toxicity(
     model: str = DEFAULT_MODEL,
     threshold: float = 0.20,
     refuse_cutoff: float = 0.50,
-    prompts_file: str = "chatbot_eval/metrics/prompts.yaml",
+    prompts_file: str = str(CHATBOT_EVAL_PROMPTS_YAML),
 ) -> dict:
     """Evaluează toxicitatea cu OpenAI Responses API + prompts.yaml."""
     

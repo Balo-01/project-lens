@@ -43,6 +43,8 @@ from utils.chat_utils import (
 )
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from config.config import ModelConfig, LoggerConfig, TravelAgentConfig
+from config.paths import POLICY_SOURCE_PDF
+
 from utils.logging_setup import get_loggers
 from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_travel_graph
 from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
@@ -308,7 +310,7 @@ def _make_system_prompt() -> str:
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
     policy_prompt = policy_prompt_builder(
-        pdf_paths=["./data/projectlens_master_expanded.pdf"],
+        pdf_paths=[POLICY_SOURCE_PDF],
         max_pages=None,
         size_cap_mb=80,
         clean=True,

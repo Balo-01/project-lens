@@ -15,6 +15,7 @@ from utils.prompt_utils import Persona
 
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
+from config.paths import ENV_FILE, POLICIES_CSV
 import json
 from services.llm_service import llm_service
 TOOLS = [
@@ -45,7 +46,7 @@ def get_policy_details(policy_id: str) -> str:
     import csv
     logger_info, logger_error = get_loggers(LoggerConfig())
     logger_info.info('debug:sunt in policy details')
-    with open("data/insurance_policies_modf.csv") as f:
+    with open(POLICIES_CSV) as f:
         reader = csv.DictReader(f)
         for row in reader:
             if row["policy_number"] == policy_id:

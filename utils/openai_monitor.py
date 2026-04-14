@@ -9,15 +9,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
+from config.paths import LOGS_DIR
 
 
 romania_tz = ZoneInfo("Europe/Bucharest")
 _client_instrumented = False
 
 
-base_dir = Path('logs')
-base_dir.mkdir(parents=True, exist_ok=True)
-LOG_FILE = base_dir / 'openai_monitor.log'
+
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
+LOG_FILE = LOGS_DIR / "openai_monitor.log"
 
 
 lock = threading.Lock()
