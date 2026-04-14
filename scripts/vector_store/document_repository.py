@@ -4,9 +4,6 @@ from dotenv import load_dotenv
 from config.paths import ENV_FILE
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-
-
-from sqlalchemy.orm import Session
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
