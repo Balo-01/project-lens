@@ -3,7 +3,6 @@ from typing import Any
 from dataclasses import dataclass
 
 from scripts.vector_store.search import DocumentSearcher
-from scripts.vector_store.document_repository import DocumentsRepository
 from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import rewrite_prompt, reranking_prompt

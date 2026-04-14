@@ -30,7 +30,6 @@ from utils.prompt_utils import Persona, generate_system_prompt, Domain
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
 
-from scripts.vector_store.search import EntityProcessor
 
 
 # ================== 0) CONFIG ======================

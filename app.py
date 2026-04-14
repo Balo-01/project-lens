@@ -248,11 +248,12 @@ def mode_change_callback():
         if st.session_state.ner_model is None:
             st.session_state.ner_model = EntityProcessor()
 
+        if st.session_state.retrieval_deps is None:
             st.session_state.retrieval_deps = RetrievalDeps(
-            ner_model=st.session_state.ner_model,
-            rerank_model=st.session_state.models.get("low_temp"),
-            searcher=DocumentSearcher(DocumentsRepository()),
-        )
+                ner_model=st.session_state.ner_model,
+                rerank_model=st.session_state.models.get("low_temp"),
+                searcher=st.session_state.searcher,
+            )
 
         st.session_state.rag_ready = True
 
