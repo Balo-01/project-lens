@@ -1,6 +1,13 @@
+import sys
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # scripts/document_processing/... -> repo root
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))  # make config, scripts, and utils importable from any cwd
+    
 from scripts.vector_store.document_repository import DocumentsRepository
 from config.config import LoggerConfig
-from pathlib import Path
+
+from config.paths import DOCUMENTS_DIR
 from scripts.document_processing.embedding_documents import (
     process_and_store_file,
 )
@@ -60,7 +67,7 @@ def ingest_new_files_from_folder(
 
 if __name__ == "__main__":
     repo = DocumentsRepository()
-    folder_path = Path("documents")
+    folder_path = DOCUMENTS_DIR
 
     files_from_db = get_all_files_from_db(repo)
     logger_info.info(f"Files in DB: {files_from_db}")

@@ -1,6 +1,7 @@
 import os
 from openai import OpenAI
 from dotenv import load_dotenv
+from config.paths import ENV_FILE
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
@@ -16,7 +17,7 @@ class DocumentsRepository:
         self._session = Database.get_session()
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
 
-        load_dotenv()
+        load_dotenv(dotenv_path=ENV_FILE)
         self._client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
     def add_document(self, doc: DocumentModel) -> int | None:

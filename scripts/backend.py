@@ -1,7 +1,9 @@
 # backend.py
 from __future__ import annotations
 from pathlib import Path
+from config.paths import CONVERSATIONS_DIR
 from typing import Optional, List
+import json
 
 # Contract & orchestrator
 from utils.message_history.history_store import HistoryStore
@@ -32,7 +34,7 @@ class JsonFileHistoryStore(HistoryStore):
     using utility functions from json_chat_memory.py.
     """
 
-    def __init__(self, base_dir: str = "conversations") -> None:
+    def __init__(self, base_dir: str = CONVERSATIONS_DIR) -> None:
         """
             Initializes the history store with a base directory for conversation files.
         """
@@ -115,7 +117,7 @@ class JsonFileHistoryStore(HistoryStore):
 
 
 # Global instances easily used by app.py
-_store = JsonFileHistoryStore(base_dir="conversations")
+_store = JsonFileHistoryStore(base_dir=CONVERSATIONS_DIR)
 _tracker = ChatHistoryTracker(_store)
 
 # -------------------- UI-facing functions --------------------

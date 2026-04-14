@@ -1,5 +1,13 @@
 # Test script for DocumentSearcher functionality
 
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]  # tests/test_search.py -> repo root
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))  # make project imports work from any cwd
+
+
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.search import DocumentSearcher
 from scripts.vector_store.document import Document
