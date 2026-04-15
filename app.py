@@ -9,6 +9,7 @@ import base64
 
 from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
 from config.paths import POLICY_SOURCE_PDF
+from config.settings import load_settings
 
 from scripts.backend import save_message, load_history
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
@@ -74,6 +75,8 @@ def build_telemetry_context() -> TelemetryContext:
         mode=st.session_state.mode,
     )
 
+settings = load_settings()
+
 if "mode" not in st.session_state:
     st.session_state.mode = "Basic"
 
@@ -120,8 +123,13 @@ if "messages_loaded" not in st.session_state:
     st.session_state.messages_loaded = True
 
 if "models" not in st.session_state:
-    init_chatbot(place="basic")
-    init_chatbot(mcnf=LowTempModelConfig(), place="low_temp")
+    init_chatbot(place="basic", api_key=settings.openai.api_key)
+    init_chatbot(
+        mcnf=LowTempModelConfig(),
+        place="low_temp",
+        api_key=settings.openai.api_key,
+    )
+
 
 if "ner_model" not in st.session_state:
     st.session_state.ner_model = None
