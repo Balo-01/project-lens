@@ -7,19 +7,11 @@ from scripts.vector_store.models import DocumentModel
 from services.llm_service import llm_service
 import openai
 class DocumentsRepository:
-    _api_key: str | None = None
-
-    @classmethod
-    def configure(cls, api_key: str) -> None:
-        cls._api_key = api_key
 
     def __init__(self):
         """
-        Initialize the DocumentsRepository with a database session, loggers, and OpenAI client.
+        Initialize the DocumentsRepository with a database session, loggers.
         """
-        if self._api_key is None:
-            raise ValueError("DocumentsRepository must be configured with an api_key before use")
-
         self._session = Database.get_session()
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
 

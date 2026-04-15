@@ -118,15 +118,17 @@ class LLMService:
         return [item.embedding for item in response.data]
 
     def get_langchain_chat_model(
-        self,
-        model: str | None = None,
-        temperature: float | None = None,
-    ) -> ChatOpenAI:
+    self,
+    model: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    top_p: float | None = None,
+) -> ChatOpenAI:
         return ChatOpenAI(
             model=model or ModelConfig.MODEL,
-            temperature=(
-                temperature if temperature is not None else ModelConfig.TEMPERATURE
-            ),
+            temperature=temperature if temperature is not None else ModelConfig.TEMPERATURE,
+            max_tokens=max_tokens if max_tokens is not None else ModelConfig.MAX_TOKENS,
+            model_kwargs={"top_p": top_p if top_p is not None else ModelConfig.TOP_P},
             api_key=self._api_key,
         )
 

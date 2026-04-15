@@ -31,11 +31,9 @@ def check_question_domain(
         str: The response from the OpenAI instance indicating if the question is related to insurance.
     """
     # Generate the system prompt using the special function from prompt_utils
-    if messages is None:
-        messages = []
+    messages = messages or []
 
     try:
-        messages: list[BaseMessage] | None = None,
         
         system_prompt = generate_system_prompt(
             persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,

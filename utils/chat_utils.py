@@ -9,7 +9,6 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain.agents import initialize_agent, AgentType
 from langchain_core.messages import BaseMessage
 from langchain.tools import tool
-from langchain.chat_models import init_chat_model
 
 from utils.prompt_router import check_question_domain
 from utils.tone_checker import check_answer_tone
@@ -163,14 +162,12 @@ def init_chatbot(
     if mcnf.OPTION == "VANILLA":
         model_obj: dict[str, Any] | BaseChatModel = _config_to_runtime_settings(mcnf)
     else:
-        model_obj = init_chat_model(
+        model_obj = llm_service.get_langchain_chat_model(
             model=mcnf.MODEL,
-            model_provider=mcnf.MODEL_PROVIDER,
-            api_key=api_key,
             temperature=mcnf.TEMPERATURE,
             max_tokens=mcnf.MAX_TOKENS,
             top_p=mcnf.TOP_P,
-        )
+    )
 
     if place != "":
         if "models" not in st.session_state:
@@ -200,6 +197,8 @@ def run_chat_langchain(
             model = llm_service.get_langchain_chat_model(
                 model=settings.get("model"),
                 temperature=settings.get("temperature"),
+                max_tokens=settings.get("max_tokens"),
+                top_p=settings.get("top_p"),
             )
 
         agent = initialize_agent(
@@ -461,6 +460,8 @@ def _attempt_input_redirect_langchain(
             lc_model = llm_service.get_langchain_chat_model(
                 model=settings.get("model"),
                 temperature=settings.get("temperature"),
+                max_tokens=settings.get("max_tokens"),
+                top_p=settings.get("top_p"),
             )
 
         prompt = ChatPromptTemplate.from_messages(

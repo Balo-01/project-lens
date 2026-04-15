@@ -277,7 +277,6 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
     - Saves output to JSON
     """
     Database.configure(settings.database)
-    DocumentsRepository.configure(settings.openai.api_key)
 
     # Load dataset from provided path
     questions = load_questions_jsonl(data_path)
