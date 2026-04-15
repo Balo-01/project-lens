@@ -1,3 +1,6 @@
+from sqlalchemy.exc import SQLAlchemyError
+
+
 def test_add_embedding_success(repo, fake_session, info_logger, make_document):
     doc = make_document(doc_id=3, document_name="Embedded", embedding=None)
     fake_session.query_result_first = doc
@@ -22,7 +25,7 @@ def test_add_embedding_document_not_found(repo, fake_session, info_logger):
 def test_add_embedding_failure_rolls_back(repo, fake_session, error_logger, make_document):
     doc = make_document(doc_id=3, document_name="Embedded")
     fake_session.query_result_first = doc
-    fake_session.raise_on_commit = RuntimeError("embedding commit failed")
+    fake_session.raise_on_commit = SQLAlchemyError("embedding commit failed")
 
     repo.add_embedding(3, [0.11, 0.22])
 
@@ -56,11 +59,11 @@ def test_query_similar_data_success(repo, fake_session, embeddings_client, info_
 
 
 def test_query_similar_data_openai_failure_returns_empty_list(repo, fake_session, error_logger):
-    repo._client.embeddings.exc = RuntimeError("embedding failed")
+    repo._client.embeddings.exc = TypeError("embedding failed")
 
     result = repo.query_similar_data("question", top_k=5)
 
     assert result == []
     assert fake_session.closed is True
     assert error_logger.errors
-    assert "Error querying similar data" in error_logger.errors[-1]
+    assert "Unexpected embedding response shape/type while querying similar data" in error_logger.errors[-1]

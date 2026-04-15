@@ -111,14 +111,15 @@ def test_search_exact_returns_empty_on_exception(
     monkeypatch.setattr(
         repo,
         "list_documents",
-        lambda: (_ for _ in ()).throw(RuntimeError("db failed")),
+        lambda: (_ for _ in ()).throw(TypeError("db failed")),  # was RuntimeError
     )
 
     results = searcher.search_exact("John", max_results=5)
 
     assert results == []
     assert len(fake_error_logger_search.error_calls) == 1
-    assert "search_exact error: db failed" in fake_error_logger_search.error_calls[0]
+    assert "search_exact type/value error: db failed" in fake_error_logger_search.error_calls[0]
+
 
 
 def test_search_cosine_returns_sorted_results(
@@ -212,7 +213,7 @@ def test_search_cosine_returns_empty_on_exception(
     searcher.logger_error = fake_error_logger_search
 
     def fail_create(*args, **kwargs):
-        raise RuntimeError("openai failed")
+        raise TypeError("openai failed")  # was RuntimeError
 
     monkeypatch.setattr(repo._client.embeddings, "create", fail_create)
 
@@ -220,4 +221,5 @@ def test_search_cosine_returns_empty_on_exception(
 
     assert results == []
     assert len(fake_error_logger_search.error_calls) == 1
-    assert "search_cosine error: openai failed" in fake_error_logger_search.error_calls[0]
+    assert "search_cosine type/value error: openai failed" in fake_error_logger_search.error_calls[0]
+

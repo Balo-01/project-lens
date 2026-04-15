@@ -1,3 +1,6 @@
+from sqlalchemy.exc import SQLAlchemyError
+
+
 def test_document_exists_true(repo, fake_session, info_logger, make_document):
     fake_session.query_result_first = make_document(document_name="Doc A")
 
@@ -19,7 +22,7 @@ def test_document_exists_false(repo, fake_session, info_logger):
 
 
 def test_document_exists_error_returns_false(repo, fake_session, error_logger):
-    fake_session.raise_on_query = RuntimeError("exists failed")
+    fake_session.raise_on_query = SQLAlchemyError("exists failed")
 
     result = repo.document_exists("Doc A")
 
@@ -40,7 +43,7 @@ def test_delete_all_by_document_name_success(repo, fake_session, info_logger):
 
 
 def test_delete_all_by_document_name_failure_rolls_back(repo, fake_session, error_logger):
-    fake_session.raise_on_commit = RuntimeError("bulk delete failed")
+    fake_session.raise_on_commit = SQLAlchemyError("bulk delete failed")
 
     repo.delete_all_by_document_name("Doc A")
 
@@ -59,7 +62,7 @@ def test_get_distinct_document_names_success(repo, fake_session):
 
 
 def test_get_distinct_document_names_error_returns_empty_list(repo, fake_session, error_logger):
-    fake_session.raise_on_query = RuntimeError("distinct failed")
+    fake_session.raise_on_query = SQLAlchemyError("distinct failed")
 
     result = repo.get_distinct_document_names()
 

@@ -1,3 +1,6 @@
+from sqlalchemy.exc import SQLAlchemyError
+
+
 def test_add_document_success(repo, fake_session, info_logger, make_document_model):
     doc_model = make_document_model(
         document_name="Liverpool FC History",
@@ -22,7 +25,7 @@ def test_add_document_success(repo, fake_session, info_logger, make_document_mod
 def test_add_document_failure_rolls_back_and_returns_none(
     repo, fake_session, error_logger, make_document_model
 ):
-    fake_session.raise_on_add = RuntimeError("db add failed")
+    fake_session.raise_on_add = SQLAlchemyError("db add failed")
 
     result = repo.add_document(make_document_model())
 
@@ -55,7 +58,7 @@ def test_get_document_not_found(repo, fake_session, info_logger):
 
 
 def test_get_document_query_error(repo, fake_session, error_logger):
-    fake_session.raise_on_query = RuntimeError("query failed")
+    fake_session.raise_on_query = SQLAlchemyError("query failed")
 
     result = repo.get_document(1)
 
@@ -77,7 +80,7 @@ def test_list_documents_success(repo, fake_session, info_logger, make_document):
 
 
 def test_list_documents_error_returns_empty_list(repo, fake_session, error_logger):
-    fake_session.raise_on_query = RuntimeError("list failed")
+    fake_session.raise_on_query = SQLAlchemyError("list failed")
 
     result = repo.list_documents()
 
@@ -114,7 +117,7 @@ def test_delete_document_not_found(repo, fake_session, info_logger):
 def test_delete_document_failure_rolls_back(repo, fake_session, error_logger, make_document):
     doc = make_document(doc_id=5, document_name="To Delete")
     fake_session.query_result_first = doc
-    fake_session.raise_on_commit = RuntimeError("delete commit failed")
+    fake_session.raise_on_commit = SQLAlchemyError("delete commit failed")
 
     result = repo.delete_document(5)
 

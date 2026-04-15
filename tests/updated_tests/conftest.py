@@ -59,24 +59,17 @@ def embeddings_client() -> FakeEmbeddingsClient:
 
 @pytest.fixture
 def repo(
-    monkeypatch: pytest.MonkeyPatch,
-    fake_session: FakeSession,
-    info_logger: DummyLogger,
-    error_logger: DummyLogger,
-    embeddings_client: FakeEmbeddingsClient,
+        monkeypatch: pytest.MonkeyPatch,
+        fake_session: FakeSession,
+        info_logger: DummyLogger,
+        error_logger: DummyLogger,
+        embeddings_client: FakeEmbeddingsClient,
 ) -> DocumentsRepository:
     def fake_get_session() -> FakeSession:
         return fake_session
 
     def fake_get_loggers(_config: Any) -> tuple[DummyLogger, DummyLogger]:
         return info_logger, error_logger
-
-    def fake_load_dotenv() -> None:
-        return None
-
-    def fake_getenv(key: str) -> str:
-        assert key == "OPENAI_API_KEY"
-        return "fake-api-key"
 
     def fake_openai(api_key: str) -> FakeOpenAIClient:
         return FakeOpenAIClient(api_key=api_key, embeddings_client=embeddings_client)
@@ -86,23 +79,22 @@ def repo(
 
     monkeypatch.setattr(repo_module.Database, "get_session", fake_get_session)
     monkeypatch.setattr(repo_module, "get_loggers", fake_get_loggers)
-    monkeypatch.setattr(repo_module, "load_dotenv", fake_load_dotenv)
-    monkeypatch.setattr(repo_module.os, "getenv", fake_getenv)
     monkeypatch.setattr(repo_module, "OpenAI", fake_openai)
     monkeypatch.setattr(repo_module, "LoggerConfig", FakeLoggerConfig)
     monkeypatch.setattr(repo_module, "Document", FakeDocumentEntity)
 
+    DocumentsRepository.configure("fake-api-key")
     return DocumentsRepository()
 
 
 @pytest.fixture
 def make_document() -> Callable[..., SimpleNamespace]:
     def _make_document(
-        doc_id: int = 1,
-        document_name: str = "Test Doc",
-        content: str = "hello world",
-        meta: dict[str, Any] | None = None,
-        embedding: list[float] | None = None,
+            doc_id: int = 1,
+            document_name: str = "Test Doc",
+            content: str = "hello world",
+            meta: dict[str, Any] | None = None,
+            embedding: list[float] | None = None,
     ) -> SimpleNamespace:
         return SimpleNamespace(
             id=doc_id,
@@ -118,9 +110,9 @@ def make_document() -> Callable[..., SimpleNamespace]:
 @pytest.fixture
 def make_document_model() -> Callable[..., Any]:
     def _make_document_model(
-        document_name: str = "Test Doc",
-        content: str = "hello world",
-        metadata: dict[str, Any] | None = None,
+            document_name: str = "Test Doc",
+            content: str = "hello world",
+            metadata: dict[str, Any] | None = None,
     ) -> Any:
         return repo_module.DocumentModel(
             document_name=document_name,
@@ -134,11 +126,11 @@ def make_document_model() -> Callable[..., Any]:
 @pytest.fixture
 def make_search_chunk() -> Callable[..., FakeSearchChunk]:
     def _make_search_chunk(
-        id: int = 1,
-        document_name: str = "doc.txt",
-        content: str = "content",
-        meta: dict[str, Any] | None = None,
-        embedding: list[float] | None = None,
+            id: int = 1,
+            document_name: str = "doc.txt",
+            content: str = "content",
+            meta: dict[str, Any] | None = None,
+            embedding: list[float] | None = None,
     ) -> FakeSearchChunk:
         return FakeSearchChunk(
             id=id,
@@ -190,8 +182,8 @@ def fake_chunks(make_search_chunk: Callable[..., FakeSearchChunk]) -> list[FakeS
 @pytest.fixture
 def make_search_repo() -> Callable[..., FakeSearchRepository]:
     def _make_search_repo(
-        documents: list[Any] | None = None,
-        query_embedding: list[float] | None = None,
+            documents: list[Any] | None = None,
+            query_embedding: list[float] | None = None,
     ) -> FakeSearchRepository:
         return FakeSearchRepository(
             documents=documents,
@@ -203,9 +195,9 @@ def make_search_repo() -> Callable[..., FakeSearchRepository]:
 
 @pytest.fixture
 def patched_search_loggers(
-    monkeypatch: pytest.MonkeyPatch,
-    fake_info_logger_search: DummyLogger,
-    fake_error_logger_search: DummyLogger,
+        monkeypatch: pytest.MonkeyPatch,
+        fake_info_logger_search: DummyLogger,
+        fake_error_logger_search: DummyLogger,
 ) -> tuple[DummyLogger, DummyLogger]:
     monkeypatch.setattr(
         "scripts.vector_store.search.get_loggers",
