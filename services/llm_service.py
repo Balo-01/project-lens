@@ -6,6 +6,8 @@ from openai import OpenAI
 from langchain_openai import ChatOpenAI
 from config.config import ModelConfig, EmbeddingConfig
 from utils.openai_monitor import create_instrumented_http_client
+from nemoguardrails import RailsConfig, LLMRails
+from config.paths import CONFIG_GUARDRAILS_DIR
 
 class LLMService:
     def __init__(self) -> None:
@@ -18,7 +20,11 @@ class LLMService:
         self._client = OpenAI(
             api_key=self._api_key,
             http_client=self._http_client,
-)
+        )
+
+        self._guardrails = LLMRails(
+            RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR))
+        )
         
     @property
     def api_key(self) -> str:
@@ -55,6 +61,16 @@ class LLMService:
 
         return self._client.responses.create(**kwargs)
 
+    def guardrails_generate(
+        self,
+        messages: list[dict[str, Any]],
+        options: dict[str, Any],
+    ) -> Any:
+        return self._guardrails.generate(
+            messages=messages,
+            options=options,
+        )
+    
     def parse_structured(
         self,
         messages: list[dict[str, Any]],
