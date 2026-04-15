@@ -150,10 +150,15 @@ def process_question(
 
 
 def init_chatbot(
-    mcnf: ModelConfig = ModelConfig, place: str = "basic"
+    mcnf: ModelConfig = ModelConfig,
+    place: str = "basic",
+    api_key: str | None = None,
 ) -> dict[str, Any] | BaseChatModel:
     logger_info, _ = get_loggers(LoggerConfig())
     logger_info.info("Initializing chatbot with option: %s", mcnf.OPTION)
+
+    if not api_key:
+        raise ValueError("api_key is required for init_chatbot")
 
     if mcnf.OPTION == "VANILLA":
         model_obj: dict[str, Any] | BaseChatModel = _config_to_runtime_settings(mcnf)
@@ -161,7 +166,7 @@ def init_chatbot(
         model_obj = init_chat_model(
             model=mcnf.MODEL,
             model_provider=mcnf.MODEL_PROVIDER,
-            api_key=llm_service.api_key,
+            api_key=api_key,
             temperature=mcnf.TEMPERATURE,
             max_tokens=mcnf.MAX_TOKENS,
             top_p=mcnf.TOP_P,

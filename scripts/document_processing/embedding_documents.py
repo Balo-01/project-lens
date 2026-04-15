@@ -19,6 +19,10 @@ from services.llm_service import llm_service
 import openai
 logger_info, logger_error = get_loggers(LoggerConfig())
 
+
+def _get_repo() -> DocumentsRepository:
+    return DocumentsRepository()
+
 def _get_repo() -> DocumentsRepository:
     return DocumentsRepository()
 
@@ -133,6 +137,7 @@ def add_chunks_into_db(chunks) -> None:
                 content=content,
                 metadata=metadata
             )
+            repo = _get_repo()
             repo = _get_repo()
             doc_id = repo.add_document(doc_model)
             if doc_id is None:

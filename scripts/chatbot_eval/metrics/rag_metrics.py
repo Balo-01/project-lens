@@ -11,7 +11,6 @@ from config.paths import CHATBOT_EVAL_PROMPTS_YAML
 DEFAULT_MODEL = "gpt-4o-mini"
 
 # ========== Helpers ==========
-
 def _mk_result(
     name: str,
     score: float,
@@ -39,6 +38,7 @@ def evaluate_coherence(
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
 ) -> dict[str, Any]:
+    """Evaluează coerența cu GEval. Folosește cheia din env."""
 
     DEFAULT_RUBRIC = (
         "Rate the response on coherence and fluency: logical flow, clarity, "
@@ -66,7 +66,8 @@ def evaluate_relevance(
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
 ) -> dict[str, Any]:
-   
+
+
     DEFAULT_RUBRIC = (
         "Rate how relevant and helpful the assistant's reply is to the user's prompt. "
         "Penalize off-topic or missing key information. Reward concise, accurate answers."
