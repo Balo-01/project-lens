@@ -13,12 +13,14 @@ from typing import List
 from pathlib import Path
 import re
 import json
+from pydantic import ValidationError
 from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
-
-repo = DocumentsRepository()
+import openai
 logger_info, logger_error = get_loggers(LoggerConfig())
 
+def _get_repo() -> DocumentsRepository:
+    return DocumentsRepository()
 
 def load_documents(input_path) -> List[Document]:
 
@@ -29,7 +31,6 @@ def load_documents(input_path) -> List[Document]:
 
     """
     path = Path(input_path)
-    print(path)
     suffix = path.suffix.lower()
     logger_info.info(f"Loading documents from {input_path}")
 
@@ -89,12 +90,15 @@ def chunk_documents(docs: List[Document],
         chunks = splitter.split_documents(docs)
         logger_info.info(f"Generated {len(chunks)} chunks.")
         return chunks
-    except Exception as e:
-        logger_error.error(f"Error splitting documents: {e}", exc_info=True)
+    except ValueError as e:
+        logger_error.error(f"Invalid splitter configuration: {e}", exc_info=True)
+        raise
+    except (AttributeError, TypeError) as e:
+        logger_error.error(f"Document structure/type error while splitting: {e}", exc_info=True)
         raise
 
 
-def generate_meta_data(chunk, chunk_index=None, total_chunks=None):
+def generate_meta_data(chunk, chunk_index=None, total_chunks=None) -> dict:
     """
     Generates metadata for a chunk.
     """
@@ -108,25 +112,19 @@ def generate_meta_data(chunk, chunk_index=None, total_chunks=None):
         metadata["total_chunks"] = total_chunks
     return metadata
 
-def get_embedding(text: str) -> list[float]:
-    """
-    Generates an embedding through the centralized LLM service.
-    """
-    try:
-        logger_info.info("Generating embedding for a chunk via llm_service.")
-        return llm_service.embed_text(text)
-    except Exception as e:
-        logger_error.error(f"Error generating embedding: {e}", exc_info=True)
-        raise
 
-def add_chunks_into_db(chunks):
+def add_chunks_into_db(chunks) -> None:
     logger_info.info(f"Inserting {len(chunks)} chunks into the database.")
 
     for i, chunk in enumerate(chunks, 1):
         try:
             meta = generate_meta_data(chunk,
                                       chunk_index=i, total_chunks=len(chunks))
-            document_name = Path(meta["source"]).name
+            source = meta.get("source")
+            if not source:
+                raise ValueError("Chunk metadata must include a source path.")
+
+            document_name = Path(source).name
             content = chunk.page_content
             metadata = meta
 
@@ -135,19 +133,76 @@ def add_chunks_into_db(chunks):
                 content=content,
                 metadata=metadata
             )
+            repo = _get_repo()
             doc_id = repo.add_document(doc_model)
-            if doc_id is not None:
-                repo.add_embedding(doc_id, get_embedding(content))
-                logger_info.info(f"Inserted chunk {i} with DB id: {doc_id}")
-            else:
-                logger_error.error(f"Failed to insert chunk {i}; no document ID returned.")
-        except Exception as e:
+            if doc_id is None:
+                raise RuntimeError(
+                    f"Failed to persist chunk {i} for document {document_name}."
+                )
+
+            repo.add_embedding(doc_id, get_embedding(content))
+            logger_info.info(f"Inserted chunk {i} with DB id: {doc_id}")
+
+        except (openai.RateLimitError, openai.APIConnectionError) as e:
             logger_error.error(
-                f"Error inserting chunk {i}: {e}", exc_info=True
+                f"Transient OpenAI error inserting chunk {i}: {e}", exc_info=True
+            )
+        except openai.BadRequestError as e:
+            logger_error.error(
+                f"Bad OpenAI request for chunk {i}: {e}", exc_info=True
+            )
+        except openai.APIError as e:
+            logger_error.error(
+                f"OpenAI API error inserting chunk {i}: {e}", exc_info=True
+            )
+        except (ValidationError, ValueError) as e:
+            logger_error.error(
+                f"Validation/data error inserting chunk {i}: {e}", exc_info=True
+            )
+        except (AttributeError, TypeError) as e:
+            logger_error.error(
+                f"Chunk object/type error inserting chunk {i}: {e}", exc_info=True
+            )
+        except (RuntimeError, OSError) as e:
+            logger_error.error(
+                f"Storage/runtime error inserting chunk {i}: {e}", exc_info=True
             )
 
 
-def process_and_store_file(file_path):
+def get_embedding(text: str) -> List[float]:
+    try:
+        logger_info.info("Generating embedding via llm_service.")
+        return llm_service.embed_text(text)
+
+    except (openai.RateLimitError, openai.APIConnectionError) as e:
+        logger_error.error(
+            f"Transient OpenAI error generating embedding: {e}",
+            exc_info=True
+        )
+        raise
+
+    except openai.BadRequestError as e:
+        logger_error.error(
+            f"Bad OpenAI request generating embedding: {e}",
+            exc_info=True
+        )
+        raise
+
+    except openai.APIError as e:
+        logger_error.error(
+            f"OpenAI API error generating embedding: {e}",
+            exc_info=True
+        )
+        raise
+
+    except (AttributeError, TypeError, IndexError, ValueError) as e:
+        logger_error.error(
+            f"Unexpected embedding response/type error: {e}",
+            exc_info=True
+        )
+        raise
+
+def process_and_store_file(file_path) -> None:
     """
     Loads, chunks, embeds and stores a document, with detailed logging.
     """
@@ -168,9 +223,16 @@ def process_and_store_file(file_path):
         logger_info.info(
             f"Generated {len(chunks)} chunks for {file_path}."
         )
-        print(f"Embedding pipeline finished for {file_path}. {len(chunks)} chunks processed.")
 
-    except Exception as e:
-        logger_error.error(f"Error processing {file_path}: {e}", exc_info=True)
-        print(f"Error processing {file_path}: {e}")
-
+    except (openai.RateLimitError, openai.APIConnectionError) as e:
+        logger_error.error(f"Transient OpenAI error processing {file_path}: {e}", exc_info=True)
+    except openai.BadRequestError as e:
+        logger_error.error(f"Bad OpenAI request processing {file_path}: {e}", exc_info=True)
+    except openai.APIError as e:
+        logger_error.error(f"OpenAI API error processing {file_path}: {e}", exc_info=True)
+    except (ValidationError, ValueError) as e:
+        logger_error.error(f"Validation/data error processing {file_path}: {e}", exc_info=True)
+    except (AttributeError, TypeError) as e:
+        logger_error.error(f"Type/attribute error processing {file_path}: {e}", exc_info=True)
+    except (RuntimeError, OSError) as e:
+        logger_error.error(f"Runtime/storage error processing {file_path}: {e}", exc_info=True)

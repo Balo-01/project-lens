@@ -25,6 +25,9 @@ def check_answer_tone(
     LLM-based tone check. Returns:
       - "YES" if answer respects tone rules aligned with current persona
       - "NO: <reasons>" if it doesn't respects and which rules are violated"""
+    if messages is None:
+                messages = []
+
     try:
         messages = messages or []
 
@@ -56,6 +59,6 @@ def check_answer_tone(
         )
         return verdict
 
-    except Exception as e:
+    except (AttributeError, TypeError, ValueError, RuntimeError) as e:
         logger_error.error("Error checking tone: %s", str(e), exc_info=True)
         return "An error occurred while checking tone."

@@ -19,7 +19,11 @@ class LLMService:
             api_key=self._api_key,
             http_client=self._http_client,
 )
-
+        
+    @property
+    def api_key(self) -> str:
+        return self._api_key
+    
     def chat(
         self,
         messages: list[dict[str, Any]],

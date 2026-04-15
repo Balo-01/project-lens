@@ -31,6 +31,9 @@ def check_question_domain(
         str: The response from the OpenAI instance indicating if the question is related to insurance.
     """
     # Generate the system prompt using the special function from prompt_utils
+    if messages is None:
+        messages = []
+
     try:
         messages: list[BaseMessage] | None = None,
         
@@ -48,7 +51,7 @@ def check_question_domain(
         )
         logger_info.info("Made chabot call to check domain of the question.")
         return response
-    except Exception as e:
+    except (AttributeError, TypeError, ValueError, RuntimeError) as e:
         logger_error.error("Error checking question domain: %s", str(e), exc_info=True)
         return "An error occurred while checking the question domain."
 

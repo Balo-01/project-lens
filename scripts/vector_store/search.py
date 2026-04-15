@@ -9,6 +9,7 @@ from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
 
 import streamlit as st
+import openai
 
 
 class DocumentSearcher:
@@ -84,8 +85,14 @@ class DocumentSearcher:
                 )
             logger_info.info(f"[search.py] Returning {len(top_matches)} top matches")
             return top_matches
-        except Exception as e:
-            self.logger_error.error(f"search_exact error: {e}")
+        except re.error as e:
+            self.logger_error.error(f"search_exact regex error: {e}")
+            return []
+        except (KeyError, AttributeError) as e:
+            self.logger_error.error(f"search_exact data shape error: {e}")
+            return []
+        except (TypeError, ValueError) as e:
+            self.logger_error.error(f"search_exact type/value error: {e}")
             return []
 
     def search_cosine(self, query: str, top_k: int) -> list:
@@ -133,8 +140,25 @@ class DocumentSearcher:
             results = [r for r in results if r["cosine_score"] is not None]
             results.sort(key=lambda x: x["cosine_score"], reverse=True)
             return results[:top_k]
-        except Exception as e:
-            self.logger_error.error(f"search_cosine error: {e}")
+        except (openai.RateLimitError, openai.APIConnectionError) as e:
+            self.logger_error.error(
+                f"search_cosine transient OpenAI error: {e}"
+            )
+            return []
+        except openai.BadRequestError as e:
+            self.logger_error.error(f"search_cosine OpenAI bad request error: {e}")
+            return []
+        except openai.APIError as e:
+            self.logger_error.error(f"search_cosine OpenAI API error: {e}")
+            return []
+        except np.linalg.LinAlgError as e:
+            self.logger_error.error(f"search_cosine linear algebra error: {e}")
+            return []
+        except (IndexError, KeyError, AttributeError) as e:
+            self.logger_error.error(f"search_cosine data shape error: {e}")
+            return []
+        except (TypeError, ValueError) as e:
+            self.logger_error.error(f"search_cosine type/value error: {e}")
             return []
 
 
@@ -143,10 +167,10 @@ class EntityProcessor:
     Processes and extracts entities from text using a language model.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.nlp = self.__create_nlp_pipeline()
 
-    def __create_nlp_pipeline(self):
+    def __create_nlp_pipeline(self) -> pipeline:
         """
         Creates and returns an NLP pipeline for named entity recognition.
 
@@ -226,7 +250,7 @@ class EntityProcessor:
 
     # Example usage:
 
-    def empty_entities(self):
+    def empty_entities(self) -> None:
         if "entities" in st.session_state:
             st.session_state.entities = []
 

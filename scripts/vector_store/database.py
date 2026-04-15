@@ -1,10 +1,11 @@
 import os
 from dotenv import load_dotenv
+from config.paths import ENV_FILE
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 
 
-load_dotenv()
+load_dotenv(dotenv_path=ENV_FILE)
 
 
 class Database:
@@ -19,7 +20,7 @@ class Database:
     _db_url = f"postgresql+psycopg://{_user}:{_password}@{_db_host}:5432/{_db_name}"
 
     @classmethod
-    def _init_engine(cls):
+    def _init_engine(cls) -> None:
         if cls._engine is None:
             cls._engine = create_engine(
                 cls._db_url,

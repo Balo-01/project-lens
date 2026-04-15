@@ -60,7 +60,7 @@ def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
     if cid is not None:
         try:
             out["chunk_id"] = int(cid) if str(cid).isdigit() else str(cid)
-        except Exception:
+        except (TypeError, ValueError):
             out["chunk_id"] = str(cid)
 
     # chunk_metadata.page
@@ -70,7 +70,7 @@ def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
     if page is not None:
         try:
             page = int(page)
-        except Exception:
+        except (TypeError, ValueError):
             pass
         out["chunk_metadata"] = {"page": page}
 
@@ -81,7 +81,7 @@ def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
     if cos is not None:
         try:
             out["cosine_score"] = float(cos)
-        except Exception:
+        except (TypeError, ValueError):
             pass
 
     # ensemble_score (optional)
@@ -89,7 +89,7 @@ def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
     if ens is not None:
         try:
             out["ensemble_score"] = float(ens)
-        except Exception:
+        except (TypeError, ValueError):
             pass
 
     return out
@@ -139,6 +139,7 @@ def send_email(confidence: float, interaction_validity: str) -> None:
     agent_emails = os.getenv("AGENT_EMAILS")
     if not agent_emails:
         info_logger.info("No agent email addresses configured.")
+        return
 
     recipients = [e.strip() for e in agent_emails.split(",") if e.strip()]
     target_email = random.choice(recipients)
@@ -161,7 +162,7 @@ def send_email(confidence: float, interaction_validity: str) -> None:
             server.login(os.getenv("EMAIL_USER"), os.getenv("EMAIL_PASS"))
             server.send_message(msg)
         info_logger.info(f"Email sent to {target_email} regarding fraudulent session.")
-    except Exception as e:
+    except (smtplib.SMTPException, OSError, ValueError) as e:
         error_logger.error(f"Failed to send email: {e}")
 
 
