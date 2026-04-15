@@ -2,10 +2,10 @@ from __future__ import annotations
 import re
 import time
 from datetime import date
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
 from pathlib import Path
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_openai import ChatOpenAI
@@ -51,14 +51,14 @@ info_logger, error_logger = get_loggers(LoggerConfig())
 class LoggedTool:
     """Thin wrapper that logs sync tool invocations via info_logger."""
 
-    def __init__(self, tool, name: str):
+    def __init__(self, tool, name: str) -> None:
         self._tool = tool
         self._name = name
 
-    def __getattr__(self, item: str):
+    def __getattr__(self, item: str) -> Any:
         return getattr(self._tool, item)
 
-    def invoke(self, *args, **kwargs):
+    def invoke(self, *args, **kwargs) -> Any:
         info_logger.info(
             "[agent-tool-call] %s args=%s kwargs=%s",
             self._name,
@@ -89,7 +89,7 @@ def _format_tool_value(value: Any, limit: int = 400) -> str:
     return text
 
 
-def wrap_tool(tool, name: str):
+def wrap_tool(tool, name: str) -> Any:
     """Return a logging proxy if the tool supports invoke."""
     invoke_fn = getattr(tool, "invoke", None)
     if callable(invoke_fn):
@@ -132,7 +132,7 @@ class Correction(BaseModel):
     field: str
     new_value: Optional[Union[str, bool, int, List[int], List[str]]] = None
 class CorrectionsPayload(BaseModel):
-    items: List[Correction] = []
+    items: List[Correction] = Field(default_factory=list)
 
 # Register LLM tools with structured output models for downstream use in the agent graph     
 tools["question_llm_structured"] = wrap_tool(
@@ -160,7 +160,7 @@ tools["correction_extraction_llm"] = wrap_tool(
     "correction_extraction_llm",
 )
 
-def decision_node(state: TravelQAState) -> Command[Literal["handoff_general", "prepare_question", "review_confirm"]]:
+def decision_node(state: TravelQAState) -> Command[Literal["handoff_general", "prepare_question", "review_confirm", "quote_issue"]]:
     """
     Determines the next step in the travel policy intake workflow based on the current state.
     - If GDPR consent is denied, hands off to the general agent.
@@ -207,7 +207,7 @@ def decision_node(state: TravelQAState) -> Command[Literal["handoff_general", "p
         goto="prepare_question",
     )
 
-def make_prepare_question(question_llm_structured):
+def make_prepare_question(question_llm_structured) -> Callable[[TravelQAState], Dict[str, Any] | Command]:
     """
     Factory for the node that prepares and asks the next question to the user.
     Uses the LLM to generate a question for the pending field and applies guardrails.
@@ -281,7 +281,7 @@ def await_user(state: TravelQAState) -> Dict[str, Any] | Command:
         goto="ingress_guard", 
     )
 
-def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, question_llm):
+def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, question_llm) -> Callable[[TravelQAState], Command[str]]:
     """
     Factory for the node that interprets user input and routes to the appropriate next step.
     Handles confirmation, intent detection, topic classification, and input guardrails.
@@ -294,7 +294,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
     Returns:
         Function: Node function for input interpretation and routing.
     """
-    def ingress_guard(state: TravelQAState) -> Command[Literal["handoff_general", "decision_node", "escalate_human", "answer_interpreter"]]:
+    def ingress_guard(state: TravelQAState) -> Command[str]:
 
         user_text = get_last_message(state, role="user")
         persona = (state.get("persona") or "policyholder").lower()
@@ -497,7 +497,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
         )
     return ingress_guard
 
-def make_answer_interpreter(extraction_response, question_llm_structured):
+def make_answer_interpreter(extraction_response, question_llm_structured) -> Callable[[TravelQAState], Dict[str, Any] | Command]:
     """
     Factory for the node that interprets and validates the user's answer.
     Extracts and validates the field value, applies business rules, and updates the intake data.
@@ -508,7 +508,7 @@ def make_answer_interpreter(extraction_response, question_llm_structured):
     Returns:
         Function: Node function for answer interpretation and validation.
     """
-    def answer_interpreter(state: TravelQAState) -> Dict[str, Any]:
+    def answer_interpreter(state: TravelQAState) -> Dict[str, Any] | Command:
 
         user_text = get_last_message(state, role="user") or ""
         if user_text is None:
@@ -636,7 +636,7 @@ def make_answer_interpreter(extraction_response, question_llm_structured):
         })
     return answer_interpreter
 
-def make_handoff_general(question_llm_structured):
+def make_handoff_general(question_llm_structured) -> Callable[[TravelQAState], Command]:
     """
     Factory for the node that hands off the workflow to the general agent.
     Prepares a handoff bundle and sends a closing message to the user.
@@ -670,7 +670,7 @@ def make_handoff_general(question_llm_structured):
         )
     return handoff_general
 
-def make_escalate_human(question_llm_structured):
+def make_escalate_human(question_llm_structured) -> Callable[[TravelQAState], Command]:
     """
     Factory for the node that escalates the workflow to a human assistant.
 
@@ -725,7 +725,7 @@ def make_escalate_human(question_llm_structured):
         )
     return escalate_human
 
-def make_review_confirm(question_llm_structured, confirm_llm):
+def make_review_confirm(question_llm_structured, confirm_llm) -> Callable[[TravelQAState], Dict[str, Any] | Command]:
     """
     Factory for the node that reviews collected data and asks for user confirmation.
     Presents a summary, asks for confirmation, and routes to quote or correction as needed.
@@ -736,7 +736,7 @@ def make_review_confirm(question_llm_structured, confirm_llm):
     Returns:
         Function: Node function for review and confirmation.
     """
-    def review_confirm(state: TravelQAState) -> dict:
+    def review_confirm(state: TravelQAState) -> Dict[str, Any] | Command:
 
         step = state.get("review_step") or ""
         persona = (state.get("persona") or "policyholder").lower()
@@ -793,7 +793,7 @@ def make_review_confirm(question_llm_structured, confirm_llm):
         )
     return review_confirm
 
-def make_correction_node(correction_extraction_llm, question_llm_structured):
+def make_correction_node(correction_extraction_llm, question_llm_structured) -> Callable[[TravelQAState], Dict[str, Any] | Command]:
     """
     Factory for the node that handles user corrections to collected data.
     Extracts corrections, updates intake data, and manages trip type side-effects.
@@ -804,7 +804,7 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
     Returns:
         Function: Node function for correction handling.
     """
-    def correction_node(state: TravelQAState) -> Dict[str, Any]:
+    def correction_node(state: TravelQAState) -> Dict[str, Any] | Command:
 
         user_text = get_last_message(state, role="user")
         if user_text and isinstance(user_text, str):
@@ -826,7 +826,7 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
                     for c in response.items
                     if find_spec(c.field, specs) is not None
                 ]
-            except Exception:
+            except (AttributeError, TypeError):
                 proposed_changes = []
             
             if proposed_changes:
@@ -902,7 +902,7 @@ def make_correction_node(correction_extraction_llm, question_llm_structured):
         )
     return correction_node
 
-def make_quote_issue(question_llm_structured, confirm_llm ):
+def make_quote_issue(question_llm_structured, confirm_llm) -> Callable[[TravelQAState], Command[str]]:
     """
     Factory for the node that issues the insurance quote and generates the policy PDF.
     Handles user confirmation, PDF generation, and workflow completion.
@@ -913,7 +913,7 @@ def make_quote_issue(question_llm_structured, confirm_llm ):
     Returns:
         Function: Node function for quote issuance.
     """
-    def quote_issue(state: TravelQAState) -> dict:
+    def quote_issue(state: TravelQAState) -> Command[str]:
         step = state.get("quote_step") or ""
         persona = (state.get("persona") or "policyholder").lower()
 
@@ -993,7 +993,7 @@ def make_quote_issue(question_llm_structured, confirm_llm ):
         )
     return quote_issue
 
-def make_policy_faq(question_llm_structured):
+def make_policy_faq(question_llm_structured) -> Callable[[TravelQAState], Command[str]]:
     """
     Factory for the node that answers policy-related FAQ questions.
     Uses the LLM to generate answers based on the user's question and persona.
@@ -1003,7 +1003,7 @@ def make_policy_faq(question_llm_structured):
     Returns:
         Function: Node function for policy FAQ answering.
     """
-    def policy_faq(state: TravelQAState):
+    def policy_faq(state: TravelQAState) -> Command[str]:
 
         user_question = get_last_message(state, role="user") or ""
         persona = (state.get("persona") or "policyholder").lower()
@@ -1022,7 +1022,7 @@ def make_policy_faq(question_llm_structured):
         )
     return policy_faq
 
-def build_travel_graph():
+def build_travel_graph() -> StateGraph:
     """
     Builds and compiles the workflow graph for the travel policy agent.
 
@@ -1063,5 +1063,3 @@ def build_travel_graph():
     workflow.add_edge(START, "decision_node")
     
     return workflow.compile(checkpointer=MemorySaver())
-
-

@@ -6,7 +6,8 @@ from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import rewrite_prompt, reranking_prompt
 import streamlit as st
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
+import openai
 
 
 
@@ -83,7 +84,7 @@ def merge_results(
     exact_results,
     w_cos=RetrievalConfig.COSINE_WEIGHT,
     w_ex=RetrievalConfig.EXACT_WEIGHT,
-):
+) -> list[dict]:
     """
     Combines cosine similarity and exact match results into a unified score.
 
@@ -221,9 +222,40 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
         )
         return sorted(scored, key=lambda x: x[0], reverse=True)
 
-    except Exception as e:
+    except (openai.RateLimitError, openai.APIConnectionError) as e:
         logger_error.error(
-            f"[rerank_chunks] Structured parsing failed: {e}", exc_info=True
+            f"[rerank_chunks] Transient OpenAI error during rerank: {e}",
+            exc_info=True,
+        )
+        fallback = [(c.get("final_score", 0.0), c) for c in chunks]
+        logger_info.info(
+            f"[rerank_chunks] Fallback ensemble produced {len(fallback)} items."
+        )
+        return sorted(fallback, key=lambda x: x[0], reverse=True)
+    except openai.BadRequestError as e:
+        logger_error.error(
+            f"[rerank_chunks] Invalid OpenAI request during rerank: {e}",
+            exc_info=True,
+        )
+        fallback = [(c.get("final_score", 0.0), c) for c in chunks]
+        logger_info.info(
+            f"[rerank_chunks] Fallback ensemble produced {len(fallback)} items."
+        )
+        return sorted(fallback, key=lambda x: x[0], reverse=True)
+    except openai.APIError as e:
+        logger_error.error(
+            f"[rerank_chunks] OpenAI API error during rerank: {e}",
+            exc_info=True,
+        )
+        fallback = [(c.get("final_score", 0.0), c) for c in chunks]
+        logger_info.info(
+            f"[rerank_chunks] Fallback ensemble produced {len(fallback)} items."
+        )
+        return sorted(fallback, key=lambda x: x[0], reverse=True)
+    except (ValidationError, AttributeError, IndexError, TypeError, ValueError) as e:
+        logger_error.error(
+            f"[rerank_chunks] Structured parsing/validation failed: {e}",
+            exc_info=True,
         )
         fallback = [(c.get("final_score", 0.0), c) for c in chunks]
         logger_info.info(
@@ -232,7 +264,7 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
         return sorted(fallback, key=lambda x: x[0], reverse=True)
 
 
-def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5):
+def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5) -> list[tuple[float, dict]]:
     """
     Applies ensemble scoring and LLM reranking to produce final ranked chunks.
 
@@ -349,6 +381,30 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
         logger_info.info(f"[retrieve_context] Returning {len(results)} final results.")
         return results
 
-    except Exception as e:
-        logger_error.error(f"[retriever] Exception: {e}", exc_info=True)
+    except (openai.RateLimitError, openai.APIConnectionError) as e:
+        logger_error.error(
+            f"[retriever] Transient OpenAI error while retrieving context: {e}",
+            exc_info=True,
+        )
+        return []
+    except openai.BadRequestError as e:
+        logger_error.error(
+            f"[retriever] Invalid OpenAI request while retrieving context: {e}",
+            exc_info=True,
+        )
+        return []
+    except openai.APIError as e:
+        logger_error.error(
+            f"[retriever] OpenAI API error while retrieving context: {e}",
+            exc_info=True,
+        )
+        return []
+    except KeyError as e:
+        logger_error.error(
+            f"[retriever] Missing expected key in retrieval pipeline state/data: {e}",
+            exc_info=True,
+        )
+        return []
+    except (AttributeError, RuntimeError, TypeError, ValueError, ValidationError) as e:
+        logger_error.error(f"[retriever] Retrieval pipeline error: {e}", exc_info=True)
         return []

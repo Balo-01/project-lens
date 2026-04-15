@@ -1,28 +1,26 @@
-import os
-from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
-
-
-load_dotenv()
-
+from config.settings import DatabaseSettings
 
 class Database:
     _engine = None
     _session = None
-
-    _user = os.getenv("DB_USER")
-    _password = os.getenv("DB_PASSWORD")
-    _db_name = os.getenv("DB_NAME")
-    _db_host = os.getenv("DB_HOST")
-
-    _db_url = f"postgresql+psycopg://{_user}:{_password}@{_db_host}:5432/{_db_name}"
+    _settings: DatabaseSettings | None = None
 
     @classmethod
-    def _init_engine(cls):
+    def configure(cls, settings: DatabaseSettings) -> None:
+        cls._settings = settings
+        cls._engine = None
+        cls._session = None
+
+    @classmethod
+    def _init_engine(cls) -> None:
+        if cls._settings is None:
+            raise RuntimeError("Database settings must be configured before use")
+
         if cls._engine is None:
             cls._engine = create_engine(
-                cls._db_url,
+                cls._settings.url,
                 pool_pre_ping=True,
                 pool_size=5,
                 max_overflow=10,

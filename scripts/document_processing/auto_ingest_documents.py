@@ -1,6 +1,16 @@
+import sys
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]  # scripts/document_processing/... -> repo root
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))  # make config, scripts, and utils importable from any cwd
+    
 from scripts.vector_store.document_repository import DocumentsRepository
+from scripts.vector_store.database import Database
+from config.settings import AppSettings, load_settings
 from config.config import LoggerConfig
 from pathlib import Path
+
+from config.paths import DOCUMENTS_DIR
 from scripts.document_processing.embedding_documents import (
     process_and_store_file,
 )
@@ -8,7 +18,7 @@ from utils.logging_setup import get_loggers
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
-def get_all_files_from_folder(documents_folder: str):
+def get_all_files_from_folder(documents_folder: Path) -> list[Path]:
     """
     Returns a list of all PDF and TXT files (as Path objects)
     from the given folder.
@@ -20,7 +30,7 @@ def get_all_files_from_folder(documents_folder: str):
     return files
 
 
-def get_all_files_from_db(repo: DocumentsRepository):
+def get_all_files_from_db(repo: DocumentsRepository) -> set[str]:
     """
     Returns a set of all distinct document names
     currently stored in the database.
@@ -30,7 +40,7 @@ def get_all_files_from_db(repo: DocumentsRepository):
 
 
 def remove_deleted_files_from_db(
-            repo: DocumentsRepository, files_from_db, files_from_folder):
+            repo: DocumentsRepository, files_from_db: set[str], files_from_folder: list[Path]) -> None:
     """
     Removes from the database all documents
     that no longer exist in the folder.
@@ -40,12 +50,11 @@ def remove_deleted_files_from_db(
 
     for file in files_for_delete:
         logger_info.info(f"Deleting from DB chunks from : {file}")
-        print(f"Deleting from DB: {file}")
         repo.delete_all_by_document_name(file)
 
 
 def ingest_new_files_from_folder(
-            files_from_db, files_from_folder, folder_path):
+            files_from_db: set[str], files_from_folder: list[Path], folder_path: Path) -> None:
     """
     Processes and inserts into the database all files
     from the folder that are not already in the database.
@@ -58,9 +67,10 @@ def ingest_new_files_from_folder(
         process_and_store_file(file_path)
 
 
-if __name__ == "__main__":
+def main(settings: AppSettings, folder_path: Path = DOCUMENTS_DIR) -> None:
+    Database.configure(settings.database)
+    DocumentsRepository.configure(settings.openai.api_key)
     repo = DocumentsRepository()
-    folder_path = Path("documents")
 
     files_from_db = get_all_files_from_db(repo)
     logger_info.info(f"Files in DB: {files_from_db}")
@@ -70,3 +80,7 @@ if __name__ == "__main__":
 
     remove_deleted_files_from_db(repo, files_from_db, files_from_folder)
     ingest_new_files_from_folder(files_from_db, files_from_folder, folder_path)
+
+
+if __name__ == "__main__":
+    main(settings=load_settings())

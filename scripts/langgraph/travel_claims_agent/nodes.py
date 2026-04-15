@@ -5,7 +5,8 @@ import time
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Union
+from config.paths import FRAUD_DEBUG_LOG
+from typing import TypeVar, Union, Any
 import re
 
 from langchain_core.messages import HumanMessage
@@ -31,13 +32,14 @@ from utils.fraud_routing import get_fraud_classifier
 
 
 info_logger, error_logger = get_loggers(LoggerConfig())
+T = TypeVar("T")
 
 
 
 # Try importing Runnable from langchain_core; fallback to tuple if unavailable (for coverage/testing).
 try:
     from langchain_core.runnables import Runnable
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     Runnable = tuple()  # harmless fallback
 
 # Utility: Check if an object supports invoke/ainvoke methods (for agent tool wrapping).
@@ -54,7 +56,7 @@ class ClaimsAgentToolLogger:
     """
     __claims_logger__ = True
 
-    def __init__(self, tool, tool_name: str, tag: str = "agent-tool"):
+    def __init__(self, tool, tool_name: str, tag: str = "agent-tool") -> None:
         """
         Args:
             tool: The agent tool to wrap (must support invoke/ainvoke).
@@ -66,7 +68,7 @@ class ClaimsAgentToolLogger:
         self._tag = tag
 
     @staticmethod
-    def _safe_repr(val, limit=300):
+    def _safe_repr(val, limit=300) -> str:
         """
         Safely represent values for logging, masking sensitive info (emails, phones, IDs).
         Truncates long output for readability.
@@ -85,7 +87,7 @@ class ClaimsAgentToolLogger:
         return txt
 
     # ---- fixed-tag loggers ----
-    def _log_call(self, method, args, kwargs):
+    def _log_call(self, method, args, kwargs) -> None:
         """
         Log the invocation of a tool method with arguments.
         """
@@ -94,7 +96,7 @@ class ClaimsAgentToolLogger:
             f"args={self._safe_repr(args)} kwargs={self._safe_repr(kwargs)}"
         )
 
-    def _log_return(self, method, result, dur_ms):
+    def _log_return(self, method, result, dur_ms) -> None:
         """
         Log the successful return of a tool method, including duration and result.
         """
@@ -103,7 +105,7 @@ class ClaimsAgentToolLogger:
             f"duration_ms={dur_ms} -> {self._safe_repr(result)}"
         )
 
-    def _log_error(self, method, exc, dur_ms):
+    def _log_error(self, method, exc, dur_ms) -> None:
         """
         Log an error raised during tool method execution, including exception and duration.
         """
@@ -113,7 +115,7 @@ class ClaimsAgentToolLogger:
             exc_info=True
         )
 
-    def invoke(self, *args, **kwargs):
+    def invoke(self, *args, **kwargs) -> Any:
         """
         Synchronous invoke wrapper. Logs call, result, and errors for the tool's invoke method.
         """
@@ -128,7 +130,7 @@ class ClaimsAgentToolLogger:
             self._log_error(method, exc, int((time.perf_counter() - t0) * 1000))
             raise
 
-    async def ainvoke(self, *args, **kwargs):
+    async def ainvoke(self, *args, **kwargs) -> Any:
         """
         Asynchronous invoke wrapper. Logs call, result, and errors for the tool's ainvoke method.
         """
@@ -145,7 +147,7 @@ class ClaimsAgentToolLogger:
 
 
 # Utility function to wrap agent tools with logging if not already wrapped.
-def wrap_claims_tool(tool, name: str, tag: str = "agent-tool"):
+def wrap_claims_tool(tool: T, name: str, tag: str = "agent-tool") -> Union[T, ClaimsAgentToolLogger]:
     """
     Wrap an agent tool with ClaimsAgentToolLogger for logging if it supports invoke/ainvoke.
     Returns the original tool if already wrapped or unsupported.
@@ -165,7 +167,7 @@ def wrap_claims_tool(tool, name: str, tag: str = "agent-tool"):
     return tool
 # --- end wrapper ------------------------------------------------------------
 
-def extract_fnol_fields_agent(state: FNOLSubgraphState):
+def extract_fnol_fields_agent(state: FNOLSubgraphState) -> dict:
     """Use structured LLM output to extract FNOL fields from the full conversation."""
     data: FNOLFields = state.get("fnol_data")
 
@@ -216,7 +218,7 @@ def extract_fnol_fields_agent(state: FNOLSubgraphState):
     return {"fnol_data": data}
 
 
-def ask_missing_fnol_fields_agent(state: FNOLSubgraphState):
+def ask_missing_fnol_fields_agent(state: FNOLSubgraphState) -> dict:
     """Check which FNOL fields are missing, return readiness flag."""
     data: FNOLFields = state.get("fnol_data")
     if state.get("persona")[-1].strip().lower() == "broker":
@@ -278,7 +280,7 @@ def ask_missing_fnol_fields_agent(state: FNOLSubgraphState):
     return {"submission_ready": True}
 
 
-def ask_user(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+def ask_user(state: Union[FNOLSubgraphState, StatusSubgraphState]) -> dict:
     ai_message = state.get("messages", [])[-1]
     question = getattr(ai_message, "content")
     state["retry"] = False
@@ -322,7 +324,7 @@ def ask_user(state: Union[FNOLSubgraphState, StatusSubgraphState]):
 
 
 
-def verify_policy_node(state: FNOLSubgraphState):
+def verify_policy_node(state: FNOLSubgraphState) -> dict:
     """Check if the provided policy exists and is valid."""
     policy_id = state.get("fnol_data").policy_id
     loss_date = state.get("fnol_data").loss_date
@@ -368,7 +370,7 @@ def verify_policy_node(state: FNOLSubgraphState):
 
 
 
-def fraud_classifier_node(state):
+def fraud_classifier_node(state) -> dict:
     """
     Fraud classifier node — final version (matches notebook behavior).
     
@@ -387,7 +389,7 @@ def fraud_classifier_node(state):
         if hasattr(memory, "memory"):
             memory.memory = {}
             info_logger.info("[fraud_classifier_node] MemorySaver cache cleared (safety reset).")
-    except Exception as e:
+    except (ImportError, AttributeError, TypeError) as e:
         info_logger.warning(f"[fraud_classifier_node] Memory reset failed: {e}")
 
     # --- Detect new claim intent ---
@@ -468,7 +470,7 @@ def fraud_classifier_node(state):
     try:
         model = get_fraud_classifier()
         info_logger.info("[fraud_classifier_node] Model loaded successfully.")
-    except Exception as e:
+    except (FileNotFoundError, OSError, RuntimeError, ValueError) as e:
         info_logger.error(f"[fraud_classifier_node] Failed to load classifier: {e}")
         state["interaction_validity"] = "true"
         state["confidence"] = 1.0
@@ -489,7 +491,7 @@ def fraud_classifier_node(state):
         info_logger.info("──────────────────────────────")
 
 
-    except Exception as e:
+    except (AttributeError, TypeError, ValueError, RuntimeError) as e:
         info_logger.error(f"[fraud_classifier_node] Error running classifier: {e}")
         label, avg_score, per_turn_scores = "true", 1.0, []
 
@@ -513,10 +515,15 @@ def fraud_classifier_node(state):
         "conversation_excerpt": conversation_text[:500]
     }
 
-    os.makedirs("logs", exist_ok=True)
-    with open("logs/fraud_debug_log.jsonl", "a", encoding="utf-8") as f:
+    FRAUD_DEBUG_LOG_PATH = str(FRAUD_DEBUG_LOG) #str -> for keeping the downstream open()/os.path logic unchanged
+    os.makedirs(os.path.dirname(FRAUD_DEBUG_LOG_PATH), exist_ok=True)
+    with open(FRAUD_DEBUG_LOG_PATH, "a", encoding="utf-8") as f:
         f.write(json.dumps(trace_entry, ensure_ascii=False) + "\n")
-        print(f"[{trace_entry}ACESTA ESTE UN TEST] Logged fraud detection trace.")
+        info_logger.info(
+            "[fraud_classifier_node] Fraud trace persisted to logs/fraud_debug_log.jsonl "
+            f"policy_id={trace_entry.get('policy_id')} label={trace_entry.get('label')} "
+            f"route={trace_entry.get('routing_action')}"
+        )
 
     info_logger.info(f"[fraud_classifier_node] Label={label}, Prob={avg_score:.3f}, Route={routing}")
 
@@ -528,7 +535,7 @@ def fraud_classifier_node(state):
 
     return {"routing_decision": routing}
 
-def create_claim_node(state: FNOLSubgraphState):
+def create_claim_node(state: FNOLSubgraphState) -> dict:
     """Placeholder: later replaced by RAG/Agent-based claim creation."""
     fnol = state.get("fnol_data")
     claims = []
@@ -617,7 +624,7 @@ def create_claim_node(state: FNOLSubgraphState):
     }
 
 
-def summarize_fnol_agent(state: FNOLSubgraphState):
+def summarize_fnol_agent(state: FNOLSubgraphState) -> dict:
     """LLM-generated summary of the claim registration."""
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
     claim_id = state.get("claim_id")
@@ -664,7 +671,7 @@ def summarize_fnol_agent(state: FNOLSubgraphState):
     return {"messages": [AIMessage(content=content)]}
 
 
-def collect_status_fields_agent(state: StatusSubgraphState):
+def collect_status_fields_agent(state: StatusSubgraphState) -> dict:
     """LLM-driven collector of claim ID and verification details."""
     data = state.get("status_data")
 
@@ -701,7 +708,7 @@ def collect_status_fields_agent(state: StatusSubgraphState):
     return {"status_data": data}
 
 
-def ask_missing_status_fields_agent(state: StatusSubgraphState):
+def ask_missing_status_fields_agent(state: StatusSubgraphState) -> dict:
     """Check which FNOL fields are missing, return readiness flag."""
     data = state.get("status_data")
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
@@ -736,7 +743,7 @@ def ask_missing_status_fields_agent(state: StatusSubgraphState):
     return {"submission_ready": True}
 
 
-def verify_claim_node(state: StatusSubgraphState):
+def verify_claim_node(state: StatusSubgraphState) -> dict:
     """Check if the provided claim exists and is valid."""
     claim_id = state.get("status_data").claim_id
     claims_records = []
@@ -760,7 +767,7 @@ def verify_claim_node(state: StatusSubgraphState):
     return {"claim_verified": True}
 
 
-def verify_user_identity_node(state: StatusSubgraphState):
+def verify_user_identity_node(state: StatusSubgraphState) -> dict:
     """Verify the identity of the user via contact details matching."""
     claim_id = state.get("status_data").claim_id
     provided_contact = state.get("status_data").contact_email.strip().lower()
@@ -801,7 +808,7 @@ def verify_user_identity_node(state: StatusSubgraphState):
                                                             content=f"Contact information is not matching. Please try again.")]}
 
 
-def summarize_status_agent(state: StatusSubgraphState):
+def summarize_status_agent(state: StatusSubgraphState) -> dict:
     """LLM-generated claim status summary."""
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
     claim_id = state.get("status_data").claim_id
@@ -848,7 +855,7 @@ def summarize_status_agent(state: StatusSubgraphState):
     return {"messages": [AIMessage(content=content)], "context_chunks": chunkz}
 
 
-def escalate_to_human(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+def escalate_to_human(state: Union[FNOLSubgraphState, StatusSubgraphState]) -> dict:
     """Final message for fraudulent or unsafe interactions."""
     send_email(state.get("confidence"), state.get("interaction_validity"))
 
@@ -870,7 +877,7 @@ def escalate_to_human(state: Union[FNOLSubgraphState, StatusSubgraphState]):
     }
 
 
-def analyze_cancel_intent_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+def analyze_cancel_intent_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]) -> dict:
     """
     Analyze the most recent human message (skipping assistant replies)
     to detect if the user wants to cancel or stop the process.
@@ -917,15 +924,15 @@ def analyze_cancel_intent_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     return {"cancel_requested": False, "context_chunks": []}
 
 
-def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]) -> dict:
     """
     Detects if the user's message is a clarifying question like 'what does that mean?'.
     If so, answers using the context of the last AI message; otherwise, continues.
     """
     # --- NU analiza dacă deja e fraudă ---
     if state.get("interaction_validity") == "fraudulent":
-        info_logger.info("[analyze_cancel_intent] Fraud already detected — skipping cancel intent check.")
-        return {"cancel_requested": False}
+        info_logger.info("[analyze_clarification_agent] Fraud already detected — skipping clarification check.")
+        return {"clarification_needed": False}
     # 🧠 Find the last HumanMessage in the message list
     last_human_message = None
     for msg in reversed(state.get("messages")):
@@ -958,7 +965,7 @@ def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     else:
         return {"clarification_needed": False}
 
-def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]) -> dict:
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
 
     last_human_message = None

@@ -6,7 +6,7 @@ import pathlib
 
 from typing import  Optional, Dict, Any, List
 
-from langchain_core.messages import HumanMessage, AIMessage
+from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
 
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -48,7 +48,7 @@ def is_applicable(data: dict, spec: dict | None) -> bool:
         return True
     return all(data.get(k) == v for k, v in cond.items())
 
-def get_last_message(state, role: str = "user", return_obj: bool = False):
+def get_last_message(state, role: str = "user", return_obj: bool = False) -> str | BaseMessage | None:
     """
     Retrieves the last message from the conversation history for a given role.
     """
@@ -136,7 +136,7 @@ def format_value_for_summary(field: str, value: Any, spec: Optional[dict] = None
         try:
             ints = [int(v) for v in (value or [])]
             return ", ".join(str(x) for x in ints)
-        except Exception:
+        except (TypeError, ValueError):
             return ", ".join(str(x) for x in (value or []))
 
     if ftype == "list[string]" or (isinstance(value, list) and all(isinstance(x, str) for x in value)):
@@ -432,20 +432,20 @@ def _generate_demo_policy_pdf(base_dir: str, data: Dict[str, Any], quote: Dict[s
     width, height = A4
     x0, y = TravelAgentConfig.MARGIN, height - TravelAgentConfig.MARGIN
     
-    def _yes_no(v):
+    def _yes_no(v) -> str:
         return "Yes" if bool(v) else "No"
 
-    def gap(px=TravelAgentConfig.SECTION_GAP):
+    def gap(px=TravelAgentConfig.SECTION_GAP) -> None:
         nonlocal y
         y -= px
 
-    def _fmt_money(x, currency=""):
+    def _fmt_money(x, currency="") -> str:
         try:
             return f"{currency}{float(x):.2f}"
-        except Exception:
+        except (TypeError, ValueError):
             return str(x)
     
-    def header():
+    def header() -> None:
         nonlocal y
         c.setFont("Helvetica-Bold", 20)
         c.drawString(x0, y, f"Policy {policy_id}")
@@ -456,13 +456,13 @@ def _generate_demo_policy_pdf(base_dir: str, data: Dict[str, Any], quote: Dict[s
         y -= TravelAgentConfig.HEADER_GAP
 
 
-    def section(title: str, first=False):
+    def section(title: str, first=False) -> None:
         nonlocal y
         if not first: gap()
         c.setFont("Helvetica-Bold", 13); c.drawString(x0, y, title); y -= 6
         c.setStrokeColor(colors.lightgrey); c.line(x0, y, width - TravelAgentConfig.MARGIN, y); y -= 12
 
-    def kv(label: str, value):
+    def kv(label: str, value) -> None:
         nonlocal y
         label_txt = f"{label}: "
         lab_font, lab_size = "Helvetica-Bold", 11
@@ -478,13 +478,13 @@ def _generate_demo_policy_pdf(base_dir: str, data: Dict[str, Any], quote: Dict[s
         for extra in lines[1:]:
             c.drawString(x0 + lab_w, y, extra); y -= TravelAgentConfig.LINE_H
 
-    def paragraph(text: str):
+    def paragraph(text: str) -> None:
         nonlocal y
         c.setFont("Helvetica", 11)
         for ln in _wrap(text, width - 2*TravelAgentConfig.MARGIN):
             c.drawString(x0, y, ln); y -= TravelAgentConfig.LINE_H
 
-    def footer_once():
+    def footer_once() -> None:
         c.setFont("Helvetica", 9); c.setFillColor(colors.grey)
         c.drawRightString(width - TravelAgentConfig.MARGIN, TravelAgentConfig.FOOTER_Y, f"Page {c.getPageNumber()}")
         c.setFillColor(colors.black)

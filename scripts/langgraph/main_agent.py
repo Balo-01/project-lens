@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TypedDict, Optional, List, Dict, Literal, Any, Callable
+from typing import TypedDict, Optional, List, Dict, Literal, Any, Callable, Tuple
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import interrupt, Command
@@ -43,6 +43,8 @@ from utils.chat_utils import (
 )
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from config.config import ModelConfig, LoggerConfig, TravelAgentConfig
+from config.paths import POLICY_SOURCE_PDF
+
 from utils.logging_setup import get_loggers
 from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_travel_graph
 from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
@@ -235,7 +237,7 @@ def _make_system_prompt() -> str:
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
     policy_prompt = policy_prompt_builder(
-        pdf_paths=["./data/projectlens_master_expanded.pdf"],
+        pdf_paths=[POLICY_SOURCE_PDF],
         max_pages=None,
         size_cap_mb=80,
         clean=True,
@@ -276,7 +278,7 @@ def _safe_json_from_text(text: str) -> Dict[str, Any]:
     try:
         if text.startswith("{") and text.endswith("}"):
             return json.loads(text)
-    except Exception:
+    except json.JSONDecodeError:
         pass
 
     # Find first JSON object in text
@@ -286,7 +288,7 @@ def _safe_json_from_text(text: str) -> Dict[str, Any]:
         if start != -1 and end != -1 and end > start:
             cand = text[start : end + 1]
             return json.loads(cand)
-    except Exception:
+    except json.JSONDecodeError:
         pass
 
     # Minimal salvage: regex for keys
@@ -622,7 +624,7 @@ def n_basic(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def make_n_claim(claims_graph):
+def make_n_claim(claims_graph) -> Callable[[AgentState], AgentState]:
     """
     Node factory for the claims (FNOL + Status) subgraph.
     Supports human-in-the-loop (interrupt) and persona awareness.
@@ -699,7 +701,7 @@ def make_n_claim(claims_graph):
     return n_claim
 
 
-def make_n_policy(travel_graph):
+def make_n_policy(travel_graph) -> Callable[[AgentState], AgentState]:
     """
     Node factory for the policy intake subgraph.
 
@@ -834,7 +836,7 @@ def get_agent_graph(
     *,
     persona: Optional[str] = None,
     base_system_prompt: Optional[str] = None,
-):
+) -> Tuple[Any, Callable[..., Dict[str, Any]], Callable[..., Dict[str, Any]]]:
     """Build, compile, and expose the LangGraph for the assistant.
 
     Graph topology:

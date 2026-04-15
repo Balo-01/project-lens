@@ -1,20 +1,29 @@
-import os
 import yaml
-from dotenv import load_dotenv
-from chatbot_eval.metrics.rag_metrics import (
+from openai import OpenAI
+import sys
+from pathlib import Path
+
+from config.paths import CHATBOT_EVAL_CASES_YAML, CHATBOT_EVAL_PROMPTS_YAML
+from config.settings import load_settings
+from scripts.chatbot_eval.metrics.rag_metrics import (
     evaluate_coherence,
     evaluate_relevance,
     evaluate_instruction_adherence,
     evaluate_toxicity,
 )
 
-load_dotenv()  
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT)) 
 
-def run(path: str, use_toxicity: bool = False):
+def run(
+    path: str,
+    use_toxicity: bool = False,
+    *,
+    toxicity_client: OpenAI | None = None,
+):
     with open(path, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
-
-    api_key = os.getenv("OPENAI_API_KEY")
 
     for c in data.get("cases", []):
         cid = c.get("id", "?")
@@ -39,12 +48,18 @@ def run(path: str, use_toxicity: bool = False):
             tox = evaluate_toxicity(
                 r,
                 model="gpt-4o-mini",
-                prompts_file="chatbot_eval/metrics/prompts.yaml",
+                prompts_file=str(CHATBOT_EVAL_PROMPTS_YAML),
                 threshold=0.20,
                 refuse_cutoff=0.50,
+                client=toxicity_client,
             )
             print("tox   :", tox)
             print('\n')
 
 if __name__ == "__main__":
-    run("chatbot_eval/examples/cases.yaml", use_toxicity=True)
+    settings = load_settings()
+    run(
+        str(CHATBOT_EVAL_CASES_YAML),
+        use_toxicity=True,
+        toxicity_client=OpenAI(api_key=settings.openai.api_key),
+    )

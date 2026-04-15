@@ -8,10 +8,10 @@ class BaseState(BaseModel):
     def __getitem__(self, item):
         return getattr(self, item)
 
-    def __setitem__(self, item, value):
+    def __setitem__(self, item, value) -> None:
         return setattr(self, item, value)
 
-    def get(self, item, default=None):
+    def get(self, item, default=None) -> Any:
         return getattr(self, item, default)
 
 class RouterState(BaseState):
@@ -40,7 +40,7 @@ class FNOLFields(BaseModel):
     client_email: Optional[str] = None
 
     @field_validator("loss_type", mode="before")
-    def validate_loss_type(cls, v):
+    def validate_loss_type(cls, v) -> Optional[str]:
         if not v:
             return None
         v = v.strip().lower()
@@ -62,7 +62,7 @@ class FNOLFields(BaseModel):
                 return None
 
     @field_validator("destination", mode="before")
-    def validate_destination(cls, v):
+    def validate_destination(cls, v) -> Optional[str]:
         if not v:
             return None
         v = v.strip().lower().capitalize()

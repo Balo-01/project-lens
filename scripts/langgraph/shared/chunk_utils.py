@@ -2,56 +2,75 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+def _pack_chunk(c: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Shape a raw retriever chunk into the structure expected by coverage_answer.py.
 
-def _pack_chunk(chunk: Dict[str, Any]) -> Dict[str, Any]:
-    """Shape a raw retriever chunk into a JSON-safe context dictionary."""
+    Output keys:
+      - content: str
+      - document_source: str
+      - chunk_id: int | str
+      - chunk_metadata: {"page": int}
+      - cosine_score: float
+      - ensemble_score: float
+    """
     out: Dict[str, Any] = {}
 
-    content = chunk.get("content") or chunk.get("page_content") or chunk.get("text") or ""
+    # content
+    content = c.get("content") or c.get("page_content") or c.get("text") or ""
     out["content"] = str(content)
 
-    metadata = chunk.get("metadata") or {}
+    md = c.get("metadata") or {}
 
-    document_source = chunk.get("document_source") or metadata.get("document_source") or metadata.get("source")
-    if document_source is not None:
-        out["document_source"] = str(document_source)
+    # document_source
+    doc_src = c.get("document_source") or md.get("document_source") or md.get("source")
+    if doc_src is not None:
+        out["document_source"] = str(doc_src)
 
-    chunk_id = chunk.get("chunk_id") or metadata.get("chunk_id") or chunk.get("id") or metadata.get("id")
-    if chunk_id is not None:
+    # chunk_id
+    cid = c.get("chunk_id") or md.get("chunk_id") or c.get("id") or md.get("id")
+    if cid is not None:
         try:
-            out["chunk_id"] = int(chunk_id) if str(chunk_id).isdigit() else str(chunk_id)
-        except Exception:
-            out["chunk_id"] = str(chunk_id)
+            out["chunk_id"] = int(cid) if str(cid).isdigit() else str(cid)
+        except (TypeError, ValueError):
+            out["chunk_id"] = str(cid)
 
-    page = (chunk.get("chunk_metadata") or {}).get("page")
+    # chunk_metadata.page
+    page = (c.get("chunk_metadata") or {}).get("page")
     if page is None:
-        page = metadata.get("page")
+        page = md.get("page")
     if page is not None:
         try:
             page = int(page)
-        except Exception:
+        except (TypeError, ValueError):
             pass
         out["chunk_metadata"] = {"page": page}
 
-    cosine_score = chunk.get("cosine_score")
-    if cosine_score is None:
-        cosine_score = metadata.get("cosine_score") or chunk.get("score")
-    if cosine_score is not None:
+    # cosine_score
+    cos = c.get("cosine_score")
+    if cos is None:
+        cos = md.get("cosine_score") or c.get("score")
+    if cos is not None:
         try:
-            out["cosine_score"] = float(cosine_score)
-        except Exception:
+            out["cosine_score"] = float(cos)
+        except (TypeError, ValueError):
             pass
 
-    ensemble_score = chunk.get("ensemble_score") or metadata.get("ensemble_score")
-    if ensemble_score is not None:
+    # ensemble_score (optional)
+    ens = c.get("ensemble_score") or md.get("ensemble_score")
+    if ens is not None:
         try:
-            out["ensemble_score"] = float(ensemble_score)
-        except Exception:
+            out["ensemble_score"] = float(ens)
+        except (TypeError, ValueError):
             pass
 
     return out
 
 
 def _pack_chunks(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Map raw retriever chunks to JSON-safe chunk dictionaries."""
-    return [_pack_chunk(chunk) for chunk in chunks]
+    """Map a list of raw chunks to a JSON-safe list of chunk dictionaries.
+
+    Args:
+        chunks: List of raw chunk dictionaries from the retriever.
+    """
+    return [_pack_chunk(c) for c in chunks]

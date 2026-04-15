@@ -1,8 +1,16 @@
 import os, json, time, argparse
+import sys
+from pathlib import Path
 from statistics import mean
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
-from dotenv import load_dotenv
+from config.settings import AppSettings, load_settings
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2] 
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT)) 
+
+from config.paths import ENV_FILE
 
 from deepeval.test_case import LLMTestCase
 from deepeval.metrics import (
@@ -14,13 +22,18 @@ from deepeval.metrics import (
 )
 
 from app import PERSONA_CONFIG
+from scripts.vector_store.database import Database
+from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.retriever import retrieve_context
 from utils.chat_utils import process_question, init_chatbot
 from utils.prompt_builder import build_prompt
 from utils.prompt_utils import Persona, generate_system_prompt, Domain
+from utils.logging_setup import get_loggers
 
 # ================== 0) CONFIG ======================
-from config.config import RagevalConfig
+from config.config import LoggerConfig, RagevalConfig
+
+info_logger, _ = get_loggers(LoggerConfig())
 
 OUTPUT_PATH = RagevalConfig.OUTPUT_PATH
 EVAL_MODEL = RagevalConfig.EVAL_MODEL
@@ -68,7 +81,7 @@ def rag_pipeline(
         system_prompt=prompt,
         messages=[],
     )
-    print(f"GPT Answer: {answer}")
+    info_logger.info(f"GPT Answer: {answer}")
     return {
         "question": question,
         "contexts": contexts,
@@ -234,7 +247,7 @@ def aggregate(results: List[CaseResult]) -> Dict[str, Any]:
     }
 
 
-def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str):
+def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str) -> None:
     """
     Saves the evaluation results and summary into a JSON file.
 
@@ -250,11 +263,11 @@ def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str)
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
-    print(f"[OK] Saved: {out_path}")
+    info_logger.info(f"[OK] Saved: {out_path}")
 
 
 # ================== 6) MAIN ==========================
-def main(data_path: str, persona: Persona):
+def main(data_path: str, persona: Persona, settings: AppSettings):
     """
     Orchestrates the evaluation pipeline:
     - Loads test questions from the given file path
@@ -263,15 +276,19 @@ def main(data_path: str, persona: Persona):
     - Aggregates results
     - Saves output to JSON
     """
-    load_dotenv(override=True)
+    Database.configure(settings.database)
+    DocumentsRepository.configure(settings.openai.api_key)
 
     # Load dataset from provided path
     questions = load_questions_jsonl(data_path)
 
     # Initialize chatbot models
     models = {
-        "basic": init_chatbot(),
-        "low_temp": init_chatbot(place="low_temp")
+        "basic": init_chatbot(api_key=settings.openai.api_key),
+        "low_temp": init_chatbot(
+            place="low_temp",
+            api_key=settings.openai.api_key,
+        )
     }
 
     # Run evaluation for all cases
@@ -292,7 +309,7 @@ def main(data_path: str, persona: Persona):
     # Aggregate results and save
     summary = aggregate(results)
     save_json(results, summary, OUTPUT_PATH)
-    print(f"[INFO] Summary: {summary}")
+    info_logger.info(f"[INFO] Summary: {summary}")
 
 
 if __name__ == "__main__":
@@ -313,4 +330,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     persona_enum = getattr(Persona, args.persona.upper())
-    main(data_path=args.data_path, persona=persona_enum)
+    main(data_path=args.data_path, persona=persona_enum, settings=load_settings())

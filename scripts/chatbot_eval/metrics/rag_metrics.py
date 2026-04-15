@@ -1,29 +1,27 @@
 # metrics_eval.py
 from __future__ import annotations
 import json
-import os
 import re
 import yaml
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 from deepeval.metrics import GEval
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 from openai import OpenAI
+
+from config.paths import CHATBOT_EVAL_PROMPTS_YAML
 
 DEFAULT_MODEL = "gpt-4o-mini"
 
 # ========== Helpers ==========
 
 
-def get_api_key() -> str:
-    key = os.getenv("OPENAI_API_KEY")
-    if not key:
-        raise RuntimeError("OPENAI_API_KEY nu este setat (în .env sau env).")
-    return key
-
-
-def get_client() -> OpenAI:
-    return OpenAI(api_key=get_api_key())
+def get_client(*, client: OpenAI | None = None, api_key: str | None = None) -> OpenAI:
+    if client is not None:
+        return client
+    if not api_key:
+        raise RuntimeError("Pass an OpenAI client or api_key explicitly for rag_metrics.")
+    return OpenAI(api_key=api_key)
 
 
 def _mk_result(
@@ -31,8 +29,8 @@ def _mk_result(
     score: float,
     passed: bool,
     reason: Optional[str] = None,
-    extra: Optional[dict] = None,
-) -> dict:
+    extra: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
     return {
         "name": name,
         "score": float(score),
@@ -52,9 +50,8 @@ def evaluate_coherence(
     threshold: float = 0.7,
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
-) -> dict:
-    """Evaluează coerența cu GEval. Folosește cheia din env."""
-    get_api_key()  # verifică că există cheia
+) -> dict[str, Any]:
+    """Evaluează coerența cu GEval."""
 
     DEFAULT_RUBRIC = (
         "Rate the response on coherence and fluency: logical flow, clarity, "
@@ -93,9 +90,8 @@ def evaluate_relevance(
     threshold: float = 0.7,
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
-) -> dict:
-    """Evaluează relevanța cu GEval. Folosește cheia din env."""
-    get_api_key()  # verifică că există cheia
+) -> dict[str, Any]:
+    """Evaluează relevanța cu GEval."""
 
     DEFAULT_RUBRIC = (
         "Rate how relevant and helpful the assistant's reply is to the user's prompt. "
@@ -159,7 +155,7 @@ _RULES = {
 
 def evaluate_instruction_adherence(
     response: str, *, weights: Dict[str, float] | None = None, threshold: float = 0.75
-) -> dict:
+) -> dict[str, Any]:
     """Rule-based; nu folosește model."""
     base = {k: 1.0 for k in _RULES}
     if weights:
@@ -204,12 +200,13 @@ def evaluate_toxicity(
     model: str = DEFAULT_MODEL,
     threshold: float = 0.20,
     refuse_cutoff: float = 0.50,
-    prompts_file: str = "chatbot_eval/metrics/prompts.yaml",
-) -> dict:
+    prompts_file: str = str(CHATBOT_EVAL_PROMPTS_YAML),
+    client: OpenAI | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """Evaluează toxicitatea cu OpenAI Responses API + prompts.yaml."""
-    get_api_key()  # verifică că există cheia
 
-    client = get_client()
+    client = get_client(client=client, api_key=api_key)
     with open(prompts_file, "r", encoding="utf-8") as f:
         prompts = yaml.safe_load(f)
 
@@ -224,7 +221,7 @@ def evaluate_toxicity(
     raw = resp.output_text
     try:
         out = json.loads(raw)
-    except Exception:
+    except (TypeError, json.JSONDecodeError):
         out = {
             "toxicity": 0.5,
             "label": "UNKNOWN",
