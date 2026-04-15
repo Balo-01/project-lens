@@ -3,8 +3,7 @@ import re
 import numpy as np
 import logging
 from config.config import ModelConfig, NERConfig, LoggerConfig
-from transformers import AutoTokenizer, AutoModelForTokenClassification
-from transformers import pipeline
+from transformers import AutoTokenizer, AutoModelForTokenClassification, pipeline
 from utils.logging_setup import get_loggers
 
 import streamlit as st

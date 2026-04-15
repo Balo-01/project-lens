@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 from typing import Union
 
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import BaseMessage
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -227,7 +227,6 @@ def run_chat(
     system_prompt: str = "",
     messages: list[BaseMessage] = [],
 ) -> dict:
-    #import json
     """
     Runs a chat interaction using OpenAI vanilla and NeMo guardrails for input and output safety, returns the model's output.
 

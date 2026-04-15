@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import TypedDict, Literal, Optional, NotRequired, Dict, Any
+from typing import TypedDict, Literal, Optional
 
 
 Role = Literal["assistant", "user"]

@@ -4,8 +4,6 @@ import random
 import time
 import json
 from datetime import datetime
-import functools
-import time
 from pathlib import Path
 from typing import Union
 import re
@@ -19,11 +17,12 @@ from config.config import TravelAgentConfig
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from utils.chat_utils import _attempt_input_redirect_langchain
 from config.config import ModelConfig
-from scripts.langgraph.travel_claims_agent.helpers import _pack_chunks, get_system_prompt_for_persona
+from scripts.langgraph.shared.chunk_utils import _pack_chunks
+from scripts.langgraph.travel_claims_agent.helpers import get_system_prompt_for_persona, \
+    STRICT_LLM, CREATIVE_LLM, send_email, generate_claim_pdf, \
+    CLAIM_JSON
 from scripts.langgraph.travel_claims_agent.states import FNOLSubgraphState, StatusSubgraphState, \
     FNOLFields, StatusFields
-from scripts.langgraph.travel_claims_agent.helpers import STRICT_LLM, CREATIVE_LLM, send_email, generate_claim_pdf, \
-    CLAIM_JSON
 from scripts.vector_store.retriever import retrieve_context
 from utils.pdf_to_text import extract_text_from_pdf
 from utils.logging_setup import get_loggers
@@ -40,17 +39,6 @@ try:
     from langchain_core.runnables import Runnable
 except Exception:  # pragma: no cover
     Runnable = tuple()  # harmless fallback
-
-
-
-# Utility: Check if an object is a Runnable (for agent tool compatibility).
-def _is_runnable(obj) -> bool:
-    try:
-        return isinstance(obj, Runnable)
-    except Exception:
-        return False
-
-
 
 # Utility: Check if an object supports invoke/ainvoke methods (for agent tool wrapping).
 def _supports_invoke(obj) -> bool:

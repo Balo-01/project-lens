@@ -1,4 +1,3 @@
-import json
 from typing import Any
 
 from scripts.vector_store.search import DocumentSearcher
