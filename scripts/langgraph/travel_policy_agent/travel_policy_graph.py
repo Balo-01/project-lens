@@ -1,4 +1,4 @@
-"""Compatibility facade for the modularized travel policy graph.
+﻿"""Compatibility facade for the modularized travel policy graph.
 
 Implementation lives in `scripts/langgraph/travel_policy_agent/core/`.
 Public API remains `build_travel_graph()`.

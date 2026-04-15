@@ -1,4 +1,4 @@
-"""Compatibility facade for the modularized main LangGraph agent.
+﻿"""Compatibility facade for the modularized main LangGraph agent.
 
 The implementation has been split into `scripts/langgraph/main_agent_core/`.
 Public API remains unchanged: `get_agent_graph(...)`.

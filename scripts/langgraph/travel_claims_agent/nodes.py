@@ -1,4 +1,4 @@
-"""Compatibility facade for modular travel claims nodes.
+﻿"""Compatibility facade for modular travel claims nodes.
 
 Implementation has been split into `scripts/langgraph/travel_claims_agent/nodes_core/`.
 Existing imports from this module remain supported.
