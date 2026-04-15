@@ -8,13 +8,15 @@ from pathlib import Path
 import base64
 
 from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
+from config.settings import load_settings
 from config.paths import POLICY_SOURCE_PDF
 
 from scripts.backend import save_message, load_history
+from scripts.vector_store.database import Database
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.retriever import retrieve_context
-from scripts.langgraph.main_agent import get_agent_graph
+from scripts.langgraph.travel_claims_agent.helpers import configure_claims_agent
 
 from utils.persona_change_checker import check_persona_change
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
@@ -49,7 +51,14 @@ from utils.chat_utils import (
 from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 
+settings = load_settings()
+
 logger_info, logger_error = get_loggers(LoggerConfig())
+Database.configure(settings.database)
+DocumentsRepository.configure(settings.openai.api_key)
+configure_claims_agent(settings)
+
+from scripts.langgraph.main_agent import get_agent_graph
 
 
 ############################################################
@@ -98,8 +107,12 @@ if "messages_loaded" not in st.session_state:
     st.session_state.messages_loaded = True
 
 if "models" not in st.session_state:
-    init_chatbot(place="basic")
-    init_chatbot(mcnf=LowTempModelConfig(), place="low_temp")
+    init_chatbot(place="basic", api_key=settings.openai.api_key)
+    init_chatbot(
+        mcnf=LowTempModelConfig(),
+        place="low_temp",
+        api_key=settings.openai.api_key,
+    )
 
 if "ner_model" not in st.session_state:
     st.session_state.ner_model = None

@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import os
-import json
 import streamlit as st
 from logging import Logger
-from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 from typing import Optional, Union
 
@@ -23,9 +20,8 @@ from utils.prompt_utils import Persona
 
 from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
-from config.paths import ENV_FILE, POLICIES_CSV
+from config.paths import POLICIES_CSV
 import json
-load_dotenv(dotenv_path=ENV_FILE)
 
 TOOLS = [
     {
@@ -65,8 +61,6 @@ def get_policy_details(policy_id: str) -> str:
                     "claims": row["claims"]
                 })
     return json.dumps({"error": "Policy not found."})
-
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 tools = [get_policy_details]
 
@@ -148,7 +142,9 @@ def process_question(
 
 
 def init_chatbot(
-    mcnf: ModelConfig = ModelConfig, place: str = "basic"
+    mcnf: ModelConfig = ModelConfig,
+    place: str = "basic",
+    api_key: str | None = None,
 ) -> Union[BaseChatModel, OpenAI]:
     """
     Initializes and stores a chatbot model in the Streamlit session state.
@@ -163,9 +159,11 @@ def init_chatbot(
     """
     logger_info, _ = get_loggers(LoggerConfig())
     logger_info.info("Initializing chatbot with option: %s", mcnf.OPTION)
+    if not api_key:
+        raise ValueError("api_key is required for init_chatbot")
 
     if mcnf.OPTION == "VANILLA":
-        model = OpenAI(api_key=OPENAI_API_KEY)
+        model = OpenAI(api_key=api_key)
         model.temperature = mcnf.TEMPERATURE
         model.max_tokens = mcnf.MAX_TOKENS
         model.top_p = mcnf.TOP_P
@@ -175,7 +173,7 @@ def init_chatbot(
         model = init_chat_model(
             model=mcnf.MODEL,
             model_provider=mcnf.MODEL_PROVIDER,
-            api_key=OPENAI_API_KEY,
+            api_key=api_key,
             temperature=mcnf.TEMPERATURE,
             max_tokens=mcnf.MAX_TOKENS,
             top_p=mcnf.TOP_P,

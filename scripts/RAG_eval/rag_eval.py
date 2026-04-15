@@ -4,11 +4,11 @@ from pathlib import Path
 from statistics import mean
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
-from dotenv import load_dotenv
+from config.settings import AppSettings, load_settings
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]  # scripts/RAG_eval/... -> repo root
+PROJECT_ROOT = Path(__file__).resolve().parents[2] 
 if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))  # make app, config, scripts, and utils importable from any cwd
+    sys.path.insert(0, str(PROJECT_ROOT)) 
 
 from config.paths import ENV_FILE
 
@@ -22,6 +22,8 @@ from deepeval.metrics import (
 )
 
 from app import PERSONA_CONFIG
+from scripts.vector_store.database import Database
+from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.retriever import retrieve_context
 from utils.chat_utils import process_question, init_chatbot
 from utils.prompt_builder import build_prompt
@@ -265,7 +267,7 @@ def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str)
 
 
 # ================== 6) MAIN ==========================
-def main(data_path: str, persona: Persona):
+def main(data_path: str, persona: Persona, settings: AppSettings):
     """
     Orchestrates the evaluation pipeline:
     - Loads test questions from the given file path
@@ -274,15 +276,19 @@ def main(data_path: str, persona: Persona):
     - Aggregates results
     - Saves output to JSON
     """
-    load_dotenv(dotenv_path=ENV_FILE)
+    Database.configure(settings.database)
+    DocumentsRepository.configure(settings.openai.api_key)
 
     # Load dataset from provided path
     questions = load_questions_jsonl(data_path)
 
     # Initialize chatbot models
     models = {
-        "basic": init_chatbot(),
-        "low_temp": init_chatbot(place="low_temp")
+        "basic": init_chatbot(api_key=settings.openai.api_key),
+        "low_temp": init_chatbot(
+            place="low_temp",
+            api_key=settings.openai.api_key,
+        )
     }
 
     # Run evaluation for all cases
@@ -324,4 +330,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     persona_enum = getattr(Persona, args.persona.upper())
-    main(data_path=args.data_path, persona=persona_enum)
+    main(data_path=args.data_path, persona=persona_enum, settings=load_settings())

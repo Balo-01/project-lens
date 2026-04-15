@@ -1,24 +1,18 @@
 from __future__ import annotations
 
-import os
 import json
 from logging import Logger
 from typing import  Tuple, Any, Optional, Set
 
-from dotenv import load_dotenv
 from nemoguardrails import RailsConfig, LLMRails
 
 from config.config import ModelConfig
-from config.paths import ENV_FILE, CONFIG_GUARDRAILS_DIR
+from config.paths import CONFIG_GUARDRAILS_DIR
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 
-load_dotenv(dotenv_path=ENV_FILE)
-
 _NEMO = LLMRails(RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR)))
 logger_info, logger_error = get_loggers(LoggerConfig())
-
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 logger_info.info("Initialised _NEMO")
 

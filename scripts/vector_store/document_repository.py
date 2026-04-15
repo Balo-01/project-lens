@@ -1,7 +1,4 @@
-import os
 from openai import OpenAI
-from dotenv import load_dotenv
-from config.paths import ENV_FILE
 from sqlalchemy.exc import SQLAlchemyError
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
@@ -12,15 +9,22 @@ import openai
 
 
 class DocumentsRepository:
-    def __init__(self) -> None:
+    _api_key: str | None = None
+
+    @classmethod
+    def configure(cls, api_key: str) -> None:
+        cls._api_key = api_key
+
+    def __init__(self):
         """
         Initialize the DocumentsRepository with a database session, loggers, and OpenAI client.
         """
+        if self._api_key is None:
+            raise ValueError("DocumentsRepository must be configured with an api_key before use")
+
         self._session = Database.get_session()
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
-
-        load_dotenv(dotenv_path=ENV_FILE)
-        self._client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        self._client = OpenAI(api_key=self._api_key)
 
     def add_document(self, doc: DocumentModel) -> int | None:
         """

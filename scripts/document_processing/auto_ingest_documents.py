@@ -5,7 +5,10 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))  # make config, scripts, and utils importable from any cwd
     
 from scripts.vector_store.document_repository import DocumentsRepository
+from scripts.vector_store.database import Database
+from config.settings import AppSettings, load_settings
 from config.config import LoggerConfig
+from pathlib import Path
 
 from config.paths import DOCUMENTS_DIR
 from scripts.document_processing.embedding_documents import (
@@ -64,9 +67,10 @@ def ingest_new_files_from_folder(
         process_and_store_file(file_path)
 
 
-if __name__ == "__main__":
+def main(settings: AppSettings, folder_path: Path = DOCUMENTS_DIR) -> None:
+    Database.configure(settings.database)
+    DocumentsRepository.configure(settings.openai.api_key)
     repo = DocumentsRepository()
-    folder_path = DOCUMENTS_DIR
 
     files_from_db = get_all_files_from_db(repo)
     logger_info.info(f"Files in DB: {files_from_db}")
@@ -76,3 +80,7 @@ if __name__ == "__main__":
 
     remove_deleted_files_from_db(repo, files_from_db, files_from_folder)
     ingest_new_files_from_folder(files_from_db, files_from_folder, folder_path)
+
+
+if __name__ == "__main__":
+    main(settings=load_settings())
