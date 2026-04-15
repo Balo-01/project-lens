@@ -6,7 +6,7 @@ from config.config import LoggerConfig
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
 from services.llm_service import llm_service
-
+import openai
 class DocumentsRepository:
     def __init__(self) -> None:
         """
