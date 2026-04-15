@@ -20,8 +20,11 @@ from utils.logging_setup import get_loggers
 import openai
 
 embedding_model = EmbeddingConfig.MODEL
-repo = DocumentsRepository()
 logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+def _get_repo() -> DocumentsRepository:
+    return DocumentsRepository()
 
 
 def load_documents(input_path) -> List[Document]:
@@ -135,6 +138,7 @@ def add_chunks_into_db(chunks) -> None:
                 content=content,
                 metadata=metadata
             )
+            repo = _get_repo()
             doc_id = repo.add_document(doc_model)
             if doc_id is None:
                 raise RuntimeError(

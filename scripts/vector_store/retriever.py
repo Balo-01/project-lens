@@ -394,11 +394,6 @@ def retrieve_context(user_input: str, deps: RetrievalDeps, top_k: int = 5) -> li
         logger_info.info(f"[retrieve_context] Returning {len(results)} final results.")
         return results
 
-<<<<<<< HEAD
-    except Exception as e:
-        logger_error.error(f"[retriever] Exception: {e}", exc_info=True)
-        return []
-=======
     except (openai.RateLimitError, openai.APIConnectionError) as e:
         logger_error.error(
             f"[retriever] Transient OpenAI error while retrieving context: {e}",
@@ -426,4 +421,3 @@ def retrieve_context(user_input: str, deps: RetrievalDeps, top_k: int = 5) -> li
     except (AttributeError, RuntimeError, TypeError, ValueError, ValidationError) as e:
         logger_error.error(f"[retriever] Retrieval pipeline error: {e}", exc_info=True)
         return []
->>>>>>> origin/main
