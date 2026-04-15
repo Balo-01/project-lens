@@ -1,5 +1,3 @@
-from openai import OpenAI
-import os
 import sys
 from pathlib import Path
 
