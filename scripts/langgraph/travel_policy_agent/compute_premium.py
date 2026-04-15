@@ -2,6 +2,11 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 from datetime import date
 
+from config.config import LoggerConfig
+from utils.logging_setup import get_loggers
+
+info_logger, _ = get_loggers(LoggerConfig())
+
 def _age_factor(age: int) -> float:
     """
     Returns the age factor used in premium calculation based on traveller's age.
@@ -12,7 +17,7 @@ def _age_factor(age: int) -> float:
     if 70 <= age <= 79: return 1.8
     return 2.4 
 
-def _region_daily(region: str) -> float:
+def _region_daily(region: str) -> Optional[float]:
     """
     Returns the daily base rate for the specified travel region.
     """
@@ -46,7 +51,7 @@ def _days_inclusive(start_iso: str, end_iso: str) -> Optional[int]:
         if delta < 1:
             return None
         return min(delta, 90) 
-    except Exception:
+    except (TypeError, ValueError):
         return None
 
 def _addons_total(extreme: bool, cancellation: bool, baggage: bool) -> float:
@@ -144,9 +149,9 @@ def compute_premium(data: Dict[str, Any]) -> Dict[str, Any]:
     Args:
         data: Dictionary containing policy details and user selections.
     Returns:
-        float: The calculated premium amount.
+        Dict[str, Any]: The result containing the status and, if successful, the calculated premium.
     """
-    print("compute_premium called with data:", data)
+    info_logger.info(f"compute_premium called with data: {data}")
     trip_type = data.get("trip_type")
     region = data.get("destination_region")
     ages: List[int] = data.get("traveller_ages") or []

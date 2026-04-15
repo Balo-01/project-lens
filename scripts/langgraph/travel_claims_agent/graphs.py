@@ -22,7 +22,6 @@ memory = MemorySaver()
 
 # Accept retrieval dependencies from the caller (UI layer) instead of relying
 # on global/session state. This keeps the graph backend-agnostic.
-
 def build_claims_graph(retrieval_deps):
 
     fnol_builder = StateGraph(FNOLSubgraphState)
@@ -53,7 +52,6 @@ def build_claims_graph(retrieval_deps):
         retry_router,
         {"ask_user": "ask_user", "continue": "analyze_clarification_agent"},
     )
-
     fnol_builder.add_conditional_edges(
         "analyze_clarification_agent",
         clarify_router,
@@ -76,7 +74,7 @@ def build_claims_graph(retrieval_deps):
         {
             "escalate_to_human": "escalate_to_human",
             "create_claim_node": "create_claim_node",
-            "ask_user": "ask_user"
+            "ask_user": "ask_user",
         }
     )
     fnol_builder.add_edge("create_claim_node", "summarize_fnol_agent")
@@ -139,7 +137,7 @@ def build_claims_graph(retrieval_deps):
         {
             "escalate_to_human": "escalate_to_human",
             "summarize_status_agent": "summarize_status_agent",
-            "ask_user": "ask_user" # low-confidence fallback
+            "ask_user": "ask_user",  # low-confidence fallback
         }
     )
     status_builder.add_edge("summarize_status_agent", END)
@@ -154,7 +152,6 @@ def build_claims_graph(retrieval_deps):
         - check claim status (Status flow)
         - or something else (fallback)
         """
-        # Get the last human message
         last_human = None
         for msg in reversed(state.get("messages")):
             if isinstance(msg, HumanMessage):
@@ -163,7 +160,6 @@ def build_claims_graph(retrieval_deps):
 
         user = last_human.content.strip() if last_human else ""
 
-        # Build intent classification prompt
         prompt = PromptTemplate.from_template("""
         You are ProjectLens, an insurance assistant.
         The user may want to:
@@ -210,13 +206,10 @@ def build_claims_graph(retrieval_deps):
             }
 
     main_builder = StateGraph(RouterState)
-
     main_builder.add_node("route_intent_agent", route_intent_agent)
-
     main_builder.add_edge(START, "route_intent_agent")
 
     claims_graph = main_builder.compile(checkpointer=memory)
-    # Wrap the compiled claims graph with logging for all agent-tool calls (traceability/debugging)
     claims_graph = wrap_claims_tool(claims_graph, "travel_claims_graph", tag="agent-tool")
 
     return claims_graph

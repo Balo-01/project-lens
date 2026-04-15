@@ -30,17 +30,17 @@ trace_lock = threading.Lock()
 logging_info, logging_error = get_loggers(LoggerConfig())
 
 
-def _write_log(record: dict):
+def _write_log(record: dict) -> None:
     with lock:
         with open(LOG_FILE, "a") as f:
             f.write(json.dumps(record) + "\n")
 
 
-def on_request_start(request):
+def on_request_start(request) -> None:
     request.extensions["start_time"] = time.perf_counter()
 
 
-def on_request_end(response):
+def on_request_end(response) -> None:
     start = response.request.extensions.get("start_time", None)
     duration = time.perf_counter() - start if start else 0.0
     record = {
@@ -58,7 +58,7 @@ def on_request_end(response):
     _write_log(record)
 
 
-def on_request_error(request, exception):
+def on_request_error(request, exception) -> None:
     record = {
         "call_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
         "method": request.method,
@@ -72,7 +72,7 @@ def on_request_error(request, exception):
             trace_dict[st.session_state.session_id][-1]["api_calls"].append(record)
     _write_log(record)
 
-def on_new_message(message, persona, mode):
+def on_new_message(message, persona, mode) -> None:
     record = {
         "message_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
         "persona": persona,
@@ -85,12 +85,12 @@ def on_new_message(message, persona, mode):
         logging_info.info(f"[TRACE DICT]: {json.dumps(trace_dict)}")
     _write_log(record)
 
-def on_new_conversation(conversation_id):
+def on_new_conversation(conversation_id) -> None:
     with trace_lock:
         if conversation_id not in trace_dict:
             trace_dict[conversation_id] = []
 
-def instrument_openai_client():
+def instrument_openai_client() -> None:
     global _client_instrumented
 
     if _client_instrumented:
@@ -108,7 +108,7 @@ def instrument_openai_client():
 
     original_init = openai.OpenAI.__init__
 
-    def patched_init(self, *args, **kwargs):
+    def patched_init(self, *args, **kwargs) -> None:
         kwargs['http_client'] = instrumented_client
         original_init(self, *args, **kwargs)
 
