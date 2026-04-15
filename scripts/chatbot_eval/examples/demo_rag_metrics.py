@@ -1,12 +1,7 @@
 import yaml
 from openai import OpenAI
-from config.settings import load_settings
-import os
 import sys
 from pathlib import Path
-
-import yaml
-from openai import OpenAI
 
 from config.paths import CHATBOT_EVAL_CASES_YAML, CHATBOT_EVAL_PROMPTS_YAML
 from config.settings import load_settings
