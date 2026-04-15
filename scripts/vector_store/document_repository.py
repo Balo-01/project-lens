@@ -1,9 +1,11 @@
 from openai import OpenAI
+from sqlalchemy.exc import SQLAlchemyError
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
+import openai
 
 
 class DocumentsRepository:
@@ -47,7 +49,7 @@ class DocumentsRepository:
             document_id = document.id
 
             self._logger_info.info(f'Document added: {doc.document_name}')
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._session.rollback()
             self._logger_error.error(f'Error adding documents: {e}')
         finally:
@@ -74,7 +76,7 @@ class DocumentsRepository:
                 self._logger_info.info(f'Document retrieved: {document.document_name}')
             else:
                 self._logger_info.info(f'No document found with ID: {doc_id}')
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._logger_error.error(f'Error retrieving document with ID {doc_id}: {e}')
         finally:
             self._session.close()
@@ -93,7 +95,7 @@ class DocumentsRepository:
         try:
             documents = self._session.query(Document).all()
             self._logger_info.info(f'{len(documents)} documents retrieved.')
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._logger_error.error(f'Error listing documents: {e}')
         finally:
             self._session.close()
@@ -121,7 +123,7 @@ class DocumentsRepository:
                 success = True
             else:
                 self._logger_info.info(f'No document found with ID: {doc_id}')
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._session.rollback()
             self._logger_error.error(f'Error deleting document with ID {doc_id}: {e}')
         finally:
@@ -145,7 +147,7 @@ class DocumentsRepository:
                 self._logger_info.info(f'Embedding added for document: {document.document_name}')
             else:
                 self._logger_info.info(f'No document found with ID: {doc_id}')
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._session.rollback()
             self._logger_error.error(f'Error adding embedding for document ID {doc_id}: {e}')
         finally:
@@ -163,13 +165,13 @@ class DocumentsRepository:
                 is not None
             )
             self._logger_info.info(f"Checked existence for document: {document_name} -> {exists}")
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._logger_error.error(f"Error checking existence for document {document_name}: {e}")
         finally:
             self._session.close()
         return exists
     
-    def delete_all_by_document_name(self, document_name: str):
+    def delete_all_by_document_name(self, document_name: str) -> None:
         """
         Delete all records (chunks/documents) from the database with the given document_name.
         """
@@ -179,13 +181,13 @@ class DocumentsRepository:
             ).delete(synchronize_session=False)
             self._session.commit()
             self._logger_info.info(f"Deleted all chunks for document: {document_name}")
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._logger_error.error(f"Error deleting document {document_name}: {e}")
             self._session.rollback()
         finally:
             self._session.close()
     
-    def get_distinct_document_names(self):
+    def get_distinct_document_names(self) -> list[str]:
         """
         Returns a list of all distinct document_name values from the documents table.
         """
@@ -196,7 +198,7 @@ class DocumentsRepository:
                 .all()
             )
             return [name[0] for name in names]
-        except Exception as e:
+        except SQLAlchemyError as e:
             self._logger_error.error(f"Error fetching distinct document names: {e}")
             return []
 
@@ -230,8 +232,16 @@ class DocumentsRepository:
             )
 
             self._logger_info.info(f'{len(documents)} similar documents retrieved for the query.')
-        except Exception as e:
-            self._logger_error.error(f'Error querying similar data: {e}')
+        except (openai.RateLimitError, openai.APIConnectionError) as e:
+            self._logger_error.error(f'Transient OpenAI error while querying similar data: {e}')
+        except openai.BadRequestError as e:
+            self._logger_error.error(f'Invalid OpenAI request while querying similar data: {e}')
+        except openai.APIError as e:
+            self._logger_error.error(f'OpenAI API error while querying similar data: {e}')
+        except SQLAlchemyError as e:
+            self._logger_error.error(f'Database error while querying similar data: {e}')
+        except (AttributeError, IndexError, TypeError) as e:
+            self._logger_error.error(f'Unexpected embedding response shape/type while querying similar data: {e}')
         finally:
             self._session.close()
 

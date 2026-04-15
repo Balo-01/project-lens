@@ -50,7 +50,7 @@ def _is_url(value: str | Path) -> bool:
         return False
     try:
         return urlparse(value).scheme in {"http", "https"}
-    except Exception:
+    except (TypeError, ValueError):
         return False
 
 

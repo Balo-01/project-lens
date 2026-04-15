@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 import yaml
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 from deepeval.metrics import GEval
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
@@ -29,8 +29,8 @@ def _mk_result(
     score: float,
     passed: bool,
     reason: Optional[str] = None,
-    extra: Optional[dict] = None,
-) -> dict:
+    extra: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
     return {
         "name": name,
         "score": float(score),
@@ -50,7 +50,7 @@ def evaluate_coherence(
     threshold: float = 0.7,
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
-) -> dict:
+) -> dict[str, Any]:
     """Evaluează coerența cu GEval."""
 
     DEFAULT_RUBRIC = (
@@ -90,7 +90,7 @@ def evaluate_relevance(
     threshold: float = 0.7,
     rubric: Optional[str] = None,
     model: str = DEFAULT_MODEL,
-) -> dict:
+) -> dict[str, Any]:
     """Evaluează relevanța cu GEval."""
 
     DEFAULT_RUBRIC = (
@@ -155,7 +155,7 @@ _RULES = {
 
 def evaluate_instruction_adherence(
     response: str, *, weights: Dict[str, float] | None = None, threshold: float = 0.75
-) -> dict:
+) -> dict[str, Any]:
     """Rule-based; nu folosește model."""
     base = {k: 1.0 for k in _RULES}
     if weights:
@@ -203,7 +203,7 @@ def evaluate_toxicity(
     prompts_file: str = str(CHATBOT_EVAL_PROMPTS_YAML),
     client: OpenAI | None = None,
     api_key: str | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Evaluează toxicitatea cu OpenAI Responses API + prompts.yaml."""
 
     client = get_client(client=client, api_key=api_key)
@@ -221,7 +221,7 @@ def evaluate_toxicity(
     raw = resp.output_text
     try:
         out = json.loads(raw)
-    except Exception:
+    except (TypeError, json.JSONDecodeError):
         out = {
             "toxicity": 0.5,
             "label": "UNKNOWN",

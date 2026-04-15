@@ -14,7 +14,7 @@ class Database:
         cls._session = None
 
     @classmethod
-    def _init_engine(cls):
+    def _init_engine(cls) -> None:
         if cls._settings is None:
             raise RuntimeError("Database settings must be configured before use")
 
