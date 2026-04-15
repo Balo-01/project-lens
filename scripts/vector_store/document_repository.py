@@ -1,4 +1,3 @@
-from config.paths import ENV_FILE
 from sqlalchemy.exc import SQLAlchemyError
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
