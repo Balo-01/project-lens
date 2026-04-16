@@ -246,7 +246,10 @@ def mode_change_callback() -> None:
     ) and not st.session_state.rag_ready:
 
         st.session_state.rag_repo = DocumentsRepository()
-        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
+        st.session_state.searcher = DocumentSearcher(
+            st.session_state.rag_repo,
+            settings.openai.api_key,
+        )
 
         if st.session_state.ner_model is None:
             st.session_state.ner_model = EntityProcessor()

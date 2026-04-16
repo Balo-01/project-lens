@@ -89,6 +89,9 @@ def main():
             )
             session.add(doc)
         session.commit()
+    except Exception:
+        session.rollback()
+        raise
     finally:
         session.close()
     print("Documents added.")

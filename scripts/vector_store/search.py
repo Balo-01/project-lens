@@ -18,7 +18,7 @@ class DocumentSearcher:
     semantic similarity.
     """
 
-    def __init__(self, repository: DocumentsRepository):
+    def __init__(self, repository: DocumentsRepository, api_key: str):
         """
         Args:
             repository (DocumentsRepository):
@@ -28,6 +28,7 @@ class DocumentSearcher:
         error logger.
         """
         self.repository = repository
+        self.api_key = api_key
         self.logger_error = logging.getLogger(LoggerConfig.LOG_NAME_ERROR)
 
     def search_exact(self, query: str, max_results: int) -> list:
@@ -112,7 +113,7 @@ class DocumentSearcher:
         Logs any errors encountered during execution.
         """
         try:
-            query_embedding = np.array(get_embedding(query))
+            query_embedding = np.array(get_embedding(query, self.api_key))
 
             all_chunks = self.repository.list_documents()
             results = []

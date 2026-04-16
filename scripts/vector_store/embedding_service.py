@@ -1,12 +1,9 @@
-import os
-from dotenv import load_dotenv
 from openai import OpenAI
 from config.config import EmbeddingConfig
 
 
-def get_embedding(text: str) -> list[float]:
-    load_dotenv()
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+def get_embedding(text: str, api_key: str) -> list[float]:
+    client = OpenAI(api_key=api_key)
     response = client.embeddings.create(
         input=text,
         model=EmbeddingConfig.MODEL
