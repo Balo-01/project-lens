@@ -1,0 +1,400 @@
+{
+  "manifest_version": 4,
+  "generated_at": "2026-04-01T16:54:04+00:00",
+  "updated_at": "2026-04-01T19:32:19+00:00",
+  "collection_title": "ProjectLens evaluation-framework docs bundle",
+  "collection_type": "summary-navigation-bundle",
+  "bundle_dir": ".github/docs/evaluation-framework",
+  "summary_dir": ".github/docs/evaluation-framework",
+  "index_file": "000-UPLOAD-INDEX.md",
+  "manifest_file": "bundle_manifest.json",
+  "source_pdf_dir": null,
+  "source_markdown_dir": null,
+  "source_manifest_file": null,
+  "source_page_references": {
+    "status": "complete",
+    "all_bundle_files_covered": true,
+    "bundle_files_covered": 33,
+    "bundle_file_count": 33,
+    "section_heading": "## Source pages",
+    "link_format": "live-confluence-markdown",
+    "repo_source_of_truth_dirs": [],
+    "repo_source_manifest": null,
+    "source_of_truth": "live-confluence-pages-via-source-pages-sections-or-documented-page-ids"
+  },
+  "live_confluence_verification": {
+    "status": "source-pages-documented",
+    "verified_against": "bundle-source-page-links-and-documented-page-ids",
+    "all_bundle_files_have_live_source_pages": true,
+    "bundle_files_covered": 33,
+    "page_id_lookup_supported": true,
+    "note": "Use the live Confluence URL in each bundle file's `## Source pages` section, or look up the page directly by the documented page ID if needed."
+  },
+  "summary_file_count": 35,
+  "summary_markdown_file_count": 34,
+  "bundle_file_count": 33,
+  "metadata_file_count": 2,
+  "source_pdf_file_count": 0,
+  "source_markdown_file_count": 0,
+  "source_manifest_page_count": 0,
+  "notes": [
+    "This directory is a summary-navigation layer over live Confluence source pages documented in each bundle file's `## Source pages` section.",
+    "The numbered bundle files are curated summaries, not raw Confluence export bundles, stitched upload artifacts, or checked-in PDF captures.",
+    "The legacy filename 000-UPLOAD-INDEX.md is retained for compatibility, but the file now serves as the human-readable index for the evaluation-framework bundle.",
+    "When a summary references a numbered basename, treat it as a stable bundle identifier only; use the live Confluence URL or documented page ID in `## Source pages` as the source of truth.",
+    "All 33 numbered bundle files include explicit referenced Confluence pages in their `## Source pages` sections, linked to live Confluence markdown URLs.",
+    "This bundle stays inside .github as a staged source-navigation surface; it is not the app-ingested documents/ corpus.",
+    "This normalized bundle does not ship separate .github/docs/pdf/ or .github/docs/markdown/ compatibility mirrors."
+  ],
+  "bundle_families": [
+    {
+      "id": "development",
+      "title": "Development and implementation",
+      "sequence_range": "01-10",
+      "file_count": 10,
+      "description": "Product, prompting, guardrails, orchestration, retrieval, agent/data, and platform-hardening summaries.",
+      "files": [
+        "01-root-landing.md",
+        "02-dev-overview-workflow.md",
+        "03-chat-experience-memory-session-state.md",
+        "04-prompting-personas-insurance-knowledge.md",
+        "05-guardrails-domain-control.md",
+        "06-model-stack-orchestration.md",
+        "07-rag-retrieval-implementation.md",
+        "08-evaluation-instrumentation-performance.md",
+        "09-data-classifier-agent-implementation.md",
+        "10-platform-refactoring-document-processing.md"
+      ]
+    },
+    {
+      "id": "evaluation",
+      "title": "Evaluation and release readiness",
+      "sequence_range": "11-19",
+      "file_count": 9,
+      "description": "Governance, module QA packs, golden sets, automation, strategy, and go/no-go summaries.",
+      "files": [
+        "11-evaluation-governance-and-benchmarks.md",
+        "12-chatbot-evaluation-pack.md",
+        "13-rag-evaluation-pack.md",
+        "14-classifier-evaluation-pack.md",
+        "15-ai-agents-evaluation-pack.md",
+        "16-full-project-go-no-go.md",
+        "17-golden-sets.md",
+        "18-automation-metrics-and-methodology.md",
+        "19-evaluation-strategy-and-plans.md"
+      ]
+    },
+    {
+      "id": "learning-workshops",
+      "title": "Learning materials and workshop content",
+      "sequence_range": "20-31",
+      "file_count": 12,
+      "description": "Learning-path summaries plus presentation and workshop materials for chatbot, RAG, classifier, agent, and end-to-end QA practice.",
+      "files": [
+        "20-learning-materials-foundations.md",
+        "21-learning-materials-advanced.md",
+        "22-presentations-overview-session-00-01.md",
+        "23-session-02-robustness-workshop.md",
+        "24-session-03-chatbot-qa-workshop.md",
+        "25-session-04-adversarial-workshop.md",
+        "26-session-05-rag-retrieval-workshop.md",
+        "27-session-06-faithfulness-grounding-workshop.md",
+        "28-session-07-classifier-workshop.md",
+        "29-session-08-bias-calibration-workshop.md",
+        "30-session-09-agent-testing-workshop.md",
+        "31-session-10-system-qa-workshop.md"
+      ]
+    },
+    {
+      "id": "project-framework",
+      "title": "Project framing and standalone references",
+      "sequence_range": "32-33",
+      "file_count": 2,
+      "description": "Program framing, team/scope context, and the standalone evaluation framework summary.",
+      "files": [
+        "32-project-scope-and-team.md",
+        "33-evaluation-framework-standalone.md"
+      ]
+    }
+  ],
+  "metadata_files": [
+    {
+      "file": "000-UPLOAD-INDEX.md",
+      "title": "ProjectLens evaluation-framework bundle index",
+      "role": "human-readable directory index",
+      "legacy_filename": true
+    },
+    {
+      "file": "bundle_manifest.json",
+      "title": "ProjectLens evaluation-framework bundle manifest",
+      "role": "machine-readable directory metadata",
+      "legacy_filename": false
+    }
+  ],
+  "bundles": [
+    {
+      "sequence": 1,
+      "file": "01-root-landing.md",
+      "title": "ProjectLens AI Development and Evaluation Overview",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Top-level landing page for the ProjectLens AI development and evaluation source material."
+    },
+    {
+      "sequence": 2,
+      "file": "02-dev-overview-workflow.md",
+      "title": "AI Development Workflow and Delivery Criteria",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "High-level development plan plus workflow and delivery expectations."
+    },
+    {
+      "sequence": 3,
+      "file": "03-chat-experience-memory-session-state.md",
+      "title": "Chat Experience, Session Memory, and Conversation State",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Implementation work around the Streamlit chat UX, history, state, and token/cost visibility."
+    },
+    {
+      "sequence": 4,
+      "file": "04-prompting-personas-insurance-knowledge.md",
+      "title": "Prompting, Personas, and Insurance Knowledge",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Persona behavior, product knowledge, insurance guidance, and prompt-facing content decisions."
+    },
+    {
+      "sequence": 5,
+      "file": "05-guardrails-domain-control.md",
+      "title": "Guardrails and Insurance Domain Control",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Domain restriction, guardrails implementation, and safety-oriented filtering work."
+    },
+    {
+      "sequence": 6,
+      "file": "06-model-stack-orchestration.md",
+      "title": "Model Stack and Orchestration",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Core model integration choices including OpenAI calls, LangChain, and LangGraph agents."
+    },
+    {
+      "sequence": 7,
+      "file": "07-rag-retrieval-implementation.md",
+      "title": "RAG Retrieval and Knowledge Ingestion",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Vector DB setup, ingestion, retrieval, ranking, and RAG mode implementation."
+    },
+    {
+      "sequence": 8,
+      "file": "08-evaluation-instrumentation-performance.md",
+      "title": "Evaluation, Instrumentation, and Performance Analysis",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Evaluation metrics, performance profiling, and latency or token-estimation work."
+    },
+    {
+      "sequence": 9,
+      "file": "09-data-classifier-agent-implementation.md",
+      "title": "Data, Classifier, and Agent Implementation",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Classifier datasets, training, and travel-policy or travel-claims agent work."
+    },
+    {
+      "sequence": 10,
+      "file": "10-platform-refactoring-document-processing.md",
+      "title": "Platform Hardening: Containerization, Refactoring, and Document Processing",
+      "family": "development",
+      "family_title": "Development and implementation",
+      "short_description": "Containerization, refactoring, and document extraction or preprocessing work."
+    },
+    {
+      "sequence": 11,
+      "file": "11-evaluation-governance-and-benchmarks.md",
+      "title": "Evaluation governance and module benchmarks",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "The main evaluation plan, release gates, module checklists, and go/no-go benchmark definitions."
+    },
+    {
+      "sequence": 12,
+      "file": "12-chatbot-evaluation-pack.md",
+      "title": "Chatbot evaluation pack",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "Chatbot evaluation methodology, artifacts, metrics, and prompt influence notes."
+    },
+    {
+      "sequence": 13,
+      "file": "13-rag-evaluation-pack.md",
+      "title": "RAG evaluation pack",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "RAG evaluation methodology, artifacts, metrics, and prompt influence notes."
+    },
+    {
+      "sequence": 14,
+      "file": "14-classifier-evaluation-pack.md",
+      "title": "Classifier evaluation pack",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "Classifier evaluation methodology, artifacts, metrics, and prompt influence notes."
+    },
+    {
+      "sequence": 15,
+      "file": "15-ai-agents-evaluation-pack.md",
+      "title": "AI agents evaluation pack",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "AI-agent evaluation methodology, artifacts, metrics, and prompt influence notes."
+    },
+    {
+      "sequence": 16,
+      "file": "16-full-project-go-no-go.md",
+      "title": "Full-project go / no-go",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "System-level benchmark, whole-project metrics, and go/no-go framing."
+    },
+    {
+      "sequence": 17,
+      "file": "17-golden-sets.md",
+      "title": "Golden sets",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "Golden-set overview plus module-specific golden-set pages."
+    },
+    {
+      "sequence": 18,
+      "file": "18-automation-metrics-and-methodology.md",
+      "title": "Automation metrics and methodology",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "Automation-oriented evaluation metrics and the testing-methodology page grouped together."
+    },
+    {
+      "sequence": 19,
+      "file": "19-evaluation-strategy-and-plans.md",
+      "title": "Evaluation strategy and plans",
+      "family": "evaluation",
+      "family_title": "Evaluation and release readiness",
+      "short_description": "Standalone evaluation strategy and planning pages outside the main evaluation-plan subtree."
+    },
+    {
+      "sequence": 20,
+      "file": "20-learning-materials-foundations.md",
+      "title": "Learning materials: foundations",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Learning-material overview and the foundation modules for testing mindset, robustness, and chatbot QA."
+    },
+    {
+      "sequence": 21,
+      "file": "21-learning-materials-advanced.md",
+      "title": "Learning materials: advanced modules",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Advanced learning modules for RAG, classifiers, and agent testing."
+    },
+    {
+      "sequence": 22,
+      "file": "22-presentations-overview-session-00-01.md",
+      "title": "Presentations: overview, Session 00, and Session 1",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Presentation structure plus the initial presentation materials and first session."
+    },
+    {
+      "sequence": 23,
+      "file": "23-session-02-robustness-workshop.md",
+      "title": "Presentations: Session 2 robustness workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 2 materials plus related prompts, outcome, and matrices."
+    },
+    {
+      "sequence": 24,
+      "file": "24-session-03-chatbot-qa-workshop.md",
+      "title": "Presentations: Session 3 chatbot QA workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 3 materials and its outcome page."
+    },
+    {
+      "sequence": 25,
+      "file": "25-session-04-adversarial-workshop.md",
+      "title": "Presentations: Session 4 adversarial workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 4 presentation material focused on adversarial and jailbreak testing."
+    },
+    {
+      "sequence": 26,
+      "file": "26-session-05-rag-retrieval-workshop.md",
+      "title": "Presentations: Session 5 RAG retrieval workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 5 presentation material and related prompts/matrices."
+    },
+    {
+      "sequence": 27,
+      "file": "27-session-06-faithfulness-grounding-workshop.md",
+      "title": "Session 6: Faithfulness and Grounding Workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 6 presentation material focused on RAG grounding and faithfulness."
+    },
+    {
+      "sequence": 28,
+      "file": "28-session-07-classifier-workshop.md",
+      "title": "Session 7: Classifier Basics, Edge Cases, and Data QA Workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 7 classifier basics, edge cases, and data-QA presentation material."
+    },
+    {
+      "sequence": 29,
+      "file": "29-session-08-bias-calibration-workshop.md",
+      "title": "Session 8: Bias, Calibration, and Data Risks Workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 8 classifier bias, calibration, and data-risk presentation material."
+    },
+    {
+      "sequence": 30,
+      "file": "30-session-09-agent-testing-workshop.md",
+      "title": "Session 9: Agent Testing Workshop",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 9 presentation material focused on agent task success, safety, and resilience."
+    },
+    {
+      "sequence": 31,
+      "file": "31-session-10-system-qa-workshop.md",
+      "title": "Session 10: End-to-End System QA and Living QA Strategy",
+      "family": "learning-workshops",
+      "family_title": "Learning materials and workshop content",
+      "short_description": "Session 10 presentation material focused on end-to-end system QA and living QA strategy."
+    },
+    {
+      "sequence": 32,
+      "file": "32-project-scope-and-team.md",
+      "title": "Project scope and team",
+      "family": "project-framework",
+      "family_title": "Project framing and standalone references",
+      "short_description": "Project overview material covering scope and team composition."
+    },
+    {
+      "sequence": 33,
+      "file": "33-evaluation-framework-standalone.md",
+      "title": "The Evaluation Framework",
+      "family": "project-framework",
+      "family_title": "Project framing and standalone references",
+      "short_description": "Standalone evaluation-framework page kept as its own summary artifact."
+    }
+  ]
+}

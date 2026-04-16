@@ -1,0 +1,23 @@
+name: Repo-guides drift
+description: Report documentation or instruction drift between `.github/repo-guides/` and the real repo.
+title: "[Docs Drift]: "
+body:
+  - type: textarea
+    id: drift
+    attributes:
+      label: What is out of date?
+      description: Point to the guide, instruction, or prompt that drifted.
+    validations:
+      required: true
+  - type: textarea
+    id: source_of_truth
+    attributes:
+      label: What should it say instead?
+      description: Reference the real file path, command, or workflow that proves the correct behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: fallout
+    attributes:
+      label: Who or what is affected?
+      description: Note whether the drift affects contributors, evaluation work, automation, or assistant behavior.

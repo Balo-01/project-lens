@@ -1,0 +1,37 @@
+name: Unit Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  usage-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install minimal test dependencies
+        run: python -m pip install --upgrade pip pytest tiktoken pydantic pyyaml
+
+      - name: Run usage unit tests
+        run: |
+          mkdir -p test-results
+          PYTHONPATH=. pytest utils/usage/tests utils/copilot_sdk/tests -q --junitxml=test-results/usage-unit-tests.xml
+
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usage-unit-tests
+          path: test-results/usage-unit-tests.xml
