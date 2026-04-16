@@ -2,13 +2,13 @@ from scripts.vector_store.document_repository import DocumentsRepository
 import re
 import numpy as np
 import logging
-from config.config import ModelConfig, NERConfig, LoggerConfig
+from config.config import NERConfig, LoggerConfig
 from transformers import AutoTokenizer, AutoModelForTokenClassification
 from transformers import pipeline
 from scripts.vector_store.embedding_service import get_embedding
 from utils.logging_setup import get_loggers
+from services.llm_service import llm_service
 
-import streamlit as st
 import openai
 
 
@@ -18,7 +18,7 @@ class DocumentSearcher:
     semantic similarity.
     """
 
-    def __init__(self, repository: DocumentsRepository, api_key: str):
+    def __init__(self, repository: DocumentsRepository):
         """
         Args:
             repository (DocumentsRepository):
@@ -28,7 +28,6 @@ class DocumentSearcher:
         error logger.
         """
         self.repository = repository
-        self.api_key = api_key
         self.logger_error = logging.getLogger(LoggerConfig.LOG_NAME_ERROR)
 
     def search_exact(self, query: str, max_results: int) -> list:
@@ -113,7 +112,7 @@ class DocumentSearcher:
         Logs any errors encountered during execution.
         """
         try:
-            query_embedding = np.array(get_embedding(query, self.api_key))
+            query_embedding = np.array(llm_service.embed_text(query))
 
             all_chunks = self.repository.list_documents()
             results = []
@@ -142,9 +141,7 @@ class DocumentSearcher:
             results.sort(key=lambda x: x["cosine_score"], reverse=True)
             return results[:top_k]
         except (openai.RateLimitError, openai.APIConnectionError) as e:
-            self.logger_error.error(
-                f"search_cosine transient OpenAI error: {e}"
-            )
+            self.logger_error.error(f"search_cosine transient OpenAI error: {e}")
             return []
         except openai.BadRequestError as e:
             self.logger_error.error(f"search_cosine OpenAI bad request error: {e}")
@@ -216,19 +213,7 @@ class EntityProcessor:
             entities.append({"text": pred["word"], "type": pred["entity_group"]})
         return entities
 
-    def __save_entities(self, entities: list) -> None:
-        """
-        Saves entities to the session state.
-
-        Args:
-            entities (list): A list of dicts of 'text' and 'type' of entities.
-        """
-        if "entities" not in st.session_state:
-            st.session_state.entities = []
-        st.session_state.entities = [e["text"] for e in entities]
-        return
-
-    def retrieve_and_mask_entities(self, text: str, save_entities: bool = True) -> dict:
+    def retrieve_and_mask_entities(self, text: str) -> dict:
         """
         Mask named entities in the input text with their entity types.
 
@@ -244,16 +229,10 @@ class EntityProcessor:
 
         masked_text = self.__mask_entities(predictions, text)
         entities = self.__retrieve_entities(predictions)
-        if save_entities:
-            self.__save_entities(entities)
 
         return {"masked_text": masked_text, "entities": entities}
 
     # Example usage:
-
-    def empty_entities(self) -> None:
-        if "entities" in st.session_state:
-            st.session_state.entities = []
 
 
 # text = "John Smith went to New York"

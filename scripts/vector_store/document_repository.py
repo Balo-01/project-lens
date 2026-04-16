@@ -1,4 +1,3 @@
-from openai import OpenAI
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -8,19 +7,13 @@ from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
+from services.llm_service import llm_service
 import openai
-
-
 class DocumentsRepository:
-    _api_key: str | None = None
-
-    @classmethod
-    def configure(cls, api_key: str) -> None:
-        cls._api_key = api_key
 
     def __init__(self):
         """
-        Initialize the DocumentsRepository with a database session, loggers, and OpenAI client.
+        Initialize the DocumentsRepository with a database session, loggers.
         """
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
 
@@ -241,8 +234,13 @@ class DocumentsRepository:
         Query for documents most similar to the input query using embeddings.
 
         Args:
+<<<<<<< HEAD
             query_embedding (list[float]): The query embedding to compare.
             top_k (int, optional): The number of top similar documents to return. Defaults to 5.
+=======
+            query (str): The query string to embed and compare.
+            top_k (int, optional): The number of top similar documents to return.
+>>>>>>> origin/main
 
         Returns:
             list[Document]: A list of the most similar documents.
@@ -252,6 +250,11 @@ class DocumentsRepository:
         session = session or Database.get_session()
 
         try:
+<<<<<<< HEAD
+=======
+            query_embedding = llm_service.embed_text(query)
+
+>>>>>>> origin/main
             documents = (
                 session.query(Document)
                 .filter(Document.embedding != None)
