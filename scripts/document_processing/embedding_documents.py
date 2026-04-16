@@ -23,8 +23,6 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 def _get_repo() -> DocumentsRepository:
     return DocumentsRepository()
 
-def _get_repo() -> DocumentsRepository:
-    return DocumentsRepository()
 
 def load_documents(input_path) -> List[Document]:
 
@@ -138,7 +136,6 @@ def add_chunks_into_db(chunks) -> None:
                 metadata=metadata
             )
             repo = _get_repo()
-            repo = _get_repo()
             doc_id = repo.add_document(doc_model)
             if doc_id is None:
                 raise RuntimeError(
@@ -180,32 +177,18 @@ def get_embedding(text: str) -> List[float]:
         return llm_service.embed_text(text)
 
     except (openai.RateLimitError, openai.APIConnectionError) as e:
-        logger_error.error(
-            f"Transient OpenAI error generating embedding: {e}",
-            exc_info=True
-        )
+        logger_error.error(f"Transient OpenAI error generating embedding: {e}", exc_info=True)
         raise
-
     except openai.BadRequestError as e:
-        logger_error.error(
-            f"Bad OpenAI request generating embedding: {e}",
-            exc_info=True
-        )
+        logger_error.error(f"Bad OpenAI request generating embedding: {e}", exc_info=True)
         raise
-
     except openai.APIError as e:
-        logger_error.error(
-            f"OpenAI API error generating embedding: {e}",
-            exc_info=True
-        )
+        logger_error.error(f"OpenAI API error generating embedding: {e}", exc_info=True)
+        raise
+    except (AttributeError, TypeError, IndexError) as e:
+        logger_error.error(f"Unexpected embedding response/type error: {e}", exc_info=True)
         raise
 
-    except (AttributeError, TypeError, IndexError, ValueError) as e:
-        logger_error.error(
-            f"Unexpected embedding response/type error: {e}",
-            exc_info=True
-        )
-        raise
 
 def process_and_store_file(file_path) -> None:
     """

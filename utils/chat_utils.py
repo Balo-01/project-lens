@@ -81,6 +81,18 @@ def answer_question(
     system_prompt: str = "",
     messages: Optional[list[BaseMessage]] = None,
 ) -> str:
+    """
+    Processes a user question using the selected model and system prompt, returning the chatbot's reply.
+
+    Args:
+        question (str): The user's input question.
+        model: The model instance to use for generating a response.
+        system_prompt (str): The system prompt to guide the model's behavior.
+        messages (list): The chat history messages.
+
+    Returns:
+        str: The chatbot's reply to the question.
+    """
     logger_info, logger_error = get_loggers(LoggerConfig())
     if messages is None:
         messages = []
@@ -153,6 +165,17 @@ def init_chatbot(
     place: str = "basic",
     api_key: str | None = None,
 ) -> dict[str, Any] | BaseChatModel:
+    """
+    Initializes and stores a chatbot model in the Streamlit session state.
+
+    Args:
+        mcnf (ModelConfig, optional): The model configuration to use.
+        place (str, optional): The key under which to store the model.
+            If '' - it will not save in st.session_state.
+
+    Returns:
+        None
+    """
     logger_info, _ = get_loggers(LoggerConfig())
     logger_info.info("Initializing chatbot with option: %s", mcnf.OPTION)
 
@@ -185,6 +208,15 @@ def run_chat_langchain(
     system_prompt: str = "",
     chat_history: list[BaseMessage] | None = None,
 ) -> dict[str, Any]:
+    """
+    Executes a chat request via a LangChain agent with tool support.
+
+    The model can be provided directly, via settings dict, or built dynamically
+    from runtime configuration. The agent runs the given question (optionally
+    prefixed with a system prompt) and returns the response.
+
+    All errors are logged and a fallback response is returned.
+    """
     try:
         logger_info.info("Starting chat call using LangChain agent with tools.")
 
@@ -450,6 +482,15 @@ def _attempt_input_redirect_langchain(
     user_text: str,
     logger: Logger,
 ) -> str:
+    """
+    Attempts an input redirect using a LangChain model.
+
+    Produces a short reply that steers the user back to supported topics
+    without answering the out-of-scope request. The model can be provided
+    directly, via config dict, or built dynamically from runtime settings.
+
+    Returns the redirect message or an empty string on failure.
+    """
     try:
         if isinstance(model, BaseChatModel):
             lc_model = model
@@ -491,7 +532,13 @@ def _attempt_input_redirect_openai(
     logger: Logger,
 ) -> str:
     """
-    Attempts a single input redirect using the centralized llm_service.
+    Attempts an input redirect using the centralized OpenAI LLM service.
+
+    Produces a short reply that steers the user back to supported topics
+    without answering the out-of-scope request. The model is selected from
+    input settings or defaults.
+
+    Returns the redirect message or an empty string on failure.
     """
     try:
         if isinstance(model, dict):
