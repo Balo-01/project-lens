@@ -7,9 +7,8 @@ from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import rewrite_prompt, reranking_prompt
 from pydantic import BaseModel, ValidationError
+from services.llm_service import llm_service
 import openai
-
-
 
 # Initialize loggers
 logger_info, logger_error = get_loggers(LoggerConfig())
@@ -37,32 +36,37 @@ class RetrievalDeps:
 
 def rewrite_query(original_query: str, model) -> str:
     """
-    Rewrites a user query into a more search-friendly form using the LLM.
+    Rewrites a user query into a more search-friendly form using the centralized LLM service.
 
     Args:
         original_query (str): The user’s original query.
-        model: The model instance used for rewriting.
 
     Returns:
-        str: The rewritten query (or the original if no model is available).
+        str: The rewritten query, or the original query on failure.
     """
-    if not model:
-        logger_info.info("[rewrite_query] No model found, returning original query.")
-        return original_query
-
     prompt = rewrite_prompt(original_query)
     logger_info.info(f"[rewrite_query] Prompt sent for rewrite: {prompt}")
 
-    response = model.responses.create(
-        model=model.model_name,
-        input=[{"role": "user", "content": prompt}],
-        temperature=RetrievalConfig.REWRITE_TEMPERATURE,
-        max_output_tokens=RetrievalConfig.REWRITE_MAX_OUTPUT_TOKENS,
-    )
+    try:
+        response = llm_service.chat(
+            messages=[{"role": "user", "content": prompt}],
+            temperature=RetrievalConfig.REWRITE_TEMPERATURE,
+            max_output_tokens=RetrievalConfig.REWRITE_MAX_OUTPUT_TOKENS,
+        )
 
-    rewritten = response.output_text.strip()
-    logger_info.info(f"[rewrite_query] Rewritten query: {rewritten}")
-    return rewritten
+        rewritten = (response.output_text or "").strip()
+        if not rewritten:
+            logger_info.info(
+                "[rewrite_query] Empty rewrite received, returning original query."
+            )
+            return original_query
+
+        logger_info.info(f"[rewrite_query] Rewritten query: {rewritten}")
+        return rewritten
+
+    except Exception as e:
+        logger_error.error(f"[rewrite_query] Rewrite failed: {e}", exc_info=True)
+        return original_query
 
 
 def normalize_scores(exact_results: list[dict]) -> list[dict]:
@@ -136,7 +140,7 @@ def merge_results(
     return list(merged.values())
 
 
-def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, dict]]:
+def rerank_chunks(query: str, chunks: list[dict]) -> list[tuple[float, dict]]:
     """
     Uses an LLM to rerank retrieved chunks by relevance to the query.
     Stable version using Structured Outputs (responses.parse with Pydantic).
@@ -155,15 +159,6 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
     if not chunks:
         logger_info.info("[rerank_chunks] No chunks to rerank.")
         return []
-    if not model or not hasattr(model, "responses"):
-        logger_error.error(
-            "[rerank_chunks] Model missing or does not support structured outputs — skipping rerank."
-        )
-        return sorted(
-            [(c.get("final_score", 0.0), c) for c in chunks],
-            key=lambda x: x[0],
-            reverse=True,
-        )
 
     chunk_texts = "\n".join(
         f"[{i}] {chunk.get('content','')[:800]}"
@@ -175,12 +170,11 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
     )
 
     try:
-        response = model.responses.parse(
-            model=model.model_name,
-            input=[{"role": "user", "content": prompt}],
+        response = llm_service.parse_structured(
+            messages=[{"role": "user", "content": prompt}],
+            text_format=RerankedList,
             temperature=0.0,
             max_output_tokens=RetrievalConfig.RERANK_MAX_OUTPUT_TOKENS,
-            text_format=RerankedList,
         )
 
         parsed: RerankedList = response.output_parsed
@@ -271,7 +265,7 @@ def rerank_chunks(query: str, chunks: list[dict], model) -> list[tuple[float, di
         return sorted(fallback, key=lambda x: x[0], reverse=True)
 
 
-def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5) -> list[tuple[float, dict]]:
+def rerank_with_ensemble(query, cosine_results, exact_results, top_k=5):
     """
     Applies ensemble scoring and LLM reranking to produce final ranked chunks.
 
@@ -290,7 +284,7 @@ def rerank_with_ensemble(query, cosine_results, exact_results, model, top_k=5) -
     combined = merge_results(cosine_results, exact_results)
     combined_sorted = sorted(combined, key=lambda x: x["final_score"], reverse=True)
     overfetch = combined_sorted[: top_k * RetrievalConfig.RERANK_OVERFETCH_MULTIPLIER]
-    reranked = rerank_chunks(query, overfetch, model)
+    reranked = rerank_chunks(query, overfetch)
     logger_info.info(
         f"[rerank_with_ensemble] Finished rerank for {len(reranked)} chunks."
     )

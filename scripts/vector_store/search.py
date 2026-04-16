@@ -2,10 +2,11 @@ from scripts.vector_store.document_repository import DocumentsRepository
 import re
 import numpy as np
 import logging
-from config.config import ModelConfig, NERConfig, LoggerConfig
+from config.config import NERConfig, LoggerConfig
 from transformers import AutoTokenizer, AutoModelForTokenClassification
 from transformers import pipeline
 from utils.logging_setup import get_loggers
+from services.llm_service import llm_service
 
 import openai
 
@@ -110,10 +111,7 @@ class DocumentSearcher:
         Logs any errors encountered during execution.
         """
         try:
-            response = self.repository._client.embeddings.create(
-                input=query, model=ModelConfig.EMBEDDING_MODEL
-            )
-            query_embedding = np.array(response.data[0].embedding)
+            query_embedding = np.array(llm_service.embed_text(query))
 
             all_chunks = self.repository.list_documents()
             results = []

@@ -1,8 +1,6 @@
 from __future__ import annotations
-from typing import Union, Tuple, Optional
-from langchain_core.language_models.chat_models import BaseChatModel
+from typing import Any
 from langchain_core.messages import BaseMessage
-from openai import OpenAI
 
 from utils.prompt_utils import Persona, Tone, Domain, generate_system_prompt
 from utils.logging_setup import get_loggers
@@ -18,7 +16,7 @@ _PERSONA_LABELS = {
 
 
 def check_persona_change(
-    model: Union[BaseChatModel, OpenAI],
+    model: dict[str, Any] | None,
     user_text: str,
     messages: Optional[list[BaseMessage]] = None,
     answer_function=None,
