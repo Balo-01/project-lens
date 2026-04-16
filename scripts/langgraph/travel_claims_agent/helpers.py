@@ -5,15 +5,15 @@ from email.mime.text import MIMEText
 import random
 from typing import Dict
 
-from langchain_openai import ChatOpenAI
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from config.config import ModelConfig, TravelAgentConfig, LoggerConfig
 from config.settings import AppSettings, EmailSettings
-
+from langchain_openai import ChatOpenAI
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
+from services.llm_service import llm_service
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
@@ -25,14 +25,12 @@ _EMAIL_SETTINGS: EmailSettings | None = None
 def configure_claims_agent(settings: AppSettings) -> None:
     global STRICT_LLM, CREATIVE_LLM, _EMAIL_SETTINGS
 
-    STRICT_LLM = ChatOpenAI(
+    STRICT_LLM = llm_service.get_langchain_chat_model(
         model=ModelConfig.MODEL,
-        api_key=settings.openai.api_key,
         temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE,
     )
-    CREATIVE_LLM = ChatOpenAI(
+    CREATIVE_LLM = llm_service.get_langchain_chat_model(
         model=ModelConfig.MODEL,
-        api_key=settings.openai.api_key,
         temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE,
     )
     _EMAIL_SETTINGS = settings.email
@@ -40,19 +38,25 @@ def configure_claims_agent(settings: AppSettings) -> None:
 
 def _require_strict_llm() -> ChatOpenAI:
     if STRICT_LLM is None:
-        raise RuntimeError("Claims agent is not configured. Call configure_claims_agent() from the app entrypoint.")
+        raise RuntimeError(
+            "Claims agent is not configured. Call configure_claims_agent() from the app entrypoint."
+        )
     return STRICT_LLM
 
 
 def _require_creative_llm() -> ChatOpenAI:
     if CREATIVE_LLM is None:
-        raise RuntimeError("Claims agent is not configured. Call configure_claims_agent() from the app entrypoint.")
+        raise RuntimeError(
+            "Claims agent is not configured. Call configure_claims_agent() from the app entrypoint."
+        )
     return CREATIVE_LLM
 
 
 def _require_email_settings() -> EmailSettings:
     if _EMAIL_SETTINGS is None:
-        raise RuntimeError("Claims agent email settings are not configured. Call configure_claims_agent() from the app entrypoint.")
+        raise RuntimeError(
+            "Claims agent email settings are not configured. Call configure_claims_agent() from the app entrypoint."
+        )
     return _EMAIL_SETTINGS
 
 CLAIM_JSON = os.path.join(TravelAgentConfig.CLAIMS_DIR, "claims_records.json")

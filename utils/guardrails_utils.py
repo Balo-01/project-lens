@@ -4,16 +4,13 @@ import json
 from logging import Logger
 from typing import  Tuple, Any, Optional, Set
 
-from nemoguardrails import RailsConfig, LLMRails
 
 from config.config import ModelConfig, LoggerConfig
-from config.paths import CONFIG_GUARDRAILS_DIR
 from utils.logging_setup import get_loggers
-
-_NEMO = LLMRails(RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR)))
+from services.llm_service import llm_service
 logger_info, logger_error = get_loggers(LoggerConfig())
 
-logger_info.info("Initialised _NEMO")
+logger_info.info("Guardrails utils initialized")
 
 def _get_policy_violations(result: Any) -> set[str]:
     """
@@ -156,14 +153,14 @@ def guardrails_check_input(question: str, logger: Logger, retry_function, config
                 - fallback_or_redirect (Optional[str]): Redirected reply, fallback text,
                   or None when the input is allowed and no fallback message was produced.
     """
-    res = _NEMO.generate(
-        messages=[{"role": "user", "content": question}],
-        options={
-            "rails": ["input"],
-            "log": {"llm_calls": True, "activated_rails": True},
-            "output_vars": True,
-        },
-    )
+    res = llm_service.guardrails_generate(
+    messages=[{"role": "user", "content": question}],
+    options={
+        "rails": ["input"],
+        "log": {"llm_calls": True, "activated_rails": True},
+        "output_vars": True,
+    },
+)
 
     _emit_safety_json(res, logger, where="input")
 
@@ -228,17 +225,17 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
     """
     # Ask NeMo to run the OUTPUT rails and keep detailed logs for JSON introspection.
     logger.info("Checking output guardrails for reply: %s", reply)
-    res = _NEMO.generate(
-        messages=[
-            {"role": "user", "content": user_text},
-            {"role": "assistant", "content": reply},
-        ],
-        options={
-            "rails": ["output"],
-            "log": {"llm_calls": True, "activated_rails": True},
-            "output_vars": True,
-        },
-    )
+    res = llm_service.guardrails_generate(
+    messages=[
+        {"role": "user", "content": user_text},
+        {"role": "assistant", "content": reply},
+    ],
+    options={
+        "rails": ["output"],
+        "log": {"llm_calls": True, "activated_rails": True},
+        "output_vars": True,
+    },
+)
 
     # Log the safety JSON.
     _emit_safety_json(res, logger, where="output")

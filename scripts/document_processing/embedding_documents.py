@@ -10,16 +10,15 @@ from utils.pdf_to_text import (
 
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.models import DocumentModel
-from config.config import LoggerConfig, EmbeddingConfig
+from config.config import LoggerConfig
 from typing import List
 from pathlib import Path
 import re
 import json
 from pydantic import ValidationError
 from utils.logging_setup import get_loggers
+from services.llm_service import llm_service
 import openai
-
-embedding_model = EmbeddingConfig.MODEL
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
@@ -174,14 +173,11 @@ def add_chunks_into_db(chunks) -> None:
             )
 
 
-def get_embedding(chunk) -> List[float]:
+def get_embedding(text: str) -> List[float]:
     try:
-        logger_info.info("Generating embedding for a chunk.")
-        response = openai.embeddings.create(
-            input=chunk,
-            model=embedding_model
-        )
-        return response.data[0].embedding
+        logger_info.info("Generating embedding via llm_service.")
+        return llm_service.embed_text(text)
+
     except (openai.RateLimitError, openai.APIConnectionError) as e:
         logger_error.error(f"Transient OpenAI error generating embedding: {e}", exc_info=True)
         raise
@@ -194,6 +190,7 @@ def get_embedding(chunk) -> List[float]:
     except (AttributeError, TypeError, IndexError) as e:
         logger_error.error(f"Unexpected embedding response/type error: {e}", exc_info=True)
         raise
+
 
 def process_and_store_file(file_path) -> None:
     """

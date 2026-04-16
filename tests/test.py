@@ -17,7 +17,6 @@ from scripts.vector_store.models import DocumentModel
 
 def main(settings: AppSettings) -> None:
     Database.configure(settings.database)
-    DocumentsRepository.configure(settings.openai.api_key)
 
     # Database schema inspection
     with Database.get_session() as session:

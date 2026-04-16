@@ -51,8 +51,7 @@ from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_sta
 from scripts.langgraph.travel_policy_agent.utils import get_last_message
 from scripts.langgraph.shared.chunk_utils import _pack_chunks
 
-from scripts.langgraph.travel_claims_agent.graphs import claims_graph
-
+from scripts.langgraph.travel_claims_agent.graphs import build_claims_graph
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -470,7 +469,7 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def n_retrieve(state: AgentState) -> AgentState:
+def n_retrieve(state: AgentState, retrieval_deps) -> AgentState:
     """Retrieve RAG context and optional static policy context.
 
     Behavior:
@@ -486,7 +485,7 @@ def n_retrieve(state: AgentState) -> AgentState:
         AgentState: Updated state with `context_chunks` and `rag_found`.
     """
     q = state["sanitized_question"]
-    raw_chunks = retrieve_context(q) or []
+    raw_chunks = retrieve_context(q, retrieval_deps) or []
     state["context_chunks"] = _pack_chunks(raw_chunks)
     state["rag_found"] = bool(state["context_chunks"])
     return state
@@ -834,6 +833,7 @@ def n_guardrails_out(state: AgentState) -> AgentState:
 def get_agent_graph(
     models: Dict[str, Any],
     *,
+    retrieval_deps,
     persona: Optional[str] = None,
     base_system_prompt: Optional[str] = None,
 ) -> Tuple[Any, Callable[..., Dict[str, Any]], Callable[..., Dict[str, Any]]]:
@@ -882,10 +882,11 @@ def get_agent_graph(
     builder.add_node("policy_create", make_n_policy(travel_graph))
 
     # Claims subgraph
+    claims_graph = build_claims_graph(retrieval_deps)
     builder.add_node("claim", make_n_claim(claims_graph))
 
     # RAG pipeline
-    builder.add_node("retrieve", n_retrieve)
+    builder.add_node("retrieve", lambda s: n_retrieve(s, retrieval_deps))
     builder.add_node("maybe_clarify", lambda s: n_maybe_clarify(s, models))
     builder.add_node("build_prompt", n_build_prompt)
     builder.add_node("generate", lambda s: n_generate(s, models))

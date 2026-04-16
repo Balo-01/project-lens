@@ -1,29 +1,19 @@
-from openai import OpenAI
 from sqlalchemy.exc import SQLAlchemyError
 from scripts.vector_store.database import Database
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
-
-
+from services.llm_service import llm_service
+import openai
 class DocumentsRepository:
-    _api_key: str | None = None
-
-    @classmethod
-    def configure(cls, api_key: str) -> None:
-        cls._api_key = api_key
 
     def __init__(self):
         """
-        Initialize the DocumentsRepository with a database session, loggers, and OpenAI client.
+        Initialize the DocumentsRepository with a database session, loggers.
         """
-        if self._api_key is None:
-            raise ValueError("DocumentsRepository must be configured with an api_key before use")
-
         self._session = Database.get_session()
         self._logger_info, self._logger_error = get_loggers(LoggerConfig())
-        self._client = OpenAI(api_key=self._api_key)
 
     def add_document(self, doc: DocumentModel) -> int | None:
         """
@@ -151,6 +141,7 @@ class DocumentsRepository:
             self._logger_error.error(f'Error adding embedding for document ID {doc_id}: {e}')
         finally:
             self._session.close()
+
     def document_exists(self, document_name: str) -> bool:
         """
         Verifică dacă există deja documente cu acest nume în baza de date.
@@ -207,7 +198,7 @@ class DocumentsRepository:
 
         Args:
             query (str): The query string to embed and compare.
-            top_k (int, optional): The number of top similar documents to return. Defaults to 5.
+            top_k (int, optional): The number of top similar documents to return.
 
         Returns:
             list[Document]: A list of the most similar documents.
@@ -215,12 +206,7 @@ class DocumentsRepository:
         documents = []
 
         try:
-            response = self._client.embeddings.create(
-                input=query,
-                model="text-embedding-3-large"
-            )
-
-            query_embedding = response.data[0].embedding
+            query_embedding = llm_service.embed_text(query)
 
             documents = (
                 self._session.query(Document)

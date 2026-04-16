@@ -1,5 +1,4 @@
 import httpx
-import openai
 import time
 import json
 import threading
@@ -89,29 +88,18 @@ def on_new_conversation(conversation_id) -> None:
         if conversation_id not in trace_dict:
             trace_dict[conversation_id] = []
 
-def instrument_openai_client() -> None:
-    global _client_instrumented
+def instrument_openai_client():
+    logging_info.info(
+        "[openai_monitor] instrument_openai_client() called - instrumentation is handled by llm_service"
+    )
 
-    if _client_instrumented:
-        logging_info.info("[openai_monitor] Client already instrumented — skipping re-init.")
-        return
+def create_instrumented_http_client():
+    logging_info.info(f"[openai_monitor] Logging OpenAI calls to {LOG_FILE}")
 
-    instrumented_client = httpx.Client(
+    return httpx.Client(
         event_hooks={
             "request": [on_request_start],
             "response": [on_request_end],
-            "exception": [on_request_error],
         },
-        limits=httpx.Limits(max_keepalive_connections=0, max_connections=10)
+        limits=httpx.Limits(max_keepalive_connections=0, max_connections=10),
     )
-
-    original_init = openai.OpenAI.__init__
-
-    def patched_init(self, *args, **kwargs) -> None:
-        kwargs['http_client'] = instrumented_client
-        original_init(self, *args, **kwargs)
-
-    openai.OpenAI.__init__ = patched_init
-    _client_instrumented = True
-
-    logging_info.info(f"[openai_monitor] Logging OpenAI calls to {LOG_FILE}")
