@@ -222,21 +222,54 @@ PERSONA_CONFIG = {
     },
 }
 
-# Build graph only once per session (kept in session_state)
-if (
-    st.session_state.models
-    and st.session_state.retrieval_deps is not None
-    and st.session_state.lg_graph is None
-):
-    g, run_step, resume_step = get_agent_graph(
-        models=st.session_state.models,
-        retrieval_deps=st.session_state.retrieval_deps,
-        persona=st.session_state.persona,
-        base_system_prompt=st.session_state.system_prompt,
-    )
-    st.session_state.lg_graph = g
-    st.session_state.lg_run_step = run_step
-    st.session_state.lg_resume_step = resume_step
+def _ensure_retrieval_ready() -> None:
+    """
+    Ensure RAG/Agentic retrieval dependencies exist in session state.
+    This prevents mode-switch timing issues where Agentic runs before deps are built.
+    """
+    if st.session_state.get("rag_repo") is None:
+        st.session_state.rag_repo = DocumentsRepository()
+    if st.session_state.get("searcher") is None:
+        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
+    if st.session_state.ner_model is None:
+        st.session_state.ner_model = EntityProcessor()
+    if st.session_state.retrieval_deps is None:
+        st.session_state.retrieval_deps = RetrievalDeps(
+            ner_model=st.session_state.ner_model,
+            rerank_model=st.session_state.models.get("low_temp"),
+            searcher=st.session_state.searcher,
+        )
+    st.session_state.rag_ready = True
+
+
+def _ensure_agent_graph_ready() -> None:
+    """
+    Ensure Agentic graph helpers are built before invocation.
+    """
+    if st.session_state.retrieval_deps is None:
+        return
+
+    if (
+        st.session_state.lg_graph is None
+        or st.session_state.lg_run_step is None
+        or st.session_state.lg_resume_step is None
+    ):
+        g, run_step, resume_step = get_agent_graph(
+            models=st.session_state.models,
+            retrieval_deps=st.session_state.retrieval_deps,
+            persona=st.session_state.persona,
+            base_system_prompt=st.session_state.system_prompt,
+        )
+        st.session_state.lg_graph = g
+        st.session_state.lg_run_step = run_step
+        st.session_state.lg_resume_step = resume_step
+
+
+# Eagerly ensure deps/helpers when reopening an existing Agentic/RAG session.
+if st.session_state.mode in ("RAG", "Agentic"):
+    _ensure_retrieval_ready()
+if st.session_state.mode == "Agentic":
+    _ensure_agent_graph_ready()
 
 
 def set_persona(persona) -> None:
@@ -252,24 +285,10 @@ def mode_change_callback() -> None:
     # change the mode in the session state to the selected radio button value
     st.session_state.mode = st.session_state.radio_mode
 
-    if (
-        st.session_state.mode == "RAG" or st.session_state.mode == "Agentic"
-    ) and not st.session_state.rag_ready:
-
-        st.session_state.rag_repo = DocumentsRepository()
-        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
-
-        if st.session_state.ner_model is None:
-            st.session_state.ner_model = EntityProcessor()
-
-        if st.session_state.retrieval_deps is None:
-            st.session_state.retrieval_deps = RetrievalDeps(
-                ner_model=st.session_state.ner_model,
-                rerank_model=st.session_state.models.get("low_temp"),
-                searcher=st.session_state.searcher,
-            )
-
-        st.session_state.rag_ready = True
+    if st.session_state.mode in ("RAG", "Agentic"):
+        _ensure_retrieval_ready()
+    if st.session_state.mode == "Agentic":
+        _ensure_agent_graph_ready()
 
 
 ############################################################
@@ -354,6 +373,14 @@ if st.session_state.disabled and st.session_state.last_user_message:
 
         with st.spinner("Thinking..."):
             if st.session_state.mode == "Agentic":
+                _ensure_retrieval_ready()
+                _ensure_agent_graph_ready()
+
+                if not callable(st.session_state.lg_run_step):
+                    raise RuntimeError(
+                        "Agentic runner is not initialized. Please switch mode to Basic and back to Agentic."
+                    )
+
                 # ---- Run or Resume using persisted helpers ----
                 if st.session_state.use_resume and st.session_state.pending_interrupt:
                     result = st.session_state.lg_resume_step(

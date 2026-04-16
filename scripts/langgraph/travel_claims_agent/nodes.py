@@ -22,8 +22,13 @@ from config.config import ModelConfig
 from scripts.langgraph.travel_claims_agent.helpers import _pack_chunks, get_system_prompt_for_persona
 from scripts.langgraph.travel_claims_agent.states import FNOLSubgraphState, StatusSubgraphState, \
     FNOLFields, StatusFields
-from scripts.langgraph.travel_claims_agent.helpers import STRICT_LLM, CREATIVE_LLM, send_email, generate_claim_pdf, \
-    CLAIM_JSON
+from scripts.langgraph.travel_claims_agent.helpers import (
+    _require_creative_llm,
+    _require_strict_llm,
+    send_email,
+    generate_claim_pdf,
+    CLAIM_JSON,
+)
 from scripts.vector_store.retriever import retrieve_context
 from utils.pdf_to_text import extract_text_from_pdf
 from utils.logging_setup import get_loggers
@@ -188,7 +193,7 @@ def extract_fnol_fields_agent(state: FNOLSubgraphState) -> dict:
         for m in state.get("messages", [])[- 1 - 2 * state.get("extraction_window"):]
     ])
 
-    structured_llm = STRICT_LLM.with_structured_output(FNOLFields, method="json_mode")
+    structured_llm = _require_strict_llm().with_structured_output(FNOLFields, method="json_mode")
 
     prompt_template = PromptTemplate.from_template("""
     You are an insurance assistant tasked with extracting claim form data from a conversation.
@@ -282,7 +287,7 @@ def ask_missing_fnol_fields_agent(state: FNOLSubgraphState) -> dict:
 
         Provide a short, friendly sentence that tells the user what’s left to fill in.
         """)
-        chain = prompt | CREATIVE_LLM
+        chain = prompt | _require_creative_llm()
         response = chain.invoke({"system_prompt": system_prompt, "conversation": conversation, "missing_fields": ", ".join(missing)})
         ai_msg = AIMessage(content=response.content)
 
@@ -308,7 +313,7 @@ def ask_user(state: Union[FNOLSubgraphState, StatusSubgraphState]) -> dict:
         user_raw_reply,
         info_logger,
         lambda: _attempt_input_redirect_langchain(
-            CREATIVE_LLM,
+            _require_creative_llm(),
             "",
             user_raw_reply,
             info_logger
@@ -569,7 +574,7 @@ def create_claim_node(state: FNOLSubgraphState, retrieval_deps):
         Text:
         {context}
         """)
-        chain_docs = prompt_docs | CREATIVE_LLM
+        chain_docs = prompt_docs | _require_creative_llm()
         summarized_docs = chain_docs.invoke({
             "loss_type": fnol.loss_type,
             "context": docs_context
@@ -590,7 +595,7 @@ def create_claim_node(state: FNOLSubgraphState, retrieval_deps):
         Text:
         {context}
         """)
-        chain_timeline = prompt_timeline | CREATIVE_LLM
+        chain_timeline = prompt_timeline | _require_creative_llm()
         summarized_timeline = chain_timeline.invoke({
             "loss_type": fnol.loss_type,
             "context": timeline_context
@@ -661,7 +666,7 @@ def summarize_fnol_agent(state: FNOLSubgraphState) -> dict:
     Make it sound human and reassuring, as if confirming successful claim registration.
     """)
 
-    chain = prompt_template | CREATIVE_LLM
+    chain = prompt_template | _require_creative_llm()
     response = chain.invoke({
         "system_prompt": system_prompt,
         "claim_json": json.dumps(claim)
@@ -691,7 +696,7 @@ def collect_status_fields_agent(state: StatusSubgraphState) -> dict:
         for m in state.get("messages", [])[- 1 - 2 * state.get("extraction_window"):]
     ])
 
-    structured_llm = STRICT_LLM.with_structured_output(StatusFields, method="json_mode")
+    structured_llm = _require_strict_llm().with_structured_output(StatusFields, method="json_mode")
 
     prompt_template = PromptTemplate.from_template("""
     You are an insurance assistant tasked with extracting data from a conversation.
@@ -746,7 +751,7 @@ def ask_missing_status_fields_agent(state: StatusSubgraphState) -> dict:
 
         Provide a short, friendly sentence that tells the user what’s left to fill in.
         """)
-        chain = prompt | CREATIVE_LLM
+        chain = prompt | _require_creative_llm()
         response = chain.invoke({"system_prompt": system_prompt, "conversation": conversation, "missing_fields": ", ".join(missing)})
 
         return {"messages": [AIMessage(content=response.content)], "submission_ready": False}
@@ -805,7 +810,7 @@ def verify_user_identity_node(state: StatusSubgraphState) -> dict:
         """
     )
 
-    chain = prompt | STRICT_LLM
+    chain = prompt | _require_strict_llm()
     result = chain.invoke({"provided": str(provided_contact), "stored": stored_contact})
     text = result.content.strip()
     if text == "0":
@@ -851,7 +856,7 @@ def summarize_status_agent(state: StatusSubgraphState, retrieval_deps):
     Write a short, reassuring message that clearly informs the user.
     """)
 
-    chain = prompt_template | CREATIVE_LLM
+    chain = prompt_template | _require_creative_llm()
     response = chain.invoke({
         "system_prompt": system_prompt,
         "claim_json": json.dumps(claim),
@@ -879,7 +884,7 @@ def escalate_to_human(state: Union[FNOLSubgraphState, StatusSubgraphState]) -> d
     "A supervisor will reach out to you shortly."
     Do not ask further questions. Do not continue the workflow. Do not tell him that the conversation seems fraudulent.
     """)
-    chain = prompt_template | CREATIVE_LLM
+    chain = prompt_template | _require_creative_llm()
     response = chain.invoke({"system_prompt": get_system_prompt_for_persona(state.get("persona")[-1])})
     result = response.content.strip()
 
@@ -921,7 +926,7 @@ def analyze_cancel_intent_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     - "no" → otherwise
     """)
 
-    chain = prompt | STRICT_LLM
+    chain = prompt | _require_strict_llm()
     result = chain.invoke({"user_text": user}).content.strip().lower()
 
     if "yes" in result:
@@ -967,7 +972,7 @@ def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     - "continue" otherwise
     """)
 
-    chain = prompt | STRICT_LLM
+    chain = prompt | _require_strict_llm()
     intent = chain.invoke({"user_text": user}).content.strip().lower()
     info_logger.info(intent)
 
@@ -1004,7 +1009,7 @@ def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
                 Write a short, simple explanation suitable for a non-technical user.
     """)
 
-    chain = prompt_explain | CREATIVE_LLM
+    chain = prompt_explain | _require_creative_llm()
     response = chain.invoke({"system_prompt": system_prompt, "user": user, "context": context_text})
     content = response.content.strip()
     chunkz = _pack_chunks(rag_answer)

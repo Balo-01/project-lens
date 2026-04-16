@@ -12,7 +12,7 @@ from scripts.langgraph.travel_claims_agent.nodes import extract_fnol_fields_agen
 from scripts.langgraph.travel_claims_agent.routers import fnol_router1, clarify_router, cancel_router, fnol_router2, \
     fraud_router, status_router1, status_router2, status_router3, retry_router
 from scripts.langgraph.travel_claims_agent.states import RouterState, FNOLSubgraphState, StatusSubgraphState
-from scripts.langgraph.travel_claims_agent.helpers import STRICT_LLM
+from scripts.langgraph.travel_claims_agent.helpers import _require_strict_llm
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 
@@ -196,7 +196,7 @@ def build_claims_graph(retrieval_deps):
         - "STATUS" if they want to check an existing claim
         """)
 
-        chain = prompt | STRICT_LLM
+        chain = prompt | _require_strict_llm()
         response = chain.invoke({"user_text": user})
         intent = response.content.strip().upper()
 
