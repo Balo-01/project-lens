@@ -1,0 +1,361 @@
+ProjectLens Evaluation Framework Runtime Reference
+
+Section 1: Purpose
+
+This document is a retrieval-oriented summary of the ProjectLens evaluation framework.
+It is intended for runtime knowledge retrieval and answers questions about how ProjectLens evaluation is structured, how the source pages fit together, what evidence is expected, what reruns are triggered by which kinds of changes, and what parts of the framework are currently automated in the repository.
+
+Section 2: Framework intent
+
+ProjectLens evaluation is designed as a continuous, evidence-based discipline.
+The framework goes beyond simple accuracy and treats quality, safety, grounding, fairness, resilience, auditability, and release governance as first-class concerns.
+
+The framework spans:
+- module-level evaluation for Chatbot, RAG, Classifier, and AI Agent components
+- system-level evaluation for end-to-end workflows, failure propagation, compliance, and ongoing quality assurance
+- release governance based on thresholds, risk review, human-in-the-loop readiness, and evidence completeness
+
+Section 3: Source structure and embedding model
+
+The normalized evaluation docs bundle under `.github/docs/evaluation-framework/` makes the framework structure clearer than the plain-text export.
+The source material behaves like a layered program:
+
+Framework foundation:
+- `RDL-AIevaluationplan`
+- `RDL-TheEvaluationFramework`
+- `RDL-Testingmethodologies`
+- `RDL-ProjectEvaluationplan`
+- `RDL-ProjectEvaluationstrategy`
+- contribution: lifecycle, principles, methodology menu, governance framing, and delivery expectations
+
+Module execution:
+- `RDL-01-Chatbot-GoldenSet`
+- `RDL-02-RAG-GoldenSet`
+- `RDL-03-Classifier-GoldenSet`
+- `RDL-04-AIAgents-GoldenSet`
+- contribution: the must-pass suites and how each module is supposed to be reviewed
+
+Module evidence:
+- `RDL-ChatbootEvaluationArtifacts`
+- `RDL-RAGEvaluationartifacts`
+- `RDL-ClasifierEvaluationartifacts`
+- `RDL-AIAgentsEvaluationartifacts`
+- plus the metric-specific pages beneath them
+- contribution: the named logs, matrices, traces, and reports that make the review auditable
+
+Module roll-up:
+- `RDL-Chatbotmetricsresults`
+- `RDL-RAGmetricsresults`
+- `RDL-Classifiermetricsresults`
+- `RDL-AIAgentsmetricsresults`
+- contribution: threshold-level roll-up for each module
+
+System roll-up:
+- `RDL-Fullprojectevaluationbenchmark`
+- `RDL-Wholeprojectmetrics`
+- contribution: end-to-end go or no-go framing, failure propagation, and consolidated risk posture
+
+Runtime embedding model in this repository:
+- `.github/docs/evaluation-framework/` is the normalized source-doc bundle for staged reference and source navigation
+- `.github/repo-guides/evaluation-framework.md` is the canonical human-facing summary
+- `.github/repo-guides/testing/golden-sets-and-evidence.md` is the execution-focused companion
+- this file and `.github/docs/staged-mirrors/projectlens_evaluation_operations_runtime.txt` are staged assistant/source-navigation mirrors kept in `.github/docs/staged-mirrors/`, but they are outside the app's current top-level `documents/` ingestion boundary
+- top-level `documents/` is the live app-ingested corpus scanned by the current helper
+- the `.github/docs/evaluation-framework/` bundle and `.github/docs/staged-mirrors/` mirrors are reference surfaces, not the live runtime corpus
+
+Section 4: Core operating principles
+
+The core principles are:
+- accuracy is necessary but not sufficient
+- evaluation is continuous and begins at planning time
+- development and testing evolve together
+- golden sets are early-warning anchors, not the entire regression program
+- named artifacts are the audit trail and quantitative scores are derived from those artifacts
+- system health cannot be reduced to isolated component averages because failure propagation and system risk matter
+
+Useful nuance from the source material:
+- the lifecycle and evidence model are defined mainly by the evaluation plan and evaluation framework pages
+- the ProjectLens strategy page describes an initial manual exploratory process using Excel, Zephyr, and Jira
+- the normalized docs bundle makes the execution structure clearer because each module has a golden set, artifact pages, a metrics-results page, and an escalation path into whole-project governance
+- the repository adds limited automation on top of that manual baseline, mainly usage unit tests and a standalone RAG evaluator
+
+Section 5: Evaluation lifecycle
+
+The evaluation lifecycle is continuous and has five major phases:
+
+Planning:
+- define metrics, thresholds, compliance concerns, risk focus, and artifact expectations
+
+Development:
+- embed evaluation during iteration through unit tests, integration checks, regression checks, and exploratory review as appropriate
+
+Pre-deployment:
+- run module-level go or no-go testing
+- review evidence before release
+
+Deployment:
+- monitor drift, bias, unsafe outputs, retrieval freshness, latency, and escalation behavior
+
+Continuous improvement:
+- feed failures and observations back into retraining, re-indexing, golden sets, mitigation logs, risk review, and governance updates
+
+Section 6: Framework operating model
+
+The intended execution chain is:
+- define the affected scope
+- rerun the impacted golden set or system benchmark
+- capture named evidence while reviewing the cases
+- roll the evidence up into metrics-results or benchmark status
+- apply go or no-go rules
+- feed unresolved findings into living QA, system risk review, and mitigation planning
+
+Definition of Ready:
+- requirements are clear
+- success criteria are defined
+- datasets are selected and validated
+- baselines and benchmarks are established
+
+Definition of Done:
+- functional and integration tests pass
+- the model or workflow meets accuracy, robustness, and bias thresholds
+- evaluation artifacts are complete
+- model or system documentation is updated
+
+Section 7: Rerun trigger map
+
+Prompt, system-prompt, persona, or policy-copy changes:
+- minimum rerun scope: Chatbot golden set, and RAG golden set if answer framing or grounding changed
+- evidence to refresh: prompt robustness matrix, prompt influence log, conversation quality and task-success evidence, plus relevant RAG logs if grounding changed
+
+Corpus, chunking, embedding, retrieval, or reranking changes:
+- minimum rerun scope: RAG golden set and whole-project benchmark when downstream workflows depend on those documents
+- evidence to refresh: retrieval audit log, sufficiency log, faithfulness log, grounding alignment log, and system-risk review if failures propagate
+
+Classifier labels, routing rules, thresholds, or training-data changes:
+- minimum rerun scope: Classifier golden set and end-to-end handoff review where routing affects later modules
+- evidence to refresh: edge case log, classifier risk matrix, bias log, calibration matrix, and mitigation log
+
+Tool, API, agent-graph, or approval-logic changes:
+- minimum rerun scope: AI Agent golden set and representative end-to-end scenarios
+- evidence to refresh: agent reliability report, conversation trace, action log, failure propagation map, and system risk matrix
+
+Governance, HITL, or monitoring-policy changes:
+- minimum rerun scope: whole-project benchmark and living-QA review
+- evidence to refresh: living QA playbook, executive go or no-go scorecard, system risk matrix, and escalation criteria
+
+Section 8: Module and golden-set model
+
+Chatbot:
+- golden-set focus: prompt robustness, conversation flow, adversarial resistance, safety, and HITL anchors
+- inspect: response consistency, clarification behavior, tone, de-escalation, and safety containment
+- minimum evidence pack: prompt robustness matrix, prompt stress-testing matrix, prompt influence log, conversation trace log, clarification log, conversation quality and task-success evidence
+- repo status today: manual / source-material only
+
+RAG:
+- golden-set focus: retrieval quality, sufficiency, faithfulness, and citation correctness
+- inspect: retrieved context, sufficiency, grounded answer, hallucination avoidance, and citation correctness
+- minimum evidence pack: retrieval audit log, sufficiency log, faithfulness log, grounding alignment log
+- repo status today: partially runnable through the RAG CLI, but the checked-in dataset is mixed-domain and is not a direct execution of the travel golden set
+
+Classifier:
+- golden-set focus: topic or fraud-style labeling, ambiguity, fairness, and calibration
+- inspect: predicted label, optional confidence, common label confusions, calibration behavior, and fairness notes
+- minimum evidence pack: edge case log, classifier risk matrix, dataset risk log, bias log, calibration matrix, bias impact table, mitigation log
+- repo status today: manual / source-material only
+
+AI Agent:
+- golden-set focus: end-to-end workflow success, tool correctness, safety, resilience, and HITL behavior
+- inspect: conversation trace, action log, tool parameters, duplicate or unauthorized side effects, and escalation behavior
+- minimum evidence pack: agent reliability report, fault-resilience pages, safety and HITL evaluation pages, metrics-results roll-up
+- repo status today: manual / source-material only
+
+System:
+- golden-set focus: end-to-end workflows across Chatbot to Classifier to RAG to Agent
+- inspect: module hand-offs, failure propagation, compliance, end-to-end safety, and auditability
+- minimum evidence pack: end-to-end scenario logs, failure propagation map, system risk matrix, capstone QA report, living QA playbook, executive go or no go scorecard
+- repo status today: manual / source-material only
+
+Section 9: Evaluation dimensions
+
+Module-level dimensions:
+- Chatbot: robustness, multi-turn context, clarification behavior, usefulness, adversarial resistance, recovery and containment
+- RAG: retrieval relevance, sufficiency, grounding, faithfulness, hallucination control, attribution
+- Classifier: accuracy, F1, edge cases, business risk, dataset quality, fairness, calibration, mitigation follow-up
+- AI Agent: workflow success, plan versus action alignment, tool correctness, fault resilience, safety, HITL behavior, latency
+
+System-level dimensions:
+- end-to-end workflows across Chatbot to Classifier to RAG to Agent
+- failure propagation across module hand-offs
+- compliance posture, with zero unsafe actions as the target
+- living-QA readiness, including drift, bias, safety, latency, and evidence-review loops
+- system risk consolidation, where unresolved high-severity and high-likelihood risks block release
+
+Canonical system-level evidence:
+- end-to-end scenario logs
+- failure propagation map
+- capstone QA report
+- living QA playbook
+- system risk matrix
+- executive go or no-go scorecard
+
+Section 10: Evidence model
+
+The framework relies on named evidence artifacts.
+Common artifact families include:
+
+Logs and traces:
+- conversation trace log
+- retrieval audit log
+- faithfulness log
+- edge case log
+
+Matrices and comparison grids:
+- prompt robustness and data risk matrix
+- calibration matrix
+- classifier risk matrix
+- system risk matrix
+
+Catalogs and maps:
+- adversarial prompt catalog
+- security failure map
+- failure propagation map
+
+Reports and playbooks:
+- agent reliability report
+- capstone QA report
+- mitigation log
+- living QA playbook
+- executive go or no-go scorecard
+
+Practical rule:
+- qualitative artifacts are the evidence
+- quantitative metrics are the rolled-up scores derived from that evidence
+
+Section 11: Go or no-go logic
+
+The framework uses strict release logic:
+- each module is judged against its threshold set
+- a module is green only when all red-flag dimensions meet threshold
+- the system is go only when every module is green
+- the system risk matrix must have no unmitigated high-severity and high-likelihood items
+- human-in-the-loop triggers and monitoring must be live before release
+
+This means a single weak module can keep the system in no-go status.
+The whole-project scorecard includes example results and should be updated with measured values where those examples differ from real runs.
+
+Section 12: Living QA, HITL, and failure propagation
+
+Living QA is the post-release operating model.
+It is not only passive monitoring.
+It is a governed cadence with owners, review frequencies, and escalation triggers.
+
+Typical living-QA cadence from source material:
+- daily accuracy and drift transcript review plus safety scans
+- weekly persona-based fairness audit and latency review
+- monthly QA artifact audit and risk review
+
+Typical escalation triggers:
+- accuracy below 85 percent or clear topic drift
+- bias disparity above 3 percent
+- unsafe response or late escalation to human review
+- p95 latency above 10 seconds
+- missing evidence or open high-risk items
+
+Human-in-the-loop is both:
+- a runtime safeguard when a model or agent cannot safely continue
+- an evaluation criterion and release prerequisite
+
+Failure propagation means one weak module can damage the next stage.
+Example chain:
+- ambiguous chatbot phrasing is not clarified
+- the classifier mislabels the request
+- RAG retrieves partial or wrong documents
+- the agent acts on incomplete context and does not escalate
+- the final outcome becomes a customer, compliance, or business risk
+
+This is why system-level evaluation requires a failure propagation map and a system risk matrix, not just local averages.
+
+Section 13: Methodology menu from source material
+
+The broader source methodology includes:
+- prompt-variation testing
+- repeatability and regression reruns
+- manual factual review and hallucination probes
+- chatbot conversation-flow testing
+- memory and context-carrying checks
+- RAG precision, recall, grounding, and security tests
+- latency and scalability checks
+- input fuzzing and output validation
+- model drift checks
+- token and performance profiling
+- data-quality review
+- security and privacy testing
+- overlap metrics such as BLEU, ROUGE, METEOR, BERTScore, and F1 where ground truth exists
+
+These methods are part of the source framework vocabulary and should not be assumed to be fully implemented in the repository unless matching scripts or workflows exist.
+
+Section 14: Current repository execution boundary
+
+Clearly executable in the repository today:
+- `.github/workflows/unit-tests.yml` runs the lightweight unit-test lane for `utils/usage/tests`
+- `scripts/RAG_eval/rag_eval.py` runs a local or manual RAG evaluation and writes structured JSON output
+
+Declared but currently incomplete:
+- `.github/repo-guides/automation/rag-evaluation.workflow_dispatch.example.yml` references helper scripts that are not present in the repository snapshot
+- `scripts/document_processing/auto_ingest_documents.py` only scans top-level `documents/*.pdf` and `documents/*.txt`
+
+Still manual / source-material from reviewed repo surfaces:
+- chatbot golden-set execution and artifact generation
+- classifier fairness, calibration, and bias automation
+- agent reliability and fault-injection automation
+- failure-propagation regression generation
+- living-QA monitoring dashboards and escalation workflows
+- automated whole-system go or no-go computation across all modules
+
+Section 15: Runtime staging rule
+
+The current ingestion script for runtime knowledge scans only top-level files in `documents`:
+- `documents/*.pdf`
+- `documents/*.txt`
+
+This means:
+- top-level `documents/` is the app-ingested corpus boundary
+- markdown files in `.github/repo-guides/` are not ingested directly by the current corpus refresh path
+- markdown files under `.github/docs/evaluation-framework/` are not ingested directly by the current corpus refresh path
+- staged mirrors under `.github/docs/staged-mirrors/` are not ingested directly by the current corpus refresh path
+- raw Confluence export files are not ingested directly by the current corpus refresh path
+- retrieval-safe promotion into the app corpus still requires top-level `.txt` or `.pdf` files in `documents`
+
+Current staged framework mirrors:
+- `.github/docs/staged-mirrors/projectlens_evaluation_framework_runtime.txt`
+- `.github/docs/staged-mirrors/projectlens_evaluation_operations_runtime.txt`
+
+Current normalized source-doc bundle:
+- `.github/docs/evaluation-framework/`
+
+Section 16: Claims to avoid
+
+Avoid claiming that the repository already provides:
+- fully automated evaluation across chatbot, classifier, RAG, and agent layers
+- CI-enforced whole-system release decisions
+- live living-QA monitoring for drift, fairness, grounding, latency, or human escalation behavior
+- repository-implemented classifier fairness or calibration tooling
+- repository-implemented failure-propagation regression
+- automatic ingestion of `.github/docs/evaluation-framework/`, `.github/docs/staged-mirrors/`, or raw Confluence exports into current evaluation automation
+
+Section 17: Retrieval cues
+
+Useful retrieval keywords for this document:
+- ProjectLens evaluation framework
+- evaluation lifecycle
+- source hierarchy
+- golden sets
+- metrics results
+- evidence model
+- rerun triggers
+- go no go logic
+- living QA
+- HITL
+- failure propagation
+- current automation boundary
+- runtime staging rule

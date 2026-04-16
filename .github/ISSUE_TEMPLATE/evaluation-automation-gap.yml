@@ -1,0 +1,35 @@
+name: Evaluation or automation gap
+description: Request a missing runnable workflow, dataset, or repo-guide update for evaluation work.
+title: "[Eval Gap]: "
+body:
+  - type: dropdown
+    id: gap_area
+    attributes:
+      label: Gap area
+      options:
+        - Unit / regression automation
+        - RAG evaluation automation
+        - Agent or classifier evaluation automation
+        - Repo guides / contributor workflow
+        - GitHub workflow hygiene
+    validations:
+      required: true
+  - type: textarea
+    id: current_state
+    attributes:
+      label: Current state
+      description: Describe what exists today and where it stops being runnable or trustworthy.
+    validations:
+      required: true
+  - type: textarea
+    id: desired_state
+    attributes:
+      label: Desired state
+      description: Describe the missing runnable surface, artifact, or guidance.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Supporting references
+      description: Link the repo paths, workflows, or docs that justify the request.

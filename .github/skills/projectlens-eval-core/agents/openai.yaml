@@ -1,0 +1,4 @@
+interface:
+  display_name: "ProjectLens Eval Core"
+  short_description: "Route ProjectLens evaluation work"
+  default_prompt: "Use $projectlens-eval-core to scope this ProjectLens evaluation task, select the correct module path, and state which evidence must be refreshed."

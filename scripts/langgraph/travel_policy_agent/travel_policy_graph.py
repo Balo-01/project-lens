@@ -8,8 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_openai import ChatOpenAI
-
+from services.llm_service import llm_service
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command, interrupt
@@ -38,11 +37,9 @@ from scripts.langgraph.travel_policy_agent.utils import (
 from utils.chat_utils import _attempt_input_redirect_langchain
 from utils.guardrails_utils import guardrails_check_output, guardrails_check_input
 from utils.logging_setup import get_loggers
-from utils.openai_monitor import instrument_openai_client, TelemetryContext, log_event
+from utils.openai_monitor import TelemetryContext, log_event
 from config.config import LoggerConfig, ModelConfig, TravelAgentConfig
 
-
-instrument_openai_client()
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
@@ -126,14 +123,14 @@ def wrap_tool(tool, name: str) -> Any:
 
 # Define LLM tools with different temperature settings for strict and question-answering tasks
 strict_llm = wrap_tool(
-    ChatOpenAI(
+    llm_service.get_langchain_chat_model(
         model=ModelConfig.MODEL,
         temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE,
     ),
     "strict_llm",
 )
 question_llm = wrap_tool(
-    ChatOpenAI(
+    llm_service.get_langchain_chat_model(
         model=ModelConfig.MODEL,
         temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE,
     ),
@@ -143,11 +140,6 @@ question_llm = wrap_tool(
 tools = {
     "strict_llm": strict_llm,
     "question_llm": question_llm,
-}
-# Define LLM tools with different temperature settings for strict and question-answering tasks
-tools = {
-    "strict_llm": ChatOpenAI(model=ModelConfig.MODEL, temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE),
-    "question_llm": ChatOpenAI(model=ModelConfig.MODEL, temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE),
 }
 
 # Structured output models for LLM responses

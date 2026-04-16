@@ -1,19 +1,16 @@
-import collections
+import httpx
+import time
 import json
 import threading
-import time
+import collections
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 from zoneinfo import ZoneInfo
 from utils.log_safety import sanitize_log_value
-
-import httpx
-import openai
-
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 
@@ -212,30 +209,20 @@ def on_request_error(request, exception):
 
 
 def instrument_openai_client():
-    global _client_instrumented
+    logging_info.info(
+        "[openai_monitor] instrument_openai_client() called - instrumentation is handled by llm_service"
+    )
 
-    if _client_instrumented:
-        logging_info.info("[openai_monitor] Client already instrumented - skipping re-init.")
-        return
 
-    instrumented_client = httpx.Client(
+def create_instrumented_http_client():
+    logging_info.info(f"[openai_monitor] Logging OpenAI calls to {LOG_FILE}")
+    return httpx.Client(
         event_hooks={
             "request": [on_request_start],
             "response": [on_request_end],
-            "exception": [on_request_error],
         },
         limits=httpx.Limits(max_keepalive_connections=0, max_connections=10),
     )
-
-    original_init = openai.OpenAI.__init__
-
-    def patched_init(self, *args, **kwargs):
-        kwargs["http_client"] = instrumented_client
-        original_init(self, *args, **kwargs)
-
-    openai.OpenAI.__init__ = patched_init
-    _client_instrumented = True
-    logging_info.info("[openai_monitor] Logging OpenAI calls to %s", LOG_FILE)
 
 
 # Backward-compatible wrappers
@@ -264,3 +251,4 @@ def on_new_message(
         ),
         message,
     )
+

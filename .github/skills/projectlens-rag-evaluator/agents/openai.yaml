@@ -1,0 +1,4 @@
+interface:
+  display_name: "ProjectLens RAG Eval"
+  short_description: "Run and review RAG evaluation"
+  default_prompt: "Use $projectlens-rag-evaluator to run or review ProjectLens RAG evaluation, report measured results, and identify any remaining manual evidence gaps."

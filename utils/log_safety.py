@@ -17,6 +17,8 @@ SENSITIVE_KEYS = {
     "refresh_token",
     "id_token",
     "api-key",
+    "policy_id",
+    "phone_number",
 }
 
 
@@ -38,6 +40,13 @@ def _mask_token_like(text: str) -> str:
     text = re.sub(r"(?i)bearer\s+[A-Za-z0-9._\-]+", "Bearer [REDACTED_TOKEN]", text)
     text = re.sub(r"sk-[A-Za-z0-9]{10,}", "sk-[REDACTED]", text)
     return text
+
+def _mask_phone(text: str) -> str:
+    return re.sub(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)", "[REDACTED_PHONE]", text)
+
+def _mask_policy_id(text: str) -> str:
+    # ex: TPL-20251120-6242
+    return re.sub(r"\b[A-Z]{2,5}-\d{8}-\d{3,6}\b", "[REDACTED_POLICY_ID]", text)
 
 
 def sanitize_log_value(value: Any, depth: int = 0) -> Any:
@@ -65,6 +74,11 @@ def sanitize_log_value(value: Any, depth: int = 0) -> Any:
         return _truncate_text(value.decode("utf-8", errors="replace"))
 
     if isinstance(value, str):
-        return _truncate_text(_mask_email(_mask_token_like(value)))
+        masked = _mask_token_like(value)
+        masked = _mask_email(masked)
+        masked = _mask_phone(masked)
+        masked = _mask_policy_id(masked)
+        return _truncate_text(masked)
+
 
     return value

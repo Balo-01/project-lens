@@ -1,0 +1,107 @@
+# Example/manual workflow blueprint. Keep this file out of `.github/workflows/` until the missing helper scripts are restored.
+# The ingestion step below only scans the top-level `documents/` corpus.
+
+name: RAG Evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      data_path:
+        description: Path to the JSONL evaluation dataset
+        required: true
+        default: scripts/RAG_eval/insurance_questions.jsonl
+        type: string
+      persona:
+        description: Persona used for the evaluation run
+        required: true
+        default: policyholder
+        type: choice
+        options:
+          - policyholder
+          - prospect
+          - broker
+
+env:
+  DB_HOST: 127.0.0.1
+  DB_PORT: "5432"
+  DB_NAME: ragdb
+  DB_USER: raguser
+  DB_PASSWORD: ragpass
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  rag-evaluation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    services:
+      pgvector:
+        image: pgvector/pgvector:0.8.1-pg15
+        env:
+          POSTGRES_DB: ragdb
+          POSTGRES_USER: raguser
+          POSTGRES_PASSWORD: ragpass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U raguser -d ragdb"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Validate required secrets
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          test -n "$OPENAI_API_KEY" || {
+            echo "OPENAI_API_KEY is required for RAG evaluation."
+            exit 1
+          }
+
+      - name: Install project dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Initialize pgvector schema
+        run: python scripts/ci/init_pgvector.py
+
+      - name: Ingest top-level documents/ corpus
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python -m scripts.document_processing.auto_ingest_documents
+
+      - name: Run RAG evaluation
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: >
+          python -m scripts.RAG_eval.rag_eval
+          --data_path "${{ inputs.data_path }}"
+          --persona "${{ inputs.persona }}"
+
+      - name: Build Markdown summary
+        run: |
+          mkdir -p test-results
+          python scripts/ci/summarize_rag_eval.py \
+            --input scripts/RAG_eval/insurance_eval.json \
+            --output test-results/rag-eval-summary.md
+          cat test-results/rag-eval-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload RAG evaluation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rag-evaluation-results
+          path: |
+            scripts/RAG_eval/insurance_eval.json
+            test-results/rag-eval-summary.md
+            logs/*.log

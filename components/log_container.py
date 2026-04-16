@@ -1,4 +1,3 @@
-import json
 import streamlit as st
 from utils.openai_monitor import get_trace
 

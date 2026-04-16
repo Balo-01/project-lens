@@ -1,0 +1,18 @@
+{
+    "chat.mcp.serverSampling": {
+        "project-lens-v-2-0/.vscode/mcp.json: microsoft/playwright-mcp": {
+            "allowedModels": [
+                "copilot/auto",
+                "copilotcli/gpt-5.4",
+                "copilot/gpt-5.4-mini"
+            ]
+        },
+        "project-lens-v-2-0/.vscode/mcp.json: microsoft/markitdown": {
+            "allowedModels": [
+                "copilot/auto",
+                "copilotcli/gpt-5.4",
+                "copilot/gpt-5.4-mini"
+            ]
+        }
+    }
+}

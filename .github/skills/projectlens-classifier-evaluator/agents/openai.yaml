@@ -1,0 +1,4 @@
+interface:
+  display_name: "ProjectLens Classifier Eval"
+  short_description: "Review classifier evaluation evidence"
+  default_prompt: "Use $projectlens-classifier-evaluator to assess ProjectLens classifier performance, fairness, calibration, and the manual evidence needed for this change."

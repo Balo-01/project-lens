@@ -8,7 +8,6 @@ from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.database import Database
 from config.settings import AppSettings, load_settings
 from config.config import LoggerConfig
-from pathlib import Path
 
 from config.paths import DOCUMENTS_DIR
 from scripts.document_processing.embedding_documents import (
@@ -69,7 +68,6 @@ def ingest_new_files_from_folder(
 
 def main(settings: AppSettings, folder_path: Path = DOCUMENTS_DIR) -> None:
     Database.configure(settings.database)
-    DocumentsRepository.configure(settings.openai.api_key)
     repo = DocumentsRepository()
 
     files_from_db = get_all_files_from_db(repo)
