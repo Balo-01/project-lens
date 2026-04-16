@@ -45,3 +45,7 @@ out_policies/*
 !out_policies/.gitkeep
 data/claims/*.pdf
 data/claims/claims_records.json
+
+# GitHub structure hygiene
+.DS_Store
+tmp/

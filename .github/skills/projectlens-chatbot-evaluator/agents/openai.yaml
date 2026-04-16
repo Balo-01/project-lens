@@ -1,0 +1,4 @@
+interface:
+  display_name: "ProjectLens Chatbot Eval"
+  short_description: "Review chatbot golden-set behavior"
+  default_prompt: "Use $projectlens-chatbot-evaluator to assess ProjectLens chatbot robustness, flow, safety, and the evidence pack required for this change."

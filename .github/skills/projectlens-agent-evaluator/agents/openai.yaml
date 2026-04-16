@@ -1,0 +1,4 @@
+interface:
+  display_name: "ProjectLens Agent Eval"
+  short_description: "Review agent workflows and actions"
+  default_prompt: "Use $projectlens-agent-evaluator to assess ProjectLens agent workflows, tool and side-effect correctness, HITL behavior, and blocking failures."
