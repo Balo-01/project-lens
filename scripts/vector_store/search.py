@@ -140,9 +140,7 @@ class DocumentSearcher:
             results.sort(key=lambda x: x["cosine_score"], reverse=True)
             return results[:top_k]
         except (openai.RateLimitError, openai.APIConnectionError) as e:
-            self.logger_error.error(
-                f"search_cosine transient OpenAI error: {e}"
-            )
+            self.logger_error.error(f"search_cosine transient OpenAI error: {e}")
             return []
         except openai.BadRequestError as e:
             self.logger_error.error(f"search_cosine OpenAI bad request error: {e}")
@@ -213,8 +211,6 @@ class EntityProcessor:
         for pred in predictions:
             entities.append({"text": pred["word"], "type": pred["entity_group"]})
         return entities
-
-   
 
     def retrieve_and_mask_entities(self, text: str) -> dict:
         """
