@@ -22,7 +22,14 @@ from scripts.langgraph.main_agent_core.nodes import (
     n_supervisor,
 )
 from scripts.langgraph.main_agent_core.state import AgentState
-from scripts.langgraph.travel_claims_agent.graphs import claims_graph
+try:
+    from scripts.langgraph.travel_claims_agent.graphs import build_claims_graph
+except ImportError:
+    # Backward compatibility: older branch versions exposed a module-level claims_graph.
+    from scripts.langgraph.travel_claims_agent.graphs import claims_graph as _legacy_claims_graph
+
+    def build_claims_graph(_retrieval_deps=None):
+        return _legacy_claims_graph
 from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_travel_graph
 from utils.logging_setup import get_loggers
 
@@ -32,6 +39,7 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 def get_agent_graph(
     models: Dict[str, Any],
     *,
+    retrieval_deps: Optional[Any] = None,
     persona: Optional[str] = None,
     base_system_prompt: Optional[str] = None,
 ):
@@ -44,6 +52,7 @@ def get_agent_graph(
 
     travel_graph = build_travel_graph()
     builder.add_node("policy_create", make_n_policy(travel_graph))
+    claims_graph = build_claims_graph(retrieval_deps)
     builder.add_node("claim", make_n_claim(claims_graph, logger_info))
 
     builder.add_node("retrieve", n_retrieve)

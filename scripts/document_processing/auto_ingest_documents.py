@@ -69,7 +69,6 @@ def ingest_new_files_from_folder(
 
 def main(settings: AppSettings, folder_path: Path = DOCUMENTS_DIR) -> None:
     Database.configure(settings.database)
-    DocumentsRepository.configure(settings.openai.api_key)
     repo = DocumentsRepository()
 
     files_from_db = get_all_files_from_db(repo)

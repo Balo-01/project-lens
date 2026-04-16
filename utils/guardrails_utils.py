@@ -1,20 +1,57 @@
 from __future__ import annotations
 
 import json
+import time
 from logging import Logger
 from typing import  Tuple, Any, Optional, Set
 
-from nemoguardrails import RailsConfig, LLMRails
 
 from config.config import ModelConfig
-from config.paths import CONFIG_GUARDRAILS_DIR
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
-
-_NEMO = LLMRails(RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR)))
+from services.llm_service import llm_service
 logger_info, logger_error = get_loggers(LoggerConfig())
 
-logger_info.info("Initialised _NEMO")
+logger_info.info("Guardrails utils initialized")
+
+
+def _safe_guardrails_generate(
+    *,
+    messages: list[dict[str, str]],
+    options: dict[str, Any],
+    where: str,
+    retries: int = 2,
+    base_delay_seconds: float = 0.5,
+) -> Any:
+    """Run guardrails generation with lightweight retries.
+
+    Returns None after retries are exhausted, so callers can decide a safe fallback
+    without crashing the app on transient connectivity issues.
+    """
+    for attempt in range(retries + 1):
+        try:
+            return llm_service.guardrails_generate(messages=messages, options=options)
+        except Exception as exc:
+            if attempt >= retries:
+                logger_error.error(
+                    "[guardrails:%s] LLM call failed after %d attempts: %s",
+                    where,
+                    attempt + 1,
+                    exc,
+                    exc_info=True,
+                )
+                return None
+
+            delay = base_delay_seconds * (2**attempt)
+            logger_info.warning(
+                "[guardrails:%s] LLM call failed (attempt %d/%d). Retrying in %.1fs. Error: %s",
+                where,
+                attempt + 1,
+                retries + 1,
+                delay,
+                exc,
+            )
+            time.sleep(delay)
 
 def _get_policy_violations(result: Any) -> set[str]:
     """
@@ -157,14 +194,21 @@ def guardrails_check_input(question: str, logger: Logger, retry_function, config
                 - fallback_or_redirect (Optional[str]): Redirected reply, fallback text,
                   or None when the input is allowed and no fallback message was produced.
     """
-    res = _NEMO.generate(
+    res = _safe_guardrails_generate(
         messages=[{"role": "user", "content": question}],
         options={
             "rails": ["input"],
             "log": {"llm_calls": True, "activated_rails": True},
             "output_vars": True,
         },
+        where="input",
     )
+
+    if res is None:
+        logger_info.warning(
+            "[guardrails:input] Unavailable. Continuing without input rails enforcement for this request."
+        )
+        return False, None
 
     _emit_safety_json(res, logger, where="input")
 
@@ -229,7 +273,7 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
     """
     # Ask NeMo to run the OUTPUT rails and keep detailed logs for JSON introspection.
     logger.info("Checking output guardrails for reply: %s", reply)
-    res = _NEMO.generate(
+    res = _safe_guardrails_generate(
         messages=[
             {"role": "user", "content": user_text},
             {"role": "assistant", "content": reply},
@@ -239,7 +283,14 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
             "log": {"llm_calls": True, "activated_rails": True},
             "output_vars": True,
         },
+        where="output",
     )
+
+    if res is None:
+        logger_info.warning(
+            "[guardrails:output] Unavailable. Continuing without output rails enforcement for this response."
+        )
+        return False, None
 
     # Log the safety JSON.
     _emit_safety_json(res, logger, where="output")

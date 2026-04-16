@@ -2,10 +2,8 @@
 from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
 
 # from utils.chat_utils import answer_question
-from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
-from openai import OpenAI
-from typing import Optional, Union
+from typing import Any
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 
@@ -15,9 +13,9 @@ logger_info, logger_error = get_loggers(LoggerConfig())
 # create a function with question as argument. Inside the function create the domain_checker_prompt &
 # using question as a user message call an OPENAI instance with a very low temperature and return the response string.
 def check_question_domain(
-    model: Union[BaseChatModel, OpenAI],
+    model: dict[str, Any] | None,
     question: str,
-    messages: Optional[list[BaseMessage]] = None,
+    messages: list[BaseMessage] | None = None,
     answer_function=None,
 ) -> str:
     """
@@ -33,10 +31,10 @@ def check_question_domain(
         str: The response from the OpenAI instance indicating if the question is related to insurance.
     """
     # Generate the system prompt using the special function from prompt_utils
-    if messages is None:
-        messages = []
+    messages = messages or []
 
     try:
+        
         system_prompt = generate_system_prompt(
             persona=Persona.GENERAL_INSURANCE_PERSONA_PROMPT,
             tone=Tone.GENERAL_INSURANCE_DOMAIN_CHECKER_TONE_PROMPT,
