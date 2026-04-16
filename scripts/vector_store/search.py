@@ -5,7 +5,6 @@ import logging
 from config.config import NERConfig, LoggerConfig
 from transformers import AutoTokenizer, AutoModelForTokenClassification
 from transformers import pipeline
-from scripts.vector_store.embedding_service import get_embedding
 from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
 

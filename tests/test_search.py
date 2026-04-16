@@ -9,7 +9,6 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
-from scripts.vector_store.embedding_service import get_embedding
 from scripts.vector_store.search import DocumentSearcher
 from scripts.vector_store.document import Document
 from openai import OpenAI
