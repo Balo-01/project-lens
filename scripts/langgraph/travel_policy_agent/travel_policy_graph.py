@@ -13,7 +13,6 @@ from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command, interrupt
-import json
 
 from scripts.langgraph.travel_policy_agent.compute_premium import compute_premium
 from scripts.langgraph.travel_policy_agent.travel_agent_state import TravelQAState
@@ -996,11 +995,14 @@ def make_quote_issue(question_llm_structured, confirm_llm) -> Callable[[TravelQA
             user_text = state.get("messages", [])[-1] if state.get("messages") else None
             prompt = llm_classify_confirmation_prompt(user_text)
             label = confirm_llm.invoke(prompt).label
-            
+            quote = state.get("quote", {}) or {}
+            policy_id = quote.get("policy_id")
+
+
             if label == "affirmative":
-                quote = state.get("quote", {}) or {}
                 policy_id = _make_policy_id()
                 quote["policy_id"] = policy_id
+
                 
                 pdf_path = _generate_demo_policy_pdf(TravelAgentConfig.OUT_DIR, data, quote)
                 abs_path = Path(pdf_path).resolve()

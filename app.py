@@ -13,9 +13,10 @@ from config.settings import load_settings
 
 from scripts.backend import save_message, load_history
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
+from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.retriever import retrieve_context
-from scripts.langgraph.main_agent import get_agent_graph
+from scripts.langgraph.travel_claims_agent.helpers import configure_claims_agent
 
 from utils.persona_change_checker import check_persona_change
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
@@ -76,6 +77,12 @@ def build_telemetry_context() -> TelemetryContext:
     )
 
 settings = load_settings()
+Database.configure(settings.database)
+DocumentsRepository.configure(settings.openai.api_key)
+configure_claims_agent(settings)
+
+from scripts.langgraph.main_agent import get_agent_graph
+
 
 if "mode" not in st.session_state:
     st.session_state.mode = "Basic"
@@ -258,6 +265,8 @@ def mode_change_callback():
     if (
         st.session_state.mode == "RAG" or st.session_state.mode == "Agentic"
     ) and not st.session_state.rag_ready:
+        
+        DocumentsRepository.configure(settings.openai.api_key)
 
         st.session_state.rag_repo = DocumentsRepository()
         st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
