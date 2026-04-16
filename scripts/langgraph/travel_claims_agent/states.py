@@ -4,13 +4,8 @@ from langchain_core.messages import BaseMessage
 from langgraph.graph import add_messages
 from pydantic import BaseModel, Field, field_validator
 
-
-class RouterState(BaseModel):
-    messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
-    persona: List[str] = Field(default_factory=list)
-    context_chunks: List[Dict[str, Any]] = Field(default_factory=list)
-
-    def __getitem__(self, item) -> Any:
+class BaseState(BaseModel):
+    def __getitem__(self, item):
         return getattr(self, item)
 
     def __setitem__(self, item, value) -> None:
@@ -18,6 +13,12 @@ class RouterState(BaseModel):
 
     def get(self, item, default=None) -> Any:
         return getattr(self, item, default)
+
+class RouterState(BaseState):
+    messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
+    persona: List[str] = Field(default_factory=list)
+    context_chunks: List[Dict[str, Any]] = Field(default_factory=list)
+
 
 class FNOLFields(BaseModel):
     policy_id: Optional[str] = None
@@ -69,7 +70,7 @@ class FNOLFields(BaseModel):
             return v
         return None
 
-class FNOLSubgraphState(BaseModel):
+class FNOLSubgraphState(BaseState):
     messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
     persona: List[str] = Field(default_factory=list)
     extraction_window: int = 0
@@ -87,22 +88,12 @@ class FNOLSubgraphState(BaseModel):
     cancel_requested: bool = False
     retry: bool = False
 
-    def __getitem__(self, item) -> Any:
-        return getattr(self, item)
-
-    def __setitem__(self, item, value) -> None:
-        return setattr(self, item, value)
-
-    def get(self, item, default=None) -> Any:
-        return getattr(self, item, default)
-
-
 class StatusFields(BaseModel):
     claim_id: Optional[str] = None
     contact_email: Optional[str] = None
 
 
-class StatusSubgraphState(BaseModel):
+class StatusSubgraphState(BaseState):
     messages: Annotated[List[BaseMessage], add_messages] = Field(default_factory=list)
     persona: List[str] = Field(default_factory=list)
     extraction_window: int = 0
@@ -119,12 +110,3 @@ class StatusSubgraphState(BaseModel):
     routing_decision: Optional[str] = ""
     cancel_requested: bool = False
     retry: bool = False
-
-    def __getitem__(self, item) -> Any:
-        return getattr(self, item)
-
-    def __setitem__(self, item, value) -> None:
-        return setattr(self, item, value)
-
-    def get(self, item, default=None) -> Any:
-        return getattr(self, item, default)

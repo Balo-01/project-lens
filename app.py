@@ -28,6 +28,9 @@ from utils.logging_setup import get_loggers
 from utils.chat_utils import (
     _attempt_input_redirect_openai,
     _attempt_input_redirect_langchain,
+    init_chatbot,
+    process_question,
+    answer_question,
 )
 from utils.openai_monitor import (
     instrument_openai_client,
@@ -44,12 +47,7 @@ from utils.prompt_utils import (
     PERSONA_CHANGING_MESSAGES,
     RAG_EXTRA_INSTRUCTIONS,
 )
-from utils.chat_utils import (
-    init_chatbot,
-    process_question,
-    init_chatbot,
-    answer_question,
-)
+
 from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 
