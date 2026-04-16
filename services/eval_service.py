@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import json
-from typing import Optional, Dict
+from config.config import ModelConfig
+from typing import Optional
 
 from deepeval.metrics import GEval
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = ModelConfig.MODEL
 
 
 def _mk_result(
