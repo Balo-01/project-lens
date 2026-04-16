@@ -15,7 +15,6 @@ from typing import List
 from pathlib import Path
 import re
 import json
-from config.config import EmbeddingConfig
 from pydantic import ValidationError
 from utils.logging_setup import get_loggers
 import openai

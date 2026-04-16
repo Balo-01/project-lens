@@ -14,10 +14,9 @@ from langchain.prompts import PromptTemplate
 from langchain.schema import AIMessage
 from langgraph.types import interrupt
 
-from config.config import TravelAgentConfig
+from config.config import TravelAgentConfig, ModelConfig, LoggerConfig
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from utils.chat_utils import _attempt_input_redirect_langchain
-from config.config import ModelConfig
 from scripts.langgraph.shared.chunk_utils import _pack_chunks
 from scripts.langgraph.travel_claims_agent.helpers import get_system_prompt_for_persona, \
     STRICT_LLM, CREATIVE_LLM, send_email, generate_claim_pdf, \
@@ -27,7 +26,6 @@ from scripts.langgraph.travel_claims_agent.states import FNOLSubgraphState, Stat
 from scripts.vector_store.retriever import retrieve_context
 from utils.pdf_to_text import extract_text_from_pdf
 from utils.logging_setup import get_loggers
-from config.config import LoggerConfig
 from utils.fraud_routing import get_fraud_classifier   
 
 

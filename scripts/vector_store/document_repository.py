@@ -5,7 +5,6 @@ from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
-import openai
 
 
 class DocumentsRepository:

@@ -1,4 +1,3 @@
-from typing import Any
 
 from scripts.vector_store.search import DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository

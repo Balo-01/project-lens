@@ -6,9 +6,8 @@ from typing import  Tuple, Any, Optional, Set
 
 from nemoguardrails import RailsConfig, LLMRails
 
-from config.config import ModelConfig
+from config.config import ModelConfig, LoggerConfig
 from config.paths import CONFIG_GUARDRAILS_DIR
-from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 
 _NEMO = LLMRails(RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR)))
