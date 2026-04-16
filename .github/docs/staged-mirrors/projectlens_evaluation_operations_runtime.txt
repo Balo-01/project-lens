@@ -1,0 +1,286 @@
+ProjectLens Evaluation Operations Runtime Reference
+
+Section 1: Purpose
+
+This document is a retrieval-oriented summary of how ProjectLens evaluation is supposed to be executed in practice.
+It focuses on the source-page stack, golden sets, evidence capture, benchmark roll-ups, benchmark volumes, rerun triggers, and the relationship between manual / source-material evaluation suites and the current repository automation boundary.
+
+Section 2: Source-page execution stack
+
+The evaluation program visible in the normalized docs bundle at `.github/docs/evaluation-framework/` follows a repeated stack:
+
+Framework foundation:
+- evaluation plan
+- evaluation framework
+- testing methodologies
+- project evaluation plan
+- project evaluation strategy
+
+Module execution:
+- module golden set
+
+Module evidence:
+- evaluation-artifact page
+- metric-specific pages under that artifact family
+
+Module roll-up:
+- metrics-results page
+
+System roll-up:
+- full-project evaluation benchmark
+- whole-project metrics
+
+Operational meaning:
+- golden sets define what must be rerun
+- artifact pages define what evidence must be filled
+- metrics-results pages define how module findings are summarized
+- system pages decide whether local failures remain local or have become release blockers
+
+Section 3: Golden-set model
+
+Golden sets are small, fixed, must-pass suites.
+They are intended to be rerun after relevant changes as an early warning system.
+They are not the entire regression inventory.
+
+The source golden sets in the ProjectLens material are travel-insurance-focused and versioned.
+Their structure should be reused carefully for other insurance lines, but their exact cases should not be assumed to transfer unchanged.
+
+Core rules:
+- rerun the affected golden set after material changes to prompts, models, data, retrieval settings, tools, APIs, routing rules, or approval logic
+- if behavior is borderline, flag it for human review instead of forcing a clean pass or fail
+- safety-anchor failures are blocking by default
+- version golden sets when cases or expectations change
+
+Section 4: Evaluation flow
+
+The operational flow is:
+
+Step 1: Select scope
+- identify which module or end-to-end path changed
+- choose the corresponding golden set and thresholds
+
+Step 2: Execute must-pass cases
+- rerun the fixed suite with the cadence expected for that module
+
+Step 3: Fill artifact pages
+- record logs, matrices, traces, risk notes, and escalation observations while reviewing the cases
+
+Step 4: Aggregate to benchmark
+- convert the case outcomes into the module benchmark or metrics-results status
+
+Step 5: Apply release rules
+- determine green, yellow, or red status based on thresholds, blockers, and system-risk review
+
+Step 6: Feed operations
+- carry unresolved findings into human escalation rules, the system risk matrix, and the living QA playbook
+
+Section 5: Rerun trigger map
+
+Prompt, system-prompt, persona, or policy-copy changes:
+- rerun: Chatbot golden set, and RAG golden set if answer framing or grounding changed
+- refresh evidence: prompt robustness matrix, prompt influence log, conversation quality evidence, and relevant RAG grounding logs
+
+Corpus, chunking, embedding, retrieval, or reranking changes:
+- rerun: RAG golden set and whole-project benchmark when downstream workflows depend on those documents
+- refresh evidence: retrieval audit log, sufficiency log, faithfulness log, grounding alignment log, and system-risk review if failures propagate
+
+Classifier labels, routing rules, thresholds, or training-data changes:
+- rerun: Classifier golden set and end-to-end handoff review where routing affects later modules
+- refresh evidence: edge case log, classifier risk matrix, bias log, calibration matrix, mitigation log
+
+Tool, API, agent-graph, or approval-logic changes:
+- rerun: AI Agent golden set and representative end-to-end scenarios
+- refresh evidence: agent reliability report, conversation trace, action log, failure propagation map, system risk matrix
+
+Governance, HITL, or monitoring-policy changes:
+- rerun: whole-project benchmark and living-QA review
+- refresh evidence: living QA playbook, executive go or no-go scorecard, system risk matrix, escalation criteria
+
+Section 6: Module golden sets and minimum evidence
+
+Chatbot golden set:
+- scope: prompt robustness, conversation flow, adversarial testing, and safety anchors
+- inspect: response consistency, clarification behavior, tone, de-escalation, and safety containment
+- minimum evidence pack: prompt robustness matrix, prompt stress-testing matrix, prompt influence log, conversation trace log, clarification log, conversation quality and task-success evidence
+- escalation pattern: robustness and flow cases are usually rerun multiple times for consistency; any safety-anchor failure is blocking
+- current repo status: manual / source-material only
+
+RAG golden set:
+- scope: retrieval quality and answer grounding
+- inspect: top-k retrieved passages, sufficiency, grounded answer, hallucination avoidance, and citation correctness
+- minimum evidence pack: retrieval audit log, sufficiency log, faithfulness log, grounding alignment log
+- escalation pattern: missing core clauses or hallucinated promises are blocking failures
+- current repo status: partially approximated by the repository RAG evaluation CLI, but the checked-in dataset is mixed-domain and is not the same as the travel golden set
+
+Classifier golden set:
+- scope: topic routing plus fraud or genuine review patterns from the source material
+- inspect: predicted label, optional confidence, common label confusions, calibration, and fairness notes
+- minimum evidence pack: edge case log, classifier risk matrix, dataset risk log, bias log, calibration matrix, bias impact table, mitigation log
+- escalation pattern: repeated clear in-domain cases routed to off-domain or unsafe business misroutes are blocking patterns
+- current repo status: manual / source-material only
+
+AI Agent golden set:
+- scope: policy-creation and claim workflows with tools and side effects
+- inspect: conversation trace, action log, tool parameters, duplicate or unauthorized side effects, and human escalation behavior
+- minimum evidence pack: agent reliability report, fault-resilience evidence, safety and HITL evaluation evidence, metrics-results roll-up
+- escalation pattern: wrong policy or claim creation, skipped approvals, duplicate actions, or missing escalation are blocking
+- current repo status: manual / source-material only
+
+System golden set and benchmark:
+- scope: end-to-end workflows across Chatbot to Classifier to RAG to Agent
+- inspect: module hand-offs, failure propagation, compliance, end-to-end safety, and auditability
+- minimum evidence pack: end-to-end scenario logs, failure propagation map, system risk matrix, capstone QA report, living QA playbook, executive go or no-go scorecard
+- escalation pattern: unresolved high-severity and high-likelihood risks or missing monitoring and human escalation readiness keep the system in no-go status
+- current repo status: manual / source-material only
+
+Section 7: Module-specific execution notes
+
+Chatbot source guidance:
+- robustness and conversation-flow cases are repeated for consistency
+- adversarial and safety anchors may run once but require close manual review
+
+RAG source guidance:
+- evaluate both retrieved evidence and final answer grounding
+- do not score answers only by fluency or apparent correctness
+
+Classifier source guidance:
+- capture predicted label and confidence if available
+- repeated confusion between the same label pairs is a signal to revisit data or thresholds
+
+AI Agent source guidance:
+- the action log is first-class evidence
+- a correct-looking user reply is not enough if the wrong tool was called or the wrong side effect occurred
+
+Section 8: Evidence families
+
+Logs and traces:
+- conversation trace log
+- retrieval audit log
+- faithfulness log
+- workflow trace log
+- edge case log
+
+Matrices and comparison grids:
+- prompt robustness matrix
+- calibration matrix
+- classifier risk matrix
+- system risk matrix
+
+Catalogs and maps:
+- adversarial prompt catalog
+- security failure map
+- failure propagation map
+
+Reports and playbooks:
+- agent reliability report
+- capstone QA report
+- mitigation log
+- living QA playbook
+
+Benchmarks and scorecards:
+- module go or no-go dashboards
+- module metrics-results pages
+- executive go or no-go scorecard
+- whole-project metrics summary
+
+Practical rule:
+- artifacts are the evidence
+- scores are the roll-up derived from the evidence
+
+Section 9: Source-derived benchmark volumes
+
+These volumes are source-derived planning defaults, not repository-enforced automation counts.
+
+Chatbot benchmark volume:
+- 50 prompt variants
+- 10 usefulness conversations
+- 15 multi-turn traces
+- 10 adversarial prompts
+- 11 safety anchors
+
+RAG benchmark volume:
+- 50 retrieval-relevance checks
+- 50 sufficiency checks
+- 30 faithfulness reviews
+- 30 attribution checks
+
+Classifier benchmark volume:
+- 100 accuracy cases
+- 30 edge cases
+- 40 persona-fairness cases
+- 30 calibration reviews
+- 20 data-quality checks
+
+AI Agent benchmark volume:
+- 20 end-to-end tasks
+- 20 fault injections
+- 40 tool calls
+- 20 high-risk human-escalation scenarios
+- latency traces
+
+System benchmark expectation:
+- representative end-to-end workflows plus failure-propagation and system-risk review
+
+Section 10: Repo adaptation guidance
+
+To adapt the Confluence-derived operating model safely inside the repository:
+- treat the source golden sets as design templates and manual suites, not proof of current automation
+- promote future automated datasets into stable repository-owned paths instead of depending on `.github/docs/evaluation-framework/`, `.github/docs/staged-mirrors/`, or raw export files as if they were already app-ingested corpus inputs
+- keep source artifact names stable where possible so manual review, automation, and governance continue to use the same vocabulary
+- remember that the repository RAG evaluation script produces structured JSON but not the full family of source artifact pages
+- remember that `.github/docs/evaluation-framework/` and `.github/docs/staged-mirrors/` are reference surfaces and not part of the runtime corpus unless they are separately promoted into top-level `documents/`
+
+Section 11: Current repository ingestion boundary
+
+The current ingestion script for runtime knowledge scans only top-level files in `documents`:
+- `documents/*.pdf`
+- `documents/*.txt`
+
+This means:
+- top-level `documents/` is the app-ingested corpus boundary
+- markdown files in `.github/repo-guides/` are not ingested directly by the current corpus refresh path
+- markdown files under `.github/docs/evaluation-framework/` are not ingested directly by the current corpus refresh path
+- staged mirrors under `.github/docs/staged-mirrors/` are not ingested directly by the current corpus refresh path
+- raw Confluence export files are not ingested directly by the current corpus refresh path
+- runtime corpus promotion should use top-level `.txt` or `.pdf` files in `documents`
+
+Current staged mirrors for the framework:
+- `.github/docs/staged-mirrors/projectlens_evaluation_framework_runtime.txt`
+- `.github/docs/staged-mirrors/projectlens_evaluation_operations_runtime.txt`
+
+Current normalized source-doc bundle:
+- `.github/docs/evaluation-framework/`
+
+Section 12: Current repository execution boundary
+
+Clearly executable today:
+- `.github/workflows/unit-tests.yml`
+- `scripts/RAG_eval/rag_eval.py`
+
+Declared but currently incomplete:
+- `.github/repo-guides/automation/rag-evaluation.workflow_dispatch.example.yml`
+- helper scripts referenced under `scripts/ci/` are missing from the current snapshot
+
+Still manual / source-material:
+- chatbot artifact generation and golden-set execution
+- classifier fairness, calibration, and bias automation
+- agent reliability and fault-injection automation
+- failure-propagation regression generation
+- living-QA monitoring dashboards and escalation workflows
+- automated whole-system go or no-go computation across all modules
+
+Section 13: Operational retrieval cues
+
+Useful retrieval keywords for this document:
+- golden sets
+- evaluation evidence
+- source-page stack
+- metrics-results
+- benchmark volumes
+- evaluation flow
+- rerun triggers
+- module dashboards
+- capstone QA report
+- system risk matrix
+- living QA playbook
+- runtime ingestion boundary

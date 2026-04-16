@@ -41,3 +41,7 @@ logs/*
 !logs/.gitkeep
 data/claims/*.pdf
 data/claims/claims_records.json
+
+# GitHub structure hygiene
+.DS_Store
+tmp/

@@ -1,0 +1,4 @@
+interface:
+  display_name: "ProjectLens System Eval"
+  short_description: "Roll up system-level readiness"
+  default_prompt: "Use $projectlens-system-evaluator to synthesize ProjectLens module evidence, map failure propagation, and produce a system go or no-go recommendation."

@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a runtime, retrieval, agent, or workflow bug.
+title: "[Bug]: "
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - App/runtime
+        - Retrieval or ingestion
+        - Agent behavior
+        - GitHub automation
+        - Repo guides / documentation
+    validations:
+      required: true
+  - type: textarea
+    id: current_behavior
+    attributes:
+      label: What happened?
+      description: Describe the current behavior and any user-visible impact.
+    validations:
+      required: true
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Share the commands, inputs, workflow runs, or data needed to reproduce the issue.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, screenshots, or references
+      description: Add any supporting evidence that helps narrow the issue.
