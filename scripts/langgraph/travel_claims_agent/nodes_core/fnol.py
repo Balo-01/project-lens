@@ -13,8 +13,8 @@ from langchain.schema import AIMessage
 from config.config import TravelAgentConfig
 from scripts.langgraph.travel_claims_agent.helpers import (
     CLAIM_JSON,
-    CREATIVE_LLM,
-    STRICT_LLM,
+    _require_creative_llm,
+    _require_strict_llm,
     _pack_chunks,
     generate_claim_pdf,
     get_system_prompt_for_persona,
@@ -35,7 +35,7 @@ def extract_fnol_fields_agent(state: FNOLSubgraphState):
         ]
     )
 
-    structured_llm = STRICT_LLM.with_structured_output(FNOLFields, method="json_mode")
+    structured_llm = _require_strict_llm().with_structured_output(FNOLFields, method="json_mode")
 
     prompt_template = PromptTemplate.from_template(
         """
@@ -138,7 +138,7 @@ def ask_missing_fnol_fields_agent(state: FNOLSubgraphState):
         Provide a short, friendly sentence that tells the user what's left to fill in.
         """
         )
-        chain = prompt | CREATIVE_LLM
+        chain = prompt | _require_creative_llm()
         response = chain.invoke(
             {
                 "system_prompt": system_prompt,
@@ -198,16 +198,24 @@ def verify_policy_node(state: FNOLSubgraphState):
     }
 
 
-def create_claim_node(state: FNOLSubgraphState):
+def create_claim_node(state: FNOLSubgraphState, retrieval_deps=None):
     fnol = state.get("fnol_data")
     claims = []
 
     query_docs = f"Required documents for {fnol.loss_type} insurance claims."
-    docs_results = retrieve_context(query_docs, top_k=2)
+    docs_results = (
+        retrieve_context(query_docs, retrieval_deps, top_k=2)
+        if retrieval_deps is not None
+        else []
+    )
     docs_context = " ".join([r["content"] for r in docs_results])
 
     query_timeline = f"Claim processing timeline for {fnol.loss_type} insurance claims."
-    timeline_results = retrieve_context(query_timeline, top_k=2)
+    timeline_results = (
+        retrieve_context(query_timeline, retrieval_deps, top_k=2)
+        if retrieval_deps is not None
+        else []
+    )
     timeline_context = " ".join([r["content"] for r in timeline_results])
 
     if docs_context.strip():
@@ -221,7 +229,7 @@ def create_claim_node(state: FNOLSubgraphState):
         {context}
         """
         )
-        chain_docs = prompt_docs | CREATIVE_LLM
+        chain_docs = prompt_docs | _require_creative_llm()
         summarized_docs = chain_docs.invoke({"loss_type": fnol.loss_type, "context": docs_context})
         docs_summary = summarized_docs.content.strip()
         docs_summary = re.sub(r"[\n;]+", ", ", docs_summary)
@@ -241,7 +249,7 @@ def create_claim_node(state: FNOLSubgraphState):
         {context}
         """
         )
-        chain_timeline = prompt_timeline | CREATIVE_LLM
+        chain_timeline = prompt_timeline | _require_creative_llm()
         summarized_timeline = chain_timeline.invoke({"loss_type": fnol.loss_type, "context": timeline_context})
         timeline_summary = summarized_timeline.content.strip()
         timeline_summary = re.sub(r"[\n;]+", ", ", timeline_summary)
@@ -309,7 +317,7 @@ def summarize_fnol_agent(state: FNOLSubgraphState):
     """
     )
 
-    chain = prompt_template | CREATIVE_LLM
+    chain = prompt_template | _require_creative_llm()
     response = chain.invoke({"system_prompt": system_prompt, "claim_json": json.dumps(claim)})
 
     content = response.content.strip()

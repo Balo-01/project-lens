@@ -8,7 +8,6 @@ from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.database import Database
 from config.settings import AppSettings, load_settings
 from config.config import LoggerConfig
-from pathlib import Path
 
 from config.paths import DOCUMENTS_DIR
 from scripts.document_processing.embedding_documents import (

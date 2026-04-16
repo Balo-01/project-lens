@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import START, StateGraph
 
@@ -28,6 +27,7 @@ from scripts.langgraph.travel_policy_agent.core.schemas import (
     QuestionResponse,
     TopicLabel,
 )
+from services.llm_service import llm_service
 from utils.openai_monitor import instrument_openai_client
 
 
@@ -36,14 +36,14 @@ instrument_openai_client()
 
 def _build_tools():
     strict_llm = wrap_tool(
-        ChatOpenAI(
+        llm_service.get_langchain_chat_model(
             model=ModelConfig.MODEL,
             temperature=TravelAgentConfig.STRICT_LLM_TEMPERATURE,
         ),
         "strict_llm",
     )
     question_llm = wrap_tool(
-        ChatOpenAI(
+        llm_service.get_langchain_chat_model(
             model=ModelConfig.MODEL,
             temperature=TravelAgentConfig.QUESTION_LLM_TEMPERATURE,
         ),

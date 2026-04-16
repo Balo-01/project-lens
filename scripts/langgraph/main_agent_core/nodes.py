@@ -125,9 +125,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def n_retrieve(state: AgentState) -> AgentState:
+def n_retrieve(state: AgentState, retrieval_deps: Any = None) -> AgentState:
     q = state["sanitized_question"]
-    raw_chunks = retrieve_context(q) or []
+    raw_chunks = retrieve_context(q, retrieval_deps) if retrieval_deps is not None else []
     state["context_chunks"] = pack_chunks(raw_chunks)
     state["rag_found"] = bool(state["context_chunks"])
     return state

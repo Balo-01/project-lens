@@ -36,6 +36,14 @@ from utils.logging_setup import get_loggers
 logger_info, logger_error = get_loggers(LoggerConfig())
 
 
+def _error_fallback_answer() -> Dict[str, Any]:
+    return {
+        "answer": "Sorry, I hit a temporary connectivity issue while processing your request. Please try again.",
+        "show_references": False,
+        "context_chunks": [],
+    }
+
+
 def get_agent_graph(
     models: Dict[str, Any],
     *,
@@ -55,7 +63,7 @@ def get_agent_graph(
     claims_graph = build_claims_graph(retrieval_deps)
     builder.add_node("claim", make_n_claim(claims_graph, logger_info))
 
-    builder.add_node("retrieve", n_retrieve)
+    builder.add_node("retrieve", lambda s: n_retrieve(s, retrieval_deps))
     builder.add_node("maybe_clarify", lambda s: n_maybe_clarify(s, models))
     builder.add_node("build_prompt", n_build_prompt)
     builder.add_node("generate", lambda s: n_generate(s, models))
@@ -120,13 +128,29 @@ def get_agent_graph(
             "thread_id": thread_id,
         }
         cfg = {"configurable": {"thread_id": thread_id}}
-        return graph.invoke(state_in, config=cfg)
+        try:
+            return graph.invoke(state_in, config=cfg)
+        except Exception as exc:
+            logger_error.exception(
+                "[main_agent] graph.invoke failed for thread_id=%s: %s",
+                thread_id,
+                exc,
+            )
+            return _error_fallback_answer()
 
     def resume_with_human_input(
         thread_id: str,
         human_value: str,
     ) -> Dict[str, Any]:
         cfg = {"configurable": {"thread_id": thread_id}}
-        return graph.invoke(Command(resume=str(human_value)), config=cfg)
+        try:
+            return graph.invoke(Command(resume=str(human_value)), config=cfg)
+        except Exception as exc:
+            logger_error.exception(
+                "[main_agent] graph.resume failed for thread_id=%s: %s",
+                thread_id,
+                exc,
+            )
+            return _error_fallback_answer()
 
     return graph, run_user_message, resume_with_human_input

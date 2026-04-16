@@ -1,11 +1,13 @@
 from langchain_core.documents import Document
 from langchain_community.document_loaders import UnstructuredFileLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from scripts.PDF_ocr.pdf_to_text import (
+
+from utils.pdf_to_text import (
     read_source_to_bytes,
     _extract_lines_with_pypdf,
     clean_pages_to_text,
 )
+
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.models import DocumentModel
 from config.config import LoggerConfig

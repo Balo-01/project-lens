@@ -6,8 +6,8 @@ from langchain.schema import AIMessage
 
 from scripts.langgraph.travel_claims_agent.helpers import (
     CLAIM_JSON,
-    CREATIVE_LLM,
-    STRICT_LLM,
+    _require_creative_llm,
+    _require_strict_llm,
     _pack_chunks,
     get_system_prompt_for_persona,
 )
@@ -26,7 +26,7 @@ def collect_status_fields_agent(state: StatusSubgraphState):
         ]
     )
 
-    structured_llm = STRICT_LLM.with_structured_output(StatusFields, method="json_mode")
+    structured_llm = _require_strict_llm().with_structured_output(StatusFields, method="json_mode")
 
     prompt_template = PromptTemplate.from_template(
         """
@@ -83,7 +83,7 @@ def ask_missing_status_fields_agent(state: StatusSubgraphState):
         Provide a short, friendly sentence that tells the user what's left to fill in.
         """
         )
-        chain = prompt | CREATIVE_LLM
+        chain = prompt | _require_creative_llm()
         response = chain.invoke(
             {
                 "system_prompt": system_prompt,
@@ -146,7 +146,7 @@ def verify_user_identity_node(state: StatusSubgraphState):
         """
     )
 
-    chain = prompt | STRICT_LLM
+    chain = prompt | _require_strict_llm()
     result = chain.invoke({"provided": str(provided_contact), "stored": stored_contact})
     text = result.content.strip()
     if text == "0":
@@ -165,7 +165,7 @@ def verify_user_identity_node(state: StatusSubgraphState):
     )
 
 
-def summarize_status_agent(state: StatusSubgraphState):
+def summarize_status_agent(state: StatusSubgraphState, retrieval_deps=None):
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
     claim_id = state.get("status_data").claim_id
     claims = []
@@ -177,7 +177,11 @@ def summarize_status_agent(state: StatusSubgraphState):
     claim = next((c for c in claims if c["claim_id"] == claim_id), None)
 
     query_stage = f"Information about {claim['status']} {claim['loss_type']} insurance claims."
-    stage_context = retrieve_context(query_stage, top_k=2)
+    stage_context = (
+        retrieve_context(query_stage, retrieval_deps, top_k=2)
+        if retrieval_deps is not None
+        else []
+    )
     stage_context_cleaned = " ".join([r["content"] for r in stage_context])
 
     prompt_template = PromptTemplate.from_template(
@@ -197,7 +201,7 @@ def summarize_status_agent(state: StatusSubgraphState):
     """
     )
 
-    chain = prompt_template | CREATIVE_LLM
+    chain = prompt_template | _require_creative_llm()
     response = chain.invoke(
         {
             "system_prompt": system_prompt,

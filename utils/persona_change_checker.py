@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Any
+from typing import Any, Optional
 from langchain_core.messages import BaseMessage
 
 from utils.prompt_utils import Persona, Tone, Domain, generate_system_prompt
@@ -30,7 +30,7 @@ def check_persona_change(
       - "YES: BROKER"
     """
     if messages is None:
-                messages = []
+        messages = []
 
     try:
         system_prompt = generate_system_prompt(

@@ -1,13 +1,13 @@
 from openai import OpenAI
-import os
 import sys
 from pathlib import Path
+
+from services import llm_service
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1] 
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT)) 
 
-from openai import OpenAI
 from sqlalchemy import text
 from config.settings import AppSettings, load_settings
 from scripts.vector_store.database import Database
@@ -105,7 +105,10 @@ def main(settings: AppSettings) -> None:
 
     # Query similar documents
     query: str = "Who founded Liverpool FC?"
-    results: list[Document] = repo.query_similar_data(query, top_k=3)
+    results: list[Document] = repo.query_similar_data(
+        llm_service.embed_text(query),
+        top_k=3,
+    )
     print(f"\nTop {len(results)} results for query: '{query}'")
     for entry in results:
         print(f"\nDocument ID {entry.id}:")

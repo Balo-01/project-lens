@@ -2,7 +2,6 @@ import json
 import os
 from datetime import datetime
 from typing import List, Dict, Any
-from typing import List, Dict, Any
 from utils.fraud_classifier import get_fraud_classifier
 
 from config.paths import CONVERSATION_TRACE_LOG

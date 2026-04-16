@@ -6,8 +6,7 @@ from logging import Logger
 from typing import  Tuple, Any, Optional, Set
 
 
-from config.config import ModelConfig
-from config.config import LoggerConfig
+from config.config import ModelConfig, LoggerConfig
 from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
 logger_info, logger_error = get_loggers(LoggerConfig())

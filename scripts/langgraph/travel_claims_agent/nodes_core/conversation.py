@@ -7,8 +7,8 @@ from langgraph.types import interrupt
 
 from config.config import ModelConfig
 from scripts.langgraph.travel_claims_agent.helpers import (
-    CREATIVE_LLM,
-    STRICT_LLM,
+    _require_creative_llm,
+    _require_strict_llm,
     _pack_chunks,
     get_system_prompt_for_persona,
     send_email,
@@ -37,7 +37,7 @@ def ask_user(state: Union[FNOLSubgraphState, StatusSubgraphState]):
         user_raw_reply,
         info_logger,
         lambda: _attempt_input_redirect_langchain(
-            CREATIVE_LLM,
+            _require_creative_llm(),
             "",
             user_raw_reply,
             info_logger,
@@ -79,7 +79,7 @@ def escalate_to_human(state: Union[FNOLSubgraphState, StatusSubgraphState]):
     Do not ask further questions. Do not continue the workflow. Do not tell him that the conversation seems fraudulent.
     """
     )
-    chain = prompt_template | CREATIVE_LLM
+    chain = prompt_template | _require_creative_llm()
     response = chain.invoke({"system_prompt": get_system_prompt_for_persona(state.get("persona")[-1])})
     result = response.content.strip()
 
@@ -114,7 +114,7 @@ def analyze_cancel_intent_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     """
     )
 
-    chain = prompt | STRICT_LLM
+    chain = prompt | _require_strict_llm()
     result = chain.invoke({"user_text": user}).content.strip().lower()
 
     if "yes" in result:
@@ -157,7 +157,7 @@ def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     """
     )
 
-    chain = prompt | STRICT_LLM
+    chain = prompt | _require_strict_llm()
     intent = chain.invoke({"user_text": user}).content.strip().lower()
     info_logger.info(intent)
 
@@ -167,7 +167,7 @@ def analyze_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
         return {"clarification_needed": False}
 
 
-def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState]):
+def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphState], retrieval_deps=None):
     system_prompt = get_system_prompt_for_persona(state.get("persona")[-1])
 
     last_human_message = None
@@ -178,7 +178,11 @@ def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
 
     user = last_human_message.content.strip()
 
-    rag_answer = retrieve_context(user, top_k=2)
+    rag_answer = (
+        retrieve_context(user, retrieval_deps, top_k=2)
+        if retrieval_deps is not None
+        else []
+    )
     context_text = " ".join(r["content"] for r in rag_answer if "content" in r)
 
     prompt_explain = PromptTemplate.from_template(
@@ -198,7 +202,7 @@ def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     """
     )
 
-    chain = prompt_explain | CREATIVE_LLM
+    chain = prompt_explain | _require_creative_llm()
     response = chain.invoke({"system_prompt": system_prompt, "user": user, "context": context_text})
     content = response.content.strip()
     chunkz = _pack_chunks(rag_answer)

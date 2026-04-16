@@ -28,6 +28,9 @@ from utils.logging_setup import get_loggers
 from utils.chat_utils import (
     _attempt_input_redirect_openai,
     _attempt_input_redirect_langchain,
+    init_chatbot,
+    process_question,
+    answer_question,
 )
 from utils.openai_monitor import (
     instrument_openai_client,
@@ -44,12 +47,7 @@ from utils.prompt_utils import (
     PERSONA_CHANGING_MESSAGES,
     RAG_EXTRA_INSTRUCTIONS,
 )
-from utils.chat_utils import (
-    init_chatbot,
-    process_question,
-    init_chatbot,
-    answer_question,
-)
+
 from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 
@@ -58,7 +56,6 @@ settings = load_settings()
 logger_info, logger_error = get_loggers(LoggerConfig())
 Database.configure(settings.database)
 configure_claims_agent(settings)
-
 
 
 ############################################################
@@ -220,6 +217,7 @@ PERSONA_CONFIG = {
         "changing": PERSONA_CHANGING_MESSAGES[Persona.BROKER],
     },
 }
+
 
 def _ensure_retrieval_ready() -> None:
     """
@@ -492,10 +490,14 @@ if st.session_state.disabled and st.session_state.last_user_message:
                     # --- Retrieve RAG context only in RAG mode ---
                     if st.session_state.mode == "RAG":
                         if st.session_state.ner_model is not None:
-                            ner_result = st.session_state.ner_model.retrieve_and_mask_entities(
-                                st.session_state.last_user_message
+                            ner_result = (
+                                st.session_state.ner_model.retrieve_and_mask_entities(
+                                    st.session_state.last_user_message
+                                )
                             )
-                            st.session_state.entities = [e["text"] for e in ner_result["entities"]]
+                            st.session_state.entities = [
+                                e["text"] for e in ner_result["entities"]
+                            ]
 
                         context_chunks = retrieve_context(
                             st.session_state.last_user_message,
@@ -503,7 +505,9 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         )
                         st.session_state.last_context = context_chunks
 
-                        rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+                        rag_system_prompt = (
+                            base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
+                        )
                         only_text_chunks = [c["content"] for c in context_chunks]
 
                         prompt_to_answer = build_prompt(
