@@ -1,20 +1,15 @@
-import os
 from typing import Any, Iterable
-
-from dotenv import load_dotenv
 from openai import OpenAI
 from langchain_openai import ChatOpenAI
 from config.config import ModelConfig, EmbeddingConfig
 from utils.openai_monitor import create_instrumented_http_client
 from nemoguardrails import RailsConfig, LLMRails
 from config.paths import CONFIG_GUARDRAILS_DIR
+from config.settings import AppSettings, load_settings
 
 class LLMService:
-    def __init__(self) -> None:
-        load_dotenv(override=True)
-        self._api_key = os.getenv("OPENAI_API_KEY")
-        if not self._api_key:
-            raise ValueError("OPENAI_API_KEY is not set.")
+    def __init__(self, settings: AppSettings) -> None:
+        self._api_key = settings.openai.api_key
 
         self._http_client = create_instrumented_http_client()
         self._client = OpenAI(
@@ -133,4 +128,4 @@ class LLMService:
         )
 
 
-llm_service = LLMService()
+llm_service = LLMService(load_settings())
