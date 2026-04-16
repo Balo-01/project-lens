@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 import unittest
+from warnings import deprecated
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]  # utils/usage/tests/... -> repo root
 if str(PROJECT_ROOT) not in sys.path:
@@ -9,8 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from utils.usage.usage_tracker import UsageTracker
 
-# OBSOLETE
-
+@deprecated("This file will be removed in future version")
 class TestUsageTracker(unittest.TestCase):
     def setUp(self):
         self.tracker = UsageTracker()

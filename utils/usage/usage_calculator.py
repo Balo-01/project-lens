@@ -116,8 +116,6 @@ class UsageCalculator:
             return 0.0
         return round((tokens / 1000.0) * self.cfg.OUTPUT_USD_PER_1K, 6)
 
-    # Modificati asta ca ar trb sa primeasca list[dict], nu string
-    # Am modificat eu
     def cost_per_interaction(
         self, prompt_text: list[dict], completion_text: str
     ) -> dict:
