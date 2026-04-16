@@ -2,16 +2,13 @@ from __future__ import annotations
 
 import streamlit as st
 from logging import Logger
-from openai import OpenAI, OpenAIError
-from typing import Optional, Union
-
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.messages import BaseMessage
-from langchain.chat_models import init_chat_model
+from openai import OpenAIError
+from typing import Optional, Any
+from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain.tools import tool
 from langchain.agents import initialize_agent, AgentType
-
+from langchain_core.messages import BaseMessage
+from langchain.tools import tool
 
 from utils.prompt_router import check_question_domain
 from utils.tone_checker import check_answer_tone
@@ -22,7 +19,7 @@ from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
 from config.paths import POLICIES_CSV
 import json
-
+from services.llm_service import llm_service
 TOOLS = [
     {
         "type": "function",
@@ -62,11 +59,25 @@ def get_policy_details(policy_id: str) -> str:
                 })
     return json.dumps({"error": "Policy not found."})
 
+
 tools = [get_policy_details]
+
+def _config_to_runtime_settings(mcnf: type[ModelConfig] | ModelConfig) -> dict[str, Any]:
+    """
+    Converts a config class/object into a lightweight runtime settings dict.
+    """
+    return {
+        "model": mcnf.MODEL,
+        "temperature": mcnf.TEMPERATURE,
+        "max_tokens": mcnf.MAX_TOKENS,
+        "top_p": mcnf.TOP_P,
+        "provider": getattr(mcnf, "MODEL_PROVIDER", "openai"),
+        "option": getattr(mcnf, "OPTION", "VANILLA"),
+    }
 
 def answer_question(
     question: str,
-    model: Union[BaseChatModel, OpenAI],
+    model: dict[str, Any] | BaseChatModel | None,
     system_prompt: str = "",
     messages: Optional[list[BaseMessage]] = None,
 ) -> str:
@@ -87,26 +98,34 @@ def answer_question(
         messages = []
 
     try:
+        if isinstance(model, dict):
+            runtime_model = model
+        elif model is None:
+            runtime_model = _config_to_runtime_settings(ModelConfig)
+        else:
+            runtime_model = _config_to_runtime_settings(ModelConfig)
+            runtime_model["option"] = "LANGCHAIN"
+            runtime_model["_langchain_model"] = model
 
-        if ModelConfig.OPTION == "VANILLA":
+        if runtime_model.get("option") == "VANILLA":
             result = run_chat(
-                model,
-                logger_info,
-                logger_error,
-                question,
-                system_prompt,
-                messages,
+                model_settings=runtime_model,
+                logger_info=logger_info,
+                logger_error=logger_error,
+                question=question,
+                system_prompt=system_prompt,
+                messages=messages,
             )
-            return result["content"]
+        else:
+            result = run_chat_langchain(
+                model_settings=runtime_model,
+                logger_info=logger_info,
+                logger_error=logger_error,
+                question=question,
+                system_prompt=system_prompt,
+                chat_history=messages,
+            )
 
-        result = run_chat_langchain(
-            model,
-            logger_info,
-            logger_error,
-            question,
-            system_prompt,
-            messages,
-        )
         return result["content"]
 
     except OpenAIError as e:
@@ -145,7 +164,7 @@ def init_chatbot(
     mcnf: ModelConfig = ModelConfig,
     place: str = "basic",
     api_key: str | None = None,
-) -> Union[BaseChatModel, OpenAI]:
+) -> dict[str, Any] | BaseChatModel:
     """
     Initializes and stores a chatbot model in the Streamlit session state.
 
@@ -159,64 +178,72 @@ def init_chatbot(
     """
     logger_info, _ = get_loggers(LoggerConfig())
     logger_info.info("Initializing chatbot with option: %s", mcnf.OPTION)
+
     if not api_key:
         raise ValueError("api_key is required for init_chatbot")
 
     if mcnf.OPTION == "VANILLA":
-        model = OpenAI(api_key=api_key)
-        model.temperature = mcnf.TEMPERATURE
-        model.max_tokens = mcnf.MAX_TOKENS
-        model.top_p = mcnf.TOP_P
-        model.model_name = mcnf.MODEL
-
+        model_obj: dict[str, Any] | BaseChatModel = _config_to_runtime_settings(mcnf)
     else:
-        model = init_chat_model(
+        model_obj = llm_service.get_langchain_chat_model(
             model=mcnf.MODEL,
-            model_provider=mcnf.MODEL_PROVIDER,
-            api_key=api_key,
             temperature=mcnf.TEMPERATURE,
             max_tokens=mcnf.MAX_TOKENS,
             top_p=mcnf.TOP_P,
-        )
+    )
 
     if place != "":
-        # if we do not want to store the model, but just to use
         if "models" not in st.session_state:
-            st.session_state.models = {place: model}
+            st.session_state.models = {place: model_obj}
         else:
-            st.session_state.models[place] = model
+            st.session_state.models[place] = model_obj
 
-    return model
-
+    return model_obj
 
 def run_chat_langchain(
-    model: BaseChatModel,
+    model_settings: dict[str, Any] | BaseChatModel | None,
     logger_info: Logger,
     logger_error: Logger,
     question: str,
     system_prompt: str = "",
-    chat_history: Optional[list[BaseMessage]] = None,
-) -> dict:
+    chat_history: list[BaseMessage] | None = None,
+) -> dict[str, Any]:
     """
-    Runs a chat interaction using LangChain agent with function calling (tools).
+    Executes a chat request via a LangChain agent with tool support.
+
+    The model can be provided directly, via settings dict, or built dynamically
+    from runtime configuration. The agent runs the given question (optionally
+    prefixed with a system prompt) and returns the response.
+
+    All errors are logged and a fallback response is returned.
     """
     try:
         logger_info.info("Starting chat call using LangChain agent with tools.")
 
-        # Use tool directly
+        if isinstance(model_settings, BaseChatModel):
+            model = model_settings
+        elif isinstance(model_settings, dict) and model_settings.get("_langchain_model"):
+            model = model_settings["_langchain_model"]
+        else:
+            settings = model_settings if isinstance(model_settings, dict) else _config_to_runtime_settings(ModelConfig)
+            model = llm_service.get_langchain_chat_model(
+                model=settings.get("model"),
+                temperature=settings.get("temperature"),
+                max_tokens=settings.get("max_tokens"),
+                top_p=settings.get("top_p"),
+            )
+
         agent = initialize_agent(
-            tools,  # tools = [get_policy_details]
+            tools,
             model,
             agent=AgentType.OPENAI_FUNCTIONS,
             verbose=True,
         )
 
-        # Optionally prepend system prompt
         input_text = question
         if system_prompt:
             input_text = f"{system_prompt}\n{question}"
 
-        # Run agent
         output = agent.run(input_text)
         logger_info.info("Agent executed, output: %s", output)
 
@@ -259,10 +286,8 @@ def run_chat_langchain(
         )
         return {"content": "Something went wrong in the conversation."}
 
-
-
 def run_chat(
-    model: OpenAI,
+    model_settings: dict[str, Any],
     logger_info: Logger,
     logger_error: Logger,
     question: str,
@@ -304,16 +329,16 @@ def run_chat(
         logger_info.info("[run_chat] Sanitized user question: %s", sanitized_question)
 
         # Send initial request to OpenAI with tools enabled
-        response = model.responses.create(
-            model=model.model_name,
-            input=[{"role": "system", "content": system_prompt_extra_guide}]
+        response = llm_service.chat(
+            model=model_settings.get("model"),
+            messages=[{"role": "system", "content": system_prompt_extra_guide}]
             + messages
             + [{"role": "user", "content": sanitized_question}],
-            temperature=model.temperature,
-            max_output_tokens=model.max_tokens,
-            top_p=model.top_p,
+            temperature=model_settings.get("temperature"),
+            max_output_tokens=model_settings.get("max_tokens"),
+            top_p=model_settings.get("top_p"),
             tools=TOOLS,
-            tool_choice="auto"
+            tool_choice="auto",
         )
         logger_info.info("[run_chat] Initial OpenAI response received.")
 
@@ -362,14 +387,14 @@ def run_chat(
                     )
                     logger_info.info("[run_chat] Sending second request to OpenAI with function output.")
 
-                    response2 = model.responses.create(
-                        model=model.model_name,
-                        input=messages_new,
-                        temperature=model.temperature,
-                        max_output_tokens=model.max_tokens,
-                        top_p=model.top_p,
+                    response2 = llm_service.chat(
+                        model=model_settings.get("model"),
+                        messages=messages_new,
+                        temperature=model_settings.get("temperature"),
+                        max_output_tokens=model_settings.get("max_tokens"),
+                        top_p=model_settings.get("top_p"),
                         tools=TOOLS,
-                        tool_choice="auto"
+                        tool_choice="auto",
                     )
                     logger_info.info("[run_chat] Second OpenAI response received.")
 
@@ -398,10 +423,10 @@ def run_chat(
                     logger_info.info(
                         "[run_chat] Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | Reply: %s",
                         question,
-                        model.model_name,
-                        model.temperature,
-                        model.max_tokens,
-                        model.top_p,
+                        model_settings.get("model"),
+                        model_settings.get("temperature"),
+                        model_settings.get("max_tokens"),
+                        model_settings.get("top_p"),
                         final_text,
                     )
                     return {"content": final_text}
@@ -415,10 +440,10 @@ def run_chat(
         logger_info.info(
             "[run_chat] Prompt: %s | Model: %s | Temp: %s | Tokens: %s | Top_p: %s | Reply: %s",
             question,
-            model.model_name,
-            model.temperature,
-            model.max_tokens,
-            model.top_p,
+            model_settings.get("model"),
+            model_settings.get("temperature"),
+            model_settings.get("max_tokens"),
+            model_settings.get("top_p"),
             final_text,
         )
 
@@ -452,36 +477,41 @@ REWRITE_INSTRUCTIONS = (
 
 
 def _attempt_input_redirect_langchain(
-    model: BaseChatModel,
+    model: dict[str, Any] | BaseChatModel | None,
     system_prompt: str,
     user_text: str,
     logger: Logger,
 ) -> str:
     """
-    Attempts a single **input redirect** using the LangChain model.
+    Attempts an input redirect using a LangChain model.
 
-    Produces a short, friendly assistant **reply** that brings the user
-    back into the insurance scope: either ask a clarifying question or
-    politely decline and list relevant insurance topics. Never answer the
-    out-of-scope request itself.
+    Produces a short reply that steers the user back to supported topics
+    without answering the out-of-scope request. The model can be provided
+    directly, via config dict, or built dynamically from runtime settings.
 
-    Args:
-        model (BaseChatModel): LangChain chat model to invoke.
-        system_prompt (str): Base system prompt for your assistant.
-        user_text (str): Original user message (blocked as S24).
-        logger (Logger): Logger for audit/debug messages.
-
-    Returns:
-        str: Redirect reply; empty string on failure.
+    Returns the redirect message or an empty string on failure.
     """
     try:
+        if isinstance(model, BaseChatModel):
+            lc_model = model
+        elif isinstance(model, dict) and model.get("_langchain_model"):
+            lc_model = model["_langchain_model"]
+        else:
+            settings = model if isinstance(model, dict) else _config_to_runtime_settings(ModelConfig)
+            lc_model = llm_service.get_langchain_chat_model(
+                model=settings.get("model"),
+                temperature=settings.get("temperature"),
+                max_tokens=settings.get("max_tokens"),
+                top_p=settings.get("top_p"),
+            )
+
         prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", (system_prompt or "") + REWRITE_INSTRUCTIONS),
                 ("user", "User message:\n{ux}\n\nReturn the assistant reply only."),
             ]
         )
-        chain = prompt | model
+        chain = prompt | lc_model
         out = chain.invoke({"ux": user_text})
         return (getattr(out, "content", out) or "").strip()
     except RuntimeError as e:
@@ -496,31 +526,29 @@ def _attempt_input_redirect_langchain(
 
 
 def _attempt_input_redirect_openai(
-    client: OpenAI,
+    model: dict[str, Any] | BaseChatModel | None,
     system_prompt: str,
     user_text: str,
     logger: Logger,
 ) -> str:
     """
-    Attempts a single **input redirect** using the OpenAI Responses API.
+    Attempts an input redirect using the centralized OpenAI LLM service.
 
-    Produces a short, friendly assistant **reply** that keeps the conversation
-    within insurance scope (clarify or decline with guidance). Never answer the
-    out-of-scope request itself.
+    Produces a short reply that steers the user back to supported topics
+    without answering the out-of-scope request. The model is selected from
+    input settings or defaults.
 
-    Args:
-        client (OpenAI): Initialized OpenAI client.
-        system_prompt (str): Base system prompt for your assistant.
-        user_text (str): Original user message (blocked as S24).
-        logger (Logger): Logger for audit/debug messages.
-
-    Returns:
-        str: Redirect reply; empty string on failure.
+    Returns the redirect message or an empty string on failure.
     """
     try:
-        resp = client.responses.create(
-            model=ModelConfig.MODEL,
-            input=[
+        if isinstance(model, dict):
+            model_name = model.get("model", ModelConfig.MODEL)
+        else:
+            model_name = ModelConfig.MODEL
+
+        resp = llm_service.chat(
+            model=model_name,
+            messages=[
                 {
                     "role": "system",
                     "content": (system_prompt or "") + REWRITE_INSTRUCTIONS,

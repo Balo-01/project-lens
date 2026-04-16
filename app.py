@@ -55,7 +55,6 @@ settings = load_settings()
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 Database.configure(settings.database)
-DocumentsRepository.configure(settings.openai.api_key)
 configure_claims_agent(settings)
 
 from scripts.langgraph.main_agent import get_agent_graph
