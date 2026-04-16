@@ -1,9 +1,11 @@
+import json
+from typing import Any
+from dataclasses import dataclass
+
 from scripts.vector_store.search import DocumentSearcher
-from scripts.vector_store.document_repository import DocumentsRepository
 from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import rewrite_prompt, reranking_prompt
-import streamlit as st
 from pydantic import BaseModel, ValidationError
 from services.llm_service import llm_service
 import openai
@@ -25,7 +27,14 @@ class RerankedList(BaseModel):
     passages: list[Reranked]
 
 
-def rewrite_query(original_query: str) -> str:
+@dataclass(frozen=True)
+class RetrievalDeps:
+    ner_model: Any
+    rerank_model: Any
+    searcher: DocumentSearcher
+
+
+def rewrite_query(original_query: str, model) -> str:
     """
     Rewrites a user query into a more search-friendly form using the centralized LLM service.
 
@@ -282,27 +291,24 @@ def rerank_with_ensemble(query, cosine_results, exact_results, top_k=5):
     return reranked[:top_k]
 
 
-
-
-
-def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
+def retrieve_context(user_input: str, deps: RetrievalDeps, top_k: int = 5) -> list[dict]:
     """
     Retrieves relevant document chunks using semantic similarity, exact match,
     and LLM reranking for optimal ordering.
 
     Args:
         user_input (str): The user's input question.
+        deps (RetrievalDeps): Retrieval dependencies.
         top_k (int): Number of top results to retrieve.
 
     Returns:
         list[dict]: Reranked chunks with metadata and scores.
     """
     try:
-        ner_result = st.session_state.ner_model.retrieve_and_mask_entities(user_input)
+        ner_result = deps.ner_model.retrieve_and_mask_entities(user_input)
         masked_input = ner_result["masked_text"]
 
-        searcher = DocumentSearcher(DocumentsRepository())
-        cosine_results = searcher.search_cosine(
+        cosine_results = deps.searcher.search_cosine(
             masked_input, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
         )
 
@@ -311,32 +317,43 @@ def retrieve_context(user_input: str, top_k: int = 5) -> list[dict]:
 
         exact_results = []
         for entity in ner_result["entities"]:
-            exact_list = searcher.search_exact(
+            exact_list = deps.searcher.search_exact(
                 entity["text"], top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
             )
             exact_results.extend(exact_list)
+
         logger_info.info(f"[retrieve_context] Exact hits: {len(exact_results)}")
 
         attempts, current_query, final_results = 0, user_input, []
+
         while attempts <= RetrievalConfig.MAX_REWRITES:
             logger_info.info(f"[retrieve_context] Rerank attempt {attempts + 1}")
+
             final_results = rerank_with_ensemble(
-                current_query, cosine_results, exact_results, top_k
+                current_query,
+                cosine_results,
+                exact_results,
+                deps.rerank_model,
+                top_k,
             )
+
             if (
                 final_results
                 and final_results[0][0] >= RetrievalConfig.LOW_CONF_THRESHOLD
             ):
                 break
+
             if attempts == RetrievalConfig.MAX_REWRITES:
                 break
-            rewritten = rewrite_query(current_query)
+
+            rewritten = rewrite_query(current_query, deps.rerank_model)
             logger_info.info(f"[retrieve_context] Query rewritten → {rewritten}")
             current_query = rewritten
-            cosine_results = searcher.search_cosine(
+
+            cosine_results = deps.searcher.search_cosine(
                 current_query, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
             )
-            exact_results = searcher.search_exact(
+            exact_results = deps.searcher.search_exact(
                 current_query, top_k * RetrievalConfig.OVERFETCH_MULTIPLIER
             )
             attempts += 1

@@ -8,7 +8,6 @@ from transformers import pipeline
 from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
 
-import streamlit as st
 import openai
 
 
@@ -215,19 +214,9 @@ class EntityProcessor:
             entities.append({"text": pred["word"], "type": pred["entity_group"]})
         return entities
 
-    def __save_entities(self, entities: list) -> None:
-        """
-        Saves entities to the session state.
+   
 
-        Args:
-            entities (list): A list of dicts of 'text' and 'type' of entities.
-        """
-        if "entities" not in st.session_state:
-            st.session_state.entities = []
-        st.session_state.entities = [e["text"] for e in entities]
-        return
-
-    def retrieve_and_mask_entities(self, text: str, save_entities: bool = True) -> dict:
+    def retrieve_and_mask_entities(self, text: str) -> dict:
         """
         Mask named entities in the input text with their entity types.
 
@@ -243,16 +232,10 @@ class EntityProcessor:
 
         masked_text = self.__mask_entities(predictions, text)
         entities = self.__retrieve_entities(predictions)
-        if save_entities:
-            self.__save_entities(entities)
 
         return {"masked_text": masked_text, "entities": entities}
 
     # Example usage:
-
-    def empty_entities(self) -> None:
-        if "entities" in st.session_state:
-            st.session_state.entities = []
 
 
 # text = "John Smith went to New York"
