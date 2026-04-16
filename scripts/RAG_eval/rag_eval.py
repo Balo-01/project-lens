@@ -31,7 +31,6 @@ from utils.prompt_utils import Persona, generate_system_prompt, Domain
 from utils.logging_setup import get_loggers
 
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
-from scripts.vector_store.document_repository import DocumentsRepository
 
 
 

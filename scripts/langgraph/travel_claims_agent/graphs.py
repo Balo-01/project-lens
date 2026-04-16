@@ -23,6 +23,19 @@ memory = MemorySaver()
 # Accept retrieval dependencies from the caller (UI layer) instead of relying
 # on global/session state. This keeps the graph backend-agnostic.
 def build_claims_graph(retrieval_deps):
+    """
+    Build and return the travel claims LangGraph workflow.
+
+    Creates the FNOL and Status subgraphs, wires them into a router graph,
+    and injects retrieval dependencies into the nodes that require retrieval.
+
+    Args:
+        retrieval_deps: Retrieval dependencies used by claim nodes that call
+            the retrieval pipeline.
+
+    Returns:
+        A compiled claims graph wrapped with logging, ready to be invoked.
+    """
 
     fnol_builder = StateGraph(FNOLSubgraphState)
 
@@ -147,10 +160,19 @@ def build_claims_graph(retrieval_deps):
 
     def route_intent_agent(state: RouterState):
         """
-        Use the LLM to determine if the user wants to:
-        - file a new claim (FNOL flow)
-        - check claim status (Status flow)
-        - or something else (fallback)
+        Route the user request to the FNOL or Status subgraph and return the resulting state.
+
+        Uses the LLM to classify the latest user message as either a new claim
+        request (FNOL) or a claim status request (STATUS), then invokes the
+        corresponding subgraph.
+
+        Args:
+            state (RouterState): The current router state containing messages,
+                persona, and optional context chunks.
+
+        Returns:
+            dict: A state update containing the messages, persona, and context_chunks
+                returned by the selected subgraph.
         """
         last_human = None
         for msg in reversed(state.get("messages")):
