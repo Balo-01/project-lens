@@ -11,6 +11,11 @@ class SettingsError(ValueError):
 	"""Raised when the environment configuration is invalid."""
 
 
+def _normalize_openai_api_key(value: str) -> str:
+	"""Normalize API key by removing accidental whitespace/newlines from copy/paste."""
+	return "".join(value.split())
+
+
 @dataclass(frozen=True)
 class OpenAISettings:
 	api_key: str
@@ -77,10 +82,13 @@ def _get_csv_env(name: str) -> tuple[str, ...]:
 
 def build_settings() -> AppSettings:
 	"""Build validated application settings from environment variables."""
+	api_key = _normalize_openai_api_key(_get_required_env("OPENAI_API_KEY"))
+	if not api_key:
+		raise SettingsError("Missing required environment variable: OPENAI_API_KEY")
 
 	return AppSettings(
 		openai=OpenAISettings(
-			api_key=_get_required_env("OPENAI_API_KEY"),
+			api_key=api_key,
 		),
 		database=DatabaseSettings(
 			user=_get_required_env("DB_USER"),
@@ -102,4 +110,8 @@ def load_settings() -> AppSettings:
 	"""Load .env, then build and cache the application settings."""
 
 	load_dotenv(override=True)
-	return build_settings()
+	settings = build_settings()
+
+	# Keep process env normalized for libraries that read OPENAI_API_KEY directly.
+	os.environ["OPENAI_API_KEY"] = settings.openai.api_key
+	return settings
