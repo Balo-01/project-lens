@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import time
 from logging import Logger
 from typing import  Tuple, Any, Optional, Set
 
@@ -19,38 +18,22 @@ def _safe_guardrails_generate(
     messages: list[dict[str, str]],
     options: dict[str, Any],
     where: str,
-    retries: int = 2,
-    base_delay_seconds: float = 0.5,
 ) -> Any:
-    """Run guardrails generation with lightweight retries.
+    """Run guardrails generation once.
 
-    Returns None after retries are exhausted, so callers can decide a safe fallback
-    without crashing the app on transient connectivity issues.
+    Returns None on failure so callers can decide a safe fallback without
+    crashing the app on connectivity issues.
     """
-    for attempt in range(retries + 1):
-        try:
-            return llm_service.guardrails_generate(messages=messages, options=options)
-        except Exception as exc:
-            if attempt >= retries:
-                logger_error.error(
-                    "[guardrails:%s] LLM call failed after %d attempts: %s",
-                    where,
-                    attempt + 1,
-                    exc,
-                    exc_info=True,
-                )
-                return None
-
-            delay = base_delay_seconds * (2**attempt)
-            logger_info.warning(
-                "[guardrails:%s] LLM call failed (attempt %d/%d). Retrying in %.1fs. Error: %s",
-                where,
-                attempt + 1,
-                retries + 1,
-                delay,
-                exc,
-            )
-            time.sleep(delay)
+    try:
+        return llm_service.guardrails_generate(messages=messages, options=options)
+    except Exception as exc:
+        logger_error.error(
+            "[guardrails:%s] LLM call failed: %s",
+            where,
+            exc,
+            exc_info=True,
+        )
+        return None
 
 def _get_policy_violations(result: Any) -> set[str]:
     """

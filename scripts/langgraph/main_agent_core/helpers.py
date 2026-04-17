@@ -5,6 +5,7 @@ import re
 from typing import Any, Callable, Dict, List, Optional
 
 from config.config import ModelConfig
+from config.paths import POLICY_SOURCE_PDF
 from utils.chat_utils import _attempt_input_redirect_langchain, _attempt_input_redirect_openai
 from utils.policy_setup import policy_prompt_builder
 from utils.prompt_utils import Domain, Persona, Tone, generate_system_prompt
@@ -80,7 +81,7 @@ def make_system_prompt() -> str:
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
     policy_prompt = policy_prompt_builder(
-        pdf_paths=["./data/projectlens_master_expanded.pdf"],
+        pdf_paths=[POLICY_SOURCE_PDF],
         max_pages=None,
         size_cap_mb=80,
         clean=True,
