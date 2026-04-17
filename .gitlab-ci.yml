@@ -12,9 +12,9 @@ variables:
 
 Build Docker:
   stage: build
-  tags:
-    - build
-    - docker
+    # tags:
+    # - build
+    # - docker
   before_script:
     # Login to the Gitlab Docker Registry
     - docker login -u $CI_REGISTRY_USER -p $CI_JOB_TOKEN $CI_REGISTRY
@@ -23,3 +23,13 @@ Build Docker:
     - FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME docker-compose build
     # Push build image to Gitlab's Docker Registry
     - docker push $FINAL_IMAGE_NAME
+
+Run Tests:
+  stage: test
+    # tags:
+    # - build
+    # - docker
+  script:
+    # Run tests through docker-compose using
+    # the newly built image
+    - FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME docker-compose up --exit-code-from tests tests
