@@ -102,6 +102,11 @@ def _log_agent_event(
         payload=payload or {},
     )
 
+def _cap_user_input(user_text: str, limit: int = 1_000_000) -> str:
+    if not isinstance(user_text, str):
+        return str(user_text)
+    return user_text if len(user_text) <= limit else user_text[:limit]
+
 
 def _format_tool_value(value: Any, limit: int = 400) -> str:
     """Return a safe string for logging tool data."""
@@ -450,7 +455,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
                 state,
                 persona,
                 "travel_policy.input_guardrails_triggered",
-                {"user_input": user_text},
+                {"user_input": _cap_user_input(user_text)},
             )
 
             message = "I can’t process this request. Could you please rephrase?"
@@ -469,7 +474,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
             state,
             persona,
             "travel_policy.intent_detected",
-            {"intent": intent, "user_input": user_text},
+            {"intent": intent, "user_input": _cap_user_input(user_text)},
         )
 
         if intent == "handoff_general":
@@ -505,7 +510,7 @@ def make_ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_l
             state,
             persona,
             "travel_policy.topic_detected",
-            {"topic": topic, "user_input": user_text},
+            {"topic": topic, "user_input": _cap_user_input(user_text)},
         )
 
         if topic == "policy_faq":

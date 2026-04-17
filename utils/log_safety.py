@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-MAX_LOG_STR_LEN = 1000
+MAX_LOG_STR_LEN = 20000
 MAX_LOG_LIST_ITEMS = 20
 MAX_LOG_DEPTH = 4
 

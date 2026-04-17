@@ -515,6 +515,7 @@ def fraud_classifier_node(state) -> dict:
         else getattr(fnol_data, "policy_id", None)
     )
     masked_policy_id = sanitize_log_value({"policy_id": raw_policy_id}).get("policy_id")
+    safe_conversation_excerpt = sanitize_log_value(conversation_text[:500])
 
     trace_entry = {
         "timestamp": datetime.utcnow().isoformat(),
@@ -524,10 +525,10 @@ def fraud_classifier_node(state) -> dict:
         "routing_action": routing,
         "persona": state.get("persona")[-1] if state.get("persona") else None,
         "raw_per_turn": [round(s, 4) for s in per_turn_scores],
-        "conversation_excerpt": conversation_text[:500]
+        "conversation_excerpt": safe_conversation_excerpt,
     }
 
-    FRAUD_DEBUG_LOG_PATH = str(FRAUD_DEBUG_LOG) #str -> for keeping the downstream open()/os.path logic unchanged
+    FRAUD_DEBUG_LOG_PATH = str(FRAUD_DEBUG_LOG)  # str -> for keeping downstream open()/os.path logic unchanged
     os.makedirs(os.path.dirname(FRAUD_DEBUG_LOG_PATH), exist_ok=True)
     with open(FRAUD_DEBUG_LOG_PATH, "a", encoding="utf-8") as f:
         f.write(json.dumps(trace_entry, ensure_ascii=False) + "\n")
@@ -536,6 +537,7 @@ def fraud_classifier_node(state) -> dict:
             f"policy_id={masked_policy_id} label={trace_entry.get('label')} "
             f"route={trace_entry.get('routing_action')}"
         )
+
 
     info_logger.info(f"[fraud_classifier_node] Label={label}, Prob={avg_score:.3f}, Route={routing}")
 
