@@ -17,6 +17,7 @@ from langgraph.types import interrupt
 from config.config import TravelAgentConfig, ModelConfig, LoggerConfig
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from utils.chat_utils import _attempt_input_redirect_langchain
+from utils.log_safety import sanitize_log_value
 from scripts.langgraph.shared.chunk_utils import _pack_chunks
 from scripts.langgraph.travel_claims_agent.states import FNOLSubgraphState, StatusSubgraphState, \
     FNOLFields, StatusFields
@@ -507,9 +508,17 @@ def fraud_classifier_node(state) -> dict:
         info_logger.info("[OK] Claim considered legitimate → proceeding with creation.")
 
     # --- Log for audit ---
+    fnol_data = state.get("fnol_data", {})
+    raw_policy_id = (
+        fnol_data.get("policy_id")
+        if isinstance(fnol_data, dict)
+        else getattr(fnol_data, "policy_id", None)
+    )
+    masked_policy_id = sanitize_log_value({"policy_id": raw_policy_id}).get("policy_id")
+
     trace_entry = {
         "timestamp": datetime.utcnow().isoformat(),
-        "policy_id": getattr(state.get("fnol_data", {}), "policy_id", None),
+        "policy_id": masked_policy_id,
         "label": label,
         "confidence": round(float(avg_score), 4),
         "routing_action": routing,
@@ -524,7 +533,7 @@ def fraud_classifier_node(state) -> dict:
         f.write(json.dumps(trace_entry, ensure_ascii=False) + "\n")
         info_logger.info(
             "[fraud_classifier_node] Fraud trace persisted to logs/fraud_debug_log.jsonl "
-            f"policy_id={trace_entry.get('policy_id')} label={trace_entry.get('label')} "
+            f"policy_id={masked_policy_id} label={trace_entry.get('label')} "
             f"route={trace_entry.get('routing_action')}"
         )
 
