@@ -8,7 +8,15 @@ COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+#COPY . .
+COPY app.py .
+COPY requirements.txt .
+COPY start.sh ingest.sh ./
+COPY components ./components
+COPY config ./config
+COPY services ./services
+COPY utils ./utils
+COPY data ./data
 
 COPY start.sh ingest.sh ./
 RUN sed -i 's/\r$//' start.sh
