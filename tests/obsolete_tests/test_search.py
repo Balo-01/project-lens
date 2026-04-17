@@ -8,7 +8,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]  # tests/test_search.py -> re
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))  # make project imports work from any cwd
 
-
+from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.search import DocumentSearcher
 from scripts.vector_store.document import Document
@@ -80,16 +80,23 @@ def main():
         }
     ]
 
-    for chunk in chunks:
-        doc = Document(
-            id=chunk["id"],
-            document_name=chunk["document_name"],
-            content=chunk["content"],
-            meta=chunk["meta"],
-            embedding=chunk["embedding"]
-        )
-        repo._session.add(doc)
-    repo._session.commit()
+    session = Database.get_session()
+    try:
+        for chunk in chunks:
+            doc = Document(
+                id=chunk["id"],
+                document_name=chunk["document_name"],
+                content=chunk["content"],
+                meta=chunk["meta"],
+                embedding=chunk["embedding"]
+            )
+            session.add(doc)
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
     print("Documents added.")
 
     query_exact = "John Smith"

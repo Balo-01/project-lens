@@ -22,13 +22,17 @@ from deepeval.metrics import (
 )
 
 from app import PERSONA_CONFIG
+from scripts.vector_store.retriever import RetrievalDeps, retrieve_context
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
-from scripts.vector_store.retriever import retrieve_context
 from utils.chat_utils import process_question, init_chatbot
 from utils.prompt_builder import build_prompt
 from utils.prompt_utils import Persona, generate_system_prompt, Domain
 from utils.logging_setup import get_loggers
+
+from scripts.vector_store.search import EntityProcessor, DocumentSearcher
+
+
 
 # ================== 0) CONFIG ======================
 from config.config import LoggerConfig, RagevalConfig
@@ -46,7 +50,8 @@ def rag_pipeline(
     question: str,
     persona: Persona,
     top_k: int = TOP_K,
-    models: dict = None
+    models: dict = None,
+    retrieval_deps=None
 ) -> Dict[str, Any]:
     """
     Executes the Retrieval-Augmented Generation (RAG) pipeline for a given question.
@@ -62,7 +67,7 @@ def rag_pipeline(
                         final prompt, and the model's answer.
     """
     # Retrieve relevant contexts
-    contexts: List[str] = retrieve_context(question, top_k)
+    contexts: List[str] = retrieve_context(question, retrieval_deps, top_k)
 
     # Generate system prompt based on persona
     system_prompt: str = generate_system_prompt(
@@ -125,6 +130,7 @@ def evaluate_one(
     persona: Persona,
     qid: Optional[str] = None,
     models: dict = None,
+    retrieval_deps=None,
 ) -> CaseResult:
     """
     Evaluates the RAG pipeline on a single question.
@@ -144,7 +150,13 @@ def evaluate_one(
     """
     # Measure execution latency
     t0 = time.monotonic()
-    result = rag_pipeline(question, persona=persona, top_k=top_k, models=models)
+    result = rag_pipeline(
+        question,
+        persona=persona,
+        top_k=top_k,
+        models=models,
+        retrieval_deps=retrieval_deps,
+    )
     latency = time.monotonic() - t0
 
     answer = result["answer"]
@@ -277,7 +289,6 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
     - Saves output to JSON
     """
     Database.configure(settings.database)
-    DocumentsRepository.configure(settings.openai.api_key)
 
     # Load dataset from provided path
     questions = load_questions_jsonl(data_path)
@@ -291,6 +302,13 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
         )
     }
 
+    ner_model = EntityProcessor()
+    retrieval_deps = RetrievalDeps(
+        ner_model=ner_model,
+        rerank_model=models["low_temp"],
+        searcher=DocumentSearcher(DocumentsRepository()),
+    )
+
     # Run evaluation for all cases
     results: List[CaseResult] = []
     for row in questions:
@@ -303,6 +321,7 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
             persona=persona,
             qid=row.get("id"),
             models=models,
+            retrieval_deps=retrieval_deps,
         )
         results.append(res)
 

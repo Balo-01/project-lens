@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 from config.paths import CONVERSATIONS_DIR
 from typing import Optional, List
-import json
 
 # Contract & orchestrator
 from utils.message_history.history_store import HistoryStore

@@ -15,6 +15,8 @@ from scripts.backend import save_message, load_history
 from scripts.vector_store.database import Database
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.document_repository import DocumentsRepository
+from scripts.vector_store.retriever import RetrievalDeps, retrieve_context
+from scripts.langgraph.main_agent import get_agent_graph
 from scripts.vector_store.retriever import retrieve_context
 from scripts.langgraph.travel_claims_agent.helpers import configure_claims_agent
 
@@ -26,6 +28,9 @@ from utils.logging_setup import get_loggers
 from utils.chat_utils import (
     _attempt_input_redirect_openai,
     _attempt_input_redirect_langchain,
+    init_chatbot,
+    process_question,
+    answer_question,
 )
 from utils.openai_monitor import (
     instrument_openai_client,
@@ -42,12 +47,7 @@ from utils.prompt_utils import (
     PERSONA_CHANGING_MESSAGES,
     RAG_EXTRA_INSTRUCTIONS,
 )
-from utils.chat_utils import (
-    init_chatbot,
-    process_question,
-    init_chatbot,
-    answer_question,
-)
+
 from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 
@@ -55,10 +55,7 @@ settings = load_settings()
 
 logger_info, logger_error = get_loggers(LoggerConfig())
 Database.configure(settings.database)
-DocumentsRepository.configure(settings.openai.api_key)
 configure_claims_agent(settings)
-
-from scripts.langgraph.main_agent import get_agent_graph
 
 
 ############################################################
@@ -120,6 +117,9 @@ if "ner_model" not in st.session_state:
 if "disabled" not in st.session_state:
     st.session_state.disabled = False
 
+if "retrieval_deps" not in st.session_state:
+    st.session_state.retrieval_deps = None
+
 if "last_user_message" not in st.session_state:
     st.session_state.last_user_message = None
 
@@ -141,6 +141,7 @@ if "use_resume" not in st.session_state:
     st.session_state.use_resume = False
 
 # --- Persist the compiled LangGraph + helpers across reruns ---
+#
 if "lg_graph" not in st.session_state:
     st.session_state.lg_graph = None
 if "lg_run_step" not in st.session_state:
@@ -217,16 +218,55 @@ PERSONA_CONFIG = {
     },
 }
 
-# Build graph only once per session (kept in session_state)
-if st.session_state.models and st.session_state.lg_graph is None:
-    g, run_step, resume_step = get_agent_graph(
-        models=st.session_state.models,
-        persona=st.session_state.persona,  # optional
-        base_system_prompt=st.session_state.system_prompt,
-    )
-    st.session_state.lg_graph = g
-    st.session_state.lg_run_step = run_step
-    st.session_state.lg_resume_step = resume_step
+
+def _ensure_retrieval_ready() -> None:
+    """
+    Ensure RAG/Agentic retrieval dependencies exist in session state.
+    This prevents mode-switch timing issues where Agentic runs before deps are built.
+    """
+    if st.session_state.get("rag_repo") is None:
+        st.session_state.rag_repo = DocumentsRepository()
+    if st.session_state.get("searcher") is None:
+        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
+    if st.session_state.ner_model is None:
+        st.session_state.ner_model = EntityProcessor()
+    if st.session_state.retrieval_deps is None:
+        st.session_state.retrieval_deps = RetrievalDeps(
+            ner_model=st.session_state.ner_model,
+            rerank_model=st.session_state.models.get("low_temp"),
+            searcher=st.session_state.searcher,
+        )
+    st.session_state.rag_ready = True
+
+
+def _ensure_agent_graph_ready() -> None:
+    """
+    Ensure Agentic graph helpers are built before invocation.
+    """
+    if st.session_state.retrieval_deps is None:
+        return
+
+    if (
+        st.session_state.lg_graph is None
+        or st.session_state.lg_run_step is None
+        or st.session_state.lg_resume_step is None
+    ):
+        g, run_step, resume_step = get_agent_graph(
+            models=st.session_state.models,
+            retrieval_deps=st.session_state.retrieval_deps,
+            persona=st.session_state.persona,
+            base_system_prompt=st.session_state.system_prompt,
+        )
+        st.session_state.lg_graph = g
+        st.session_state.lg_run_step = run_step
+        st.session_state.lg_resume_step = resume_step
+
+
+# Eagerly ensure deps/helpers when reopening an existing Agentic/RAG session.
+if st.session_state.mode in ("RAG", "Agentic"):
+    _ensure_retrieval_ready()
+if st.session_state.mode == "Agentic":
+    _ensure_agent_graph_ready()
 
 
 def set_persona(persona) -> None:
@@ -241,17 +281,11 @@ def set_persona(persona) -> None:
 def mode_change_callback() -> None:
     # change the mode in the session state to the selected radio button value
     st.session_state.mode = st.session_state.radio_mode
-    if (
-        st.session_state.mode == "RAG" or st.session_state.mode == "Agentic"
-    ) and not st.session_state.rag_ready:
 
-        st.session_state.rag_repo = DocumentsRepository()
-        st.session_state.searcher = DocumentSearcher(st.session_state.rag_repo)
-
-        if st.session_state.ner_model is None:
-            st.session_state.ner_model = EntityProcessor()
-
-        st.session_state.rag_ready = True
+    if st.session_state.mode in ("RAG", "Agentic"):
+        _ensure_retrieval_ready()
+    if st.session_state.mode == "Agentic":
+        _ensure_agent_graph_ready()
 
 
 ############################################################
@@ -331,12 +365,19 @@ if st.session_state.disabled and st.session_state.last_user_message:
     with st.chat_message("assistant"):
         container = st.empty()
 
-        if st.session_state.ner_model:
-            st.session_state.ner_model.empty_entities()
+        st.session_state.entities = []
         st.session_state.pop("last_context", None)
 
         with st.spinner("Thinking..."):
             if st.session_state.mode == "Agentic":
+                _ensure_retrieval_ready()
+                _ensure_agent_graph_ready()
+
+                if not callable(st.session_state.lg_run_step):
+                    raise RuntimeError(
+                        "Agentic runner is not initialized. Please switch mode to Basic and back to Agentic."
+                    )
+
                 # ---- Run or Resume using persisted helpers ----
                 if st.session_state.use_resume and st.session_state.pending_interrupt:
                     result = st.session_state.lg_resume_step(
@@ -444,26 +485,36 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         # handled by existing persona switch logic
                         ...
 
-                    # --- Retrieve RAG context ---
-                    context_chunks = retrieve_context(
-                        st.session_state.last_user_message
-                    )
-                    st.session_state.last_context = context_chunks
-           
+                    context_chunks = []
 
-                    # --- Build prompt depending on mode ---
+                    # --- Retrieve RAG context only in RAG mode ---
                     if st.session_state.mode == "RAG":
+                        if st.session_state.ner_model is not None:
+                            ner_result = (
+                                st.session_state.ner_model.retrieve_and_mask_entities(
+                                    st.session_state.last_user_message
+                                )
+                            )
+                            st.session_state.entities = [
+                                e["text"] for e in ner_result["entities"]
+                            ]
+
+                        context_chunks = retrieve_context(
+                            st.session_state.last_user_message,
+                            st.session_state.retrieval_deps,
+                        )
+                        st.session_state.last_context = context_chunks
+
                         rag_system_prompt = (
                             base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
                         )
                         only_text_chunks = [c["content"] for c in context_chunks]
-                      
+
                         prompt_to_answer = build_prompt(
                             only_text_chunks,
                             st.session_state.last_user_message,
                             rag_system_prompt,
                         )
-
                     else:
                         prompt_to_answer = base_prompt
 
@@ -575,6 +626,7 @@ with st.sidebar:
         st.session_state.rag_repo = None
         st.session_state.searcher = None
         st.session_state.ner_model = None
+        st.session_state.retrieval_deps = None
 
         st.session_state.lg_graph = None
         st.session_state.lg_run_step = None
