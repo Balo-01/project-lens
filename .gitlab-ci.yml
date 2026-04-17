@@ -24,8 +24,12 @@ Build Docker:
     # Push build image to Gitlab's Docker Registry
     - echo "FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME"
     - docker images
-    - docker build -t "$FINAL_IMAGE_NAME" .
-    - docker push $FINAL_IMAGE_NAME
+      # - docker build -t "$FINAL_IMAGE_NAME" .
+      # - docker push $FINAL_IMAGE_NAME
+    - docker build --pull -t "$FINAL_IMAGE_NAME" .
+    - docker image inspect "$FINAL_IMAGE_NAME" --format= 'IMAGE SIZE: {{.Size}}'
+    - docker history "$FINAL_IMAGE_NAME" --no-trunc
+    - docker push "$FINAL_IMAGE_NAME"
 
 Run Tests:
   stage: test
