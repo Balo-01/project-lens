@@ -24,6 +24,7 @@ Build Docker:
     # Push build image to Gitlab's Docker Registry
     - echo "FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME"
     - docker images
+    - docker build -t "$FINAL_IMAGE_NAME" .
     - docker push $FINAL_IMAGE_NAME
 
 Run Tests:
