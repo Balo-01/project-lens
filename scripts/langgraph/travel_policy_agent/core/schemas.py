@@ -1,6 +1,6 @@
 from typing import List, Literal, Optional, Union
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class QuestionResponse(BaseModel):
@@ -29,4 +29,4 @@ class Correction(BaseModel):
 
 
 class CorrectionsPayload(BaseModel):
-    items: List[Correction] = []
+    items: List[Correction] = Field(default_factory=list)

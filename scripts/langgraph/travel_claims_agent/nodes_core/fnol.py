@@ -198,24 +198,19 @@ def verify_policy_node(state: FNOLSubgraphState):
     }
 
 
-def create_claim_node(state: FNOLSubgraphState, retrieval_deps=None):
+def create_claim_node(state: FNOLSubgraphState, retrieval_deps):
+    if retrieval_deps is None:
+        raise ValueError("create_claim_node requires retrieval_deps")
+
     fnol = state.get("fnol_data")
     claims = []
 
     query_docs = f"Required documents for {fnol.loss_type} insurance claims."
-    docs_results = (
-        retrieve_context(query_docs, retrieval_deps, top_k=2)
-        if retrieval_deps is not None
-        else []
-    )
+    docs_results = retrieve_context(query_docs, retrieval_deps, top_k=2)
     docs_context = " ".join([r["content"] for r in docs_results])
 
     query_timeline = f"Claim processing timeline for {fnol.loss_type} insurance claims."
-    timeline_results = (
-        retrieve_context(query_timeline, retrieval_deps, top_k=2)
-        if retrieval_deps is not None
-        else []
-    )
+    timeline_results = retrieve_context(query_timeline, retrieval_deps, top_k=2)
     timeline_context = " ".join([r["content"] for r in timeline_results])
 
     if docs_context.strip():
