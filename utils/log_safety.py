@@ -44,6 +44,13 @@ def _mask_token_like(text: str) -> str:
 def _mask_phone(text: str) -> str:
     return re.sub(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)", "[REDACTED_PHONE]", text)
 
+def _mask_password_like(text: str) -> str:
+    return re.sub(
+        r"(?i)(\bpassword\b\s*(?:is|=|:)\s*)(\"[^\"]*\"|'[^']*'|[^\s,;]+)",
+        r"\1[REDACTED_PASSWORD]",
+        text,
+    )
+
 def _mask_policy_id(text: str) -> str:
     pattern = r"\b(?P<prefix>[A-Z]{2,5})-(?P<middle>\d{8})-(?P<suffix>[A-Z0-9]{3,10})\b"
 
@@ -104,6 +111,7 @@ def sanitize_log_value(value: Any, depth: int = 0) -> Any:
     if isinstance(value, str):
         masked = _mask_token_like(value)
         masked = _mask_email(masked)
+        masked = _mask_password_like(masked)
         masked = _mask_policy_id(masked)
         masked = _mask_phone(masked)
         return _truncate_text(masked)

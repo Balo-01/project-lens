@@ -1,11 +1,10 @@
 import json
 import streamlit as st
 from utils.openai_monitor import get_trace
-
+from typing import Optional
 
 @st.dialog("Full Log")
-def show_log_modal():
-    conversation_id = st.session_state.get("session_id")
+def show_log_modal(conversation_id: Optional[str]):
     messages = get_trace(conversation_id) if conversation_id else []
 
     if messages:
@@ -51,7 +50,7 @@ def show_log_modal():
         st.info("No trace found for this conversation.")
 
 
-def render_log_container():
+def render_log_container(conversation_id: Optional[str]):
     st.subheader("🧭 Traces log")
 
     if st.session_state.get("show_log_modal", False) and not st.session_state.get(
@@ -63,9 +62,8 @@ def render_log_container():
         st.session_state["show_log_modal"] = True
 
     if st.session_state.get("show_log_modal", False):
-        show_log_modal()
+        show_log_modal(conversation_id)
 
-    conversation_id = st.session_state.get("session_id")
     messages = get_trace(conversation_id) if conversation_id else []
     last_message = messages[-1] if messages else None
 

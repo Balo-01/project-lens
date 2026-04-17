@@ -681,4 +681,5 @@ with st.sidebar:
                     )
                     st.rerun()
 
-    render_log_container()
+    render_log_container(build_telemetry_context().conversation_id)
+
