@@ -8,7 +8,7 @@ variables:
   IMAGE_NAME: pgvector/pgvector:0.8.1-pg15
   # Create the final image name
   # e.g., registry.gitlab.com/nikitabuyevich/go-docker:master
-  FINAL_IMAGE_NAME: $CI_REGISTRY_IMAGE #:$CI_COMMIT_REF_NAME
+  FINAL_IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_NAME
 
 Build Docker:
   stage: build
@@ -22,6 +22,8 @@ Build Docker:
     # Build with docker-compose
     - FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME docker-compose build
     # Push build image to Gitlab's Docker Registry
+    - echo "FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME"
+    - docker images
     - docker push $FINAL_IMAGE_NAME
 
 Run Tests:
