@@ -41,11 +41,42 @@ _current_telemetry_context: ContextVar[Optional[TelemetryContext]] = ContextVar(
     default=None,
 )
 
-def _write_log(record: dict):
-    safe_record = sanitize_log_value(record)
-    with lock:
-        with open(LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(json.dumps(safe_record) + "\n")
+def _sanitize_user_fields(record: dict) -> dict:
+    safe = dict(record)
+
+    if isinstance(safe.get("message"), str):
+        safe["message"] = sanitize_log_value(safe["message"])
+
+    if isinstance(safe.get("error"), str):
+        safe["error"] = sanitize_log_value(safe["error"])
+
+    if "payload" in safe:
+        safe["payload"] = sanitize_log_value(safe["payload"])
+
+    if isinstance(safe.get("api_calls"), list):
+        new_calls = []
+        for call in safe["api_calls"]:
+            if isinstance(call, dict):
+                c = dict(call)
+                if isinstance(c.get("error"), str):
+                    c["error"] = sanitize_log_value(c["error"])
+                new_calls.append(c)
+            else:
+                new_calls.append(call)
+        safe["api_calls"] = new_calls
+
+    return safe
+
+
+def _write_log(record: dict) -> None:
+    safe_record = _sanitize_user_fields(record)
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with lock:
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(safe_record, ensure_ascii=False) + "\n")
+    except Exception as exc:
+        logging_error.exception("[openai_monitor] Failed to write telemetry log: %s", exc)
 
 
 def _get_current_context() -> Optional[TelemetryContext]:
@@ -222,16 +253,6 @@ def create_instrumented_http_client():
             "response": [on_request_end],
         },
         limits=httpx.Limits(max_keepalive_connections=0, max_connections=10),
-    )
-
-
-# Backward-compatible wrappers
-def on_new_conversation(conversation_id: str):
-    start_conversation(
-        TelemetryContext(
-            conversation_id=conversation_id,
-            session_id=conversation_id,
-        )
     )
 
 

@@ -45,8 +45,29 @@ def _mask_phone(text: str) -> str:
     return re.sub(r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)", "[REDACTED_PHONE]", text)
 
 def _mask_policy_id(text: str) -> str:
-    # ex: TPL-20251120-6242
-    return re.sub(r"\b[A-Z]{2,5}-\d{8}-\d{3,6}\b", "[REDACTED_POLICY_ID]", text)
+    pattern = r"\b(?P<prefix>[A-Z]{2,5})-(?P<middle>\d{8})-(?P<suffix>[A-Z0-9]{3,10})\b"
+
+    def _repl(match: re.Match) -> str:
+        prefix = match.group("prefix")
+        suffix = match.group("suffix")
+        visible_suffix = suffix[-4:] if len(suffix) > 4 else suffix
+        return f"{prefix}-[REDACTED]-{visible_suffix}"
+
+    return re.sub(pattern, _repl, text)
+
+def _mask_policy_id_value(value: Any) -> str:
+    if not isinstance(value, str):
+        return "[REDACTED_POLICY_ID]"
+
+    raw = value.strip()
+    if not raw:
+        return "[REDACTED_POLICY_ID]"
+
+    masked = _mask_policy_id(raw)
+    if masked != raw:
+        return masked
+
+    return f"[REDACTED]-{raw[-4:]}" if len(raw) >= 4 else "[REDACTED_POLICY_ID]"
 
 
 def sanitize_log_value(value: Any, depth: int = 0) -> Any:
@@ -57,7 +78,14 @@ def sanitize_log_value(value: Any, depth: int = 0) -> Any:
         out = {}
         for k, v in value.items():
             key = str(k)
-            out[key] = "[REDACTED]" if key.lower() in SENSITIVE_KEYS else sanitize_log_value(v, depth + 1)
+            lowered_key = key.lower()
+
+            if lowered_key == "policy_id":
+                out[key] = _mask_policy_id_value(v)
+            elif lowered_key in SENSITIVE_KEYS:
+                out[key] = "[REDACTED]"
+            else:
+                out[key] = sanitize_log_value(v, depth + 1)
         return out
 
     if isinstance(value, list):
@@ -76,8 +104,8 @@ def sanitize_log_value(value: Any, depth: int = 0) -> Any:
     if isinstance(value, str):
         masked = _mask_token_like(value)
         masked = _mask_email(masked)
-        masked = _mask_phone(masked)
         masked = _mask_policy_id(masked)
+        masked = _mask_phone(masked)
         return _truncate_text(masked)
 
 
