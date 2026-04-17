@@ -64,6 +64,7 @@ class FakeSession:
         self.committed = False
         self.rolled_back = False
         self.closed = False
+        self.flushed = False
 
         self.query_result_first: Any = None
         self.query_result_all: list[Any] = []
@@ -74,6 +75,7 @@ class FakeSession:
         self.raise_on_add: Exception | None = None
         self.raise_on_commit: Exception | None = None
         self.raise_on_query: Exception | None = None
+        self.raise_on_flush: Exception | None = None
 
         self.last_query_model: Any = None
         self.last_filter_args: Any = None
@@ -85,6 +87,11 @@ class FakeSession:
         if self.raise_on_add:
             raise self.raise_on_add
         self.added.append(obj)
+
+    def flush(self) -> None:
+        if self.raise_on_flush:
+            raise self.raise_on_flush
+        self.flushed = True
 
     def commit(self) -> None:
         if self.raise_on_commit:

@@ -47,7 +47,8 @@ class FakeSearchRepository:
         query_embedding: list[float] | None = None,
     ) -> None:
         self._documents = documents or []
-        self._client = FakeSearchClient(query_embedding or [1.0, 0.0, 0.0])
+        self.query_embedding = query_embedding or [1.0, 0.0, 0.0]
+        self._client = FakeSearchClient(self.query_embedding)
 
     def list_documents(self) -> list[Any]:
         return self._documents

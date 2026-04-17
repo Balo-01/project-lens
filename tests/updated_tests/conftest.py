@@ -71,19 +71,14 @@ def repo(
     def fake_get_loggers(_config: Any) -> tuple[DummyLogger, DummyLogger]:
         return info_logger, error_logger
 
-    def fake_openai(api_key: str) -> FakeOpenAIClient:
-        return FakeOpenAIClient(api_key=api_key, embeddings_client=embeddings_client)
-
     class FakeLoggerConfig:
         pass
 
     monkeypatch.setattr(repo_module.Database, "get_session", fake_get_session)
     monkeypatch.setattr(repo_module, "get_loggers", fake_get_loggers)
-    monkeypatch.setattr(repo_module, "OpenAI", fake_openai)
     monkeypatch.setattr(repo_module, "LoggerConfig", FakeLoggerConfig)
     monkeypatch.setattr(repo_module, "Document", FakeDocumentEntity)
 
-    DocumentsRepository.configure("fake-api-key")
     return DocumentsRepository()
 
 

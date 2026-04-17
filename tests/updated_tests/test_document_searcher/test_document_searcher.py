@@ -127,6 +127,7 @@ def test_search_cosine_returns_sorted_results(
         fake_error_logger_search,
         patched_search_loggers,
         make_search_repo,
+        monkeypatch,  # add
 ):
     repo = make_search_repo(
         documents=fake_chunks,
@@ -134,6 +135,11 @@ def test_search_cosine_returns_sorted_results(
     )
     searcher = DocumentSearcher(repo)
     searcher.logger_error = fake_error_logger_search
+
+    monkeypatch.setattr(
+        "scripts.vector_store.search.llm_service.embed_text",
+        lambda _query: repo.query_embedding,
+    )
 
     results = searcher.search_cosine("insurance query", top_k=3)
 
@@ -149,6 +155,7 @@ def test_search_cosine_respects_top_k(
         fake_error_logger_search,
         patched_search_loggers,
         make_search_repo,
+        monkeypatch,
 ):
     repo = make_search_repo(
         documents=fake_chunks,
@@ -157,9 +164,15 @@ def test_search_cosine_respects_top_k(
     searcher = DocumentSearcher(repo)
     searcher.logger_error = fake_error_logger_search
 
+    monkeypatch.setattr(
+        "scripts.vector_store.search.llm_service.embed_text",
+        lambda _query: repo.query_embedding,
+    )
+
     results = searcher.search_cosine("insurance query", top_k=2)
 
     assert len(results) == 2
+
 
 
 def test_search_cosine_filters_out_invalid_embedding_lengths(
@@ -167,6 +180,7 @@ def test_search_cosine_filters_out_invalid_embedding_lengths(
         patched_search_loggers,
         make_search_repo,
         make_search_chunk,
+        monkeypatch
 ):
     chunks = [
         make_search_chunk(
@@ -192,6 +206,11 @@ def test_search_cosine_filters_out_invalid_embedding_lengths(
     searcher = DocumentSearcher(repo)
     searcher.logger_error = fake_error_logger_search
 
+    monkeypatch.setattr(
+        "scripts.vector_store.search.llm_service.embed_text",
+        lambda _query: repo.query_embedding,
+    )
+
     results = searcher.search_cosine("insurance query", top_k=5)
 
     assert len(results) == 1
@@ -212,14 +231,18 @@ def test_search_cosine_returns_empty_on_exception(
     searcher = DocumentSearcher(repo)
     searcher.logger_error = fake_error_logger_search
 
-    def fail_create(*args, **kwargs):
-        raise TypeError("openai failed")  # was RuntimeError
+    def fail_embed(_query: str):
+        raise TypeError("openai failed")
 
-    monkeypatch.setattr(repo._client.embeddings, "create", fail_create)
+    monkeypatch.setattr(
+        "scripts.vector_store.search.llm_service.embed_text",
+        fail_embed,
+    )
 
     results = searcher.search_cosine("insurance query", top_k=5)
 
     assert results == []
     assert len(fake_error_logger_search.error_calls) == 1
     assert "search_cosine type/value error: openai failed" in fake_error_logger_search.error_calls[0]
+
 

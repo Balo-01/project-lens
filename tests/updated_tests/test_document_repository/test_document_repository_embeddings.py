@@ -42,12 +42,10 @@ def test_query_similar_data_success(repo, fake_session, embeddings_client, info_
     ]
     fake_session.query_result_all = docs
 
-    result = repo.query_similar_data("Who founded Liverpool FC?", top_k=2)
+    result = repo.query_similar_data([0.1, 0.2, 0.3], top_k=2)
 
     assert result == docs
-    assert embeddings_client.calls == [
-        {"input": "Who founded Liverpool FC?", "model": "text-embedding-3-large"}
-    ]
+    assert embeddings_client.calls == []
     assert fake_session.last_limit_value == 2
     assert fake_session.order_by_called_with == (
         "cosine_distance",
@@ -58,10 +56,12 @@ def test_query_similar_data_success(repo, fake_session, embeddings_client, info_
     assert info_logger.infos[-1] == "2 similar documents retrieved for the query."
 
 
-def test_query_similar_data_openai_failure_returns_empty_list(repo, fake_session, error_logger):
-    repo._client.embeddings.exc = TypeError("embedding failed")
+def test_query_similar_data_openai_failure_returns_empty_list(
+    repo, fake_session, error_logger, monkeypatch
+):
+    monkeypatch.setattr("scripts.vector_store.document_repository.Document.embedding", object())
 
-    result = repo.query_similar_data("question", top_k=5)
+    result = repo.query_similar_data([0.1, 0.2, 0.3], top_k=5)
 
     assert result == []
     assert fake_session.closed is True
