@@ -5,7 +5,6 @@ MAX_LOG_STR_LEN = 20000
 MAX_LOG_LIST_ITEMS = 20
 MAX_LOG_DEPTH = 4
 
-# Keys are matched in normalized form: lowercase + remove spaces/_/-
 POLICY_ID_KEYS = {
     "policyid",
     "policynumber",
@@ -40,13 +39,11 @@ DATE_LIKE_RE = re.compile(r"^\d{4}[-/.]\d{2}[-/.]\d{2}(?:[-/.]\d{1,4})?$")
 BEARER_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]+\b")
 OPENAI_KEY_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{10,}\b")
 
-# Strict format: ABC-20240101-XYZ123
 POLICY_ID_RE = re.compile(
     r"\b(?P<prefix>[A-Za-z]{2,5})-(?P<middle>\d{8})-(?P<suffix>[A-Za-z0-9]{3,10})\b",
     re.IGNORECASE,
 )
 
-# Generic format: ID-12345-67890 / POL-123-456
 GENERIC_ID_NUM_NUM_RE = re.compile(
     r"\b(?P<prefix>ID|POL|CLM|TPL|TRVL|HOME)-(?P<part1>\d{2,12})-(?P<part2>\d{2,12})\b",
     re.IGNORECASE,
@@ -107,7 +104,6 @@ KV_CONTEXT_RE = re.compile(
     re.VERBOSE,
 )
 
-# Bare-name line (e.g., "ion pop")
 BARE_NAME_LINE_RE = re.compile(
     r"(?im)^(?P<name>"
     r"[A-Za-zĂÂÎȘȚăâîșț][A-Za-zĂÂÎȘȚăâîșț'\-]{1,30}"
