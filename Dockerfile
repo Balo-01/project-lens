@@ -23,6 +23,7 @@ COPY services ./services
 COPY utils ./utils
 COPY data ./data
 COPY scripts ./scripts
+COPY .github ./.github
 #COPY tests ./tests
 
 COPY start.sh ingest.sh ./
