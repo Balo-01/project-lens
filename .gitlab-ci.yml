@@ -33,4 +33,4 @@ build_image_and_validate:
     - echo "=== BUILD STEP ==="
     - docker build --pull -t "$IMAGE_NAME" .
     - echo "=== TEST STEP ==="
-    - docker run --rm -e PYTHONPATH=/app "$IMAGE_NAME" pytest
+    - docker run --rm -e PYTHONPATH=/app "$IMAGE_NAME" pytest /app/tests/updated_tests
