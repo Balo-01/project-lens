@@ -13,7 +13,7 @@ from config.settings import AppSettings, EmailSettings
 from langchain_openai import ChatOpenAI
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
-from services.llm_service import get_llm_service
+from services.llm_service import llm_service
 from scripts.langgraph.shared.chunk_utils import _pack_chunks
 
 
@@ -27,7 +27,6 @@ _EMAIL_SETTINGS: EmailSettings | None = None
 
 def configure_claims_agent(settings: AppSettings) -> None:
     global STRICT_LLM, CREATIVE_LLM, _EMAIL_SETTINGS
-    llm_service = get_llm_service()
 
     STRICT_LLM = llm_service.get_langchain_chat_model(
         model=ModelConfig.MODEL,

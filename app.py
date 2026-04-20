@@ -12,7 +12,7 @@ from config.paths import POLICY_SOURCE_PDF
 from config.settings import load_settings
 from services.llm_service import setup_llm_service
 
-from scripts.backend import save_message, load_history
+from scripts.backend import save_message, load_history, setup_history_backend
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
@@ -64,6 +64,7 @@ def bootstrap_application():
     settings = load_settings()
     setup_openai_monitor()
     setup_llm_service(settings)
+    setup_history_backend()
     Database.configure(settings.database)
     configure_claims_agent(settings)
     return settings

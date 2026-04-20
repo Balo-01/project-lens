@@ -5,7 +5,7 @@ import logging
 from config.config import NERConfig, LoggerConfig
 from transformers import AutoTokenizer, AutoModelForTokenClassification, pipeline
 from utils.logging_setup import get_loggers
-from services.llm_service import get_llm_service
+from services.llm_service import llm_service
 
 import openai
 
@@ -110,7 +110,7 @@ class DocumentSearcher:
         Logs any errors encountered during execution.
         """
         try:
-            query_embedding = np.array(get_llm_service().embed_text(query))
+            query_embedding = np.array(llm_service.embed_text(query))
 
             all_chunks = self.repository.list_documents()
             results = []

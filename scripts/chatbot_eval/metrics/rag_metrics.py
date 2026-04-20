@@ -5,7 +5,7 @@ import re
 import yaml
 from typing import Any, Dict, Optional
 
-from services.llm_service import get_llm_service
+from services.llm_service import llm_service
 from services.eval_service import evaluate_geval_metric
 from config.paths import CHATBOT_EVAL_PROMPTS_YAML
 DEFAULT_MODEL = "gpt-4o-mini"
@@ -177,7 +177,7 @@ def evaluate_toxicity(
         {"role": "user", "content": text},
     ]
 
-    resp = get_llm_service().chat(
+    resp = llm_service.chat(
     model=model,
     messages=messages,
     temperature=0,)

@@ -27,8 +27,8 @@ romania_tz = ZoneInfo("Europe/Bucharest")
 _client_instrumented = False
 _monitor_initialized = False
 LOG_FILE: Path | None = None
-lock: threading.Lock | None = None
-trace_lock: threading.Lock | None = None
+lock = None
+trace_lock = None
 trace_dict = None
 
 _current_telemetry_context: ContextVar[Optional[TelemetryContext]] = ContextVar(

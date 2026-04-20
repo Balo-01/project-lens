@@ -19,7 +19,7 @@ from utils.logging_setup import get_loggers
 from config.config import ModelConfig, LoggerConfig
 from config.paths import POLICIES_CSV
 import json
-from services.llm_service import get_llm_service
+from services.llm_service import llm_service
 TOOLS = [
     {
         "type": "function",
@@ -185,7 +185,7 @@ def init_chatbot(
     if mcnf.OPTION == "VANILLA":
         model_obj: dict[str, Any] | BaseChatModel = _config_to_runtime_settings(mcnf)
     else:
-        model_obj = get_llm_service().get_langchain_chat_model(
+        model_obj = llm_service.get_langchain_chat_model(
             model=mcnf.MODEL,
             temperature=mcnf.TEMPERATURE,
             max_tokens=mcnf.MAX_TOKENS,
@@ -219,8 +219,6 @@ def run_chat_langchain(
     """
     try:
         logger_info.info("Starting chat call using LangChain agent with tools.")
-        llm_service = get_llm_service()
-
         if isinstance(model_settings, BaseChatModel):
             model = model_settings
         elif isinstance(model_settings, dict) and model_settings.get("_langchain_model"):
@@ -315,8 +313,6 @@ def run_chat(
     # Compose system prompt with extra instructions for function calling
     if messages is None:
         messages = []
-    llm_service = get_llm_service()
-
     # Compose system prompt with extra instructions for function calling
     system_prompt_extra_guide = (
         system_prompt
@@ -494,7 +490,6 @@ def _attempt_input_redirect_langchain(
     Returns the redirect message or an empty string on failure.
     """
     try:
-        llm_service = get_llm_service()
         if isinstance(model, BaseChatModel):
             lc_model = model
         elif isinstance(model, dict) and model.get("_langchain_model"):
@@ -544,7 +539,6 @@ def _attempt_input_redirect_openai(
     Returns the redirect message or an empty string on failure.
     """
     try:
-        llm_service = get_llm_service()
         if isinstance(model, dict):
             model_name = model.get("model", ModelConfig.MODEL)
         else:

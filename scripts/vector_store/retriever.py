@@ -6,7 +6,7 @@ from config.config import LoggerConfig, RetrievalConfig
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import rewrite_prompt, reranking_prompt
 from pydantic import BaseModel, ValidationError
-from services.llm_service import get_llm_service
+from services.llm_service import llm_service
 import openai
 
 
@@ -47,8 +47,6 @@ def rewrite_query(original_query: str, model) -> str:
     logger_info, logger_error = _get_module_loggers()
     prompt = rewrite_prompt(original_query)
     logger_info.info(f"[rewrite_query] Prompt sent for rewrite: {prompt}")
-    llm_service = get_llm_service()
-
     try:
         response = llm_service.chat(
             messages=[{"role": "user", "content": prompt}],
@@ -173,8 +171,6 @@ def rerank_chunks(query: str, chunks: list[dict]) -> list[tuple[float, dict]]:
     logger_info.info(
         f"[rerank_chunks] Prompt sent to LLM (first 250 chars): {prompt[:250]}..."
     )
-    llm_service = get_llm_service()
-
     try:
         response = llm_service.parse_structured(
             messages=[{"role": "user", "content": prompt}],
