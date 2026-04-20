@@ -30,10 +30,6 @@ from scripts.langgraph.travel_policy_agent.core.schemas import (
 from services.llm_service import llm_service
 from utils.openai_monitor import instrument_openai_client
 
-
-instrument_openai_client()
-
-
 def _build_tools():
     strict_llm = wrap_tool(
         llm_service.get_langchain_chat_model(
@@ -83,6 +79,7 @@ def _build_tools():
 
 
 def build_travel_graph():
+    instrument_openai_client()
     workflow = StateGraph(TravelQAState)
     tools = _build_tools()
 

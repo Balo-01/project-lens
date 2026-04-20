@@ -25,21 +25,40 @@ class TelemetryContext:
 
 romania_tz = ZoneInfo("Europe/Bucharest")
 _client_instrumented = False
-
-base_dir = Path("logs")
-base_dir.mkdir(parents=True, exist_ok=True)
-LOG_FILE = base_dir / "openai_monitor.log"
-
-lock = threading.Lock()
-trace_lock = threading.Lock()
-trace_dict = collections.defaultdict(list)
-
-logging_info, logging_error = get_loggers(LoggerConfig())
+_monitor_initialized = False
+LOG_FILE: Path | None = None
+lock: threading.Lock | None = None
+trace_lock: threading.Lock | None = None
+trace_dict = None
 
 _current_telemetry_context: ContextVar[Optional[TelemetryContext]] = ContextVar(
     "current_telemetry_context",
     default=None,
 )
+
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
+
+
+def setup_openai_monitor() -> None:
+    global _monitor_initialized, LOG_FILE, lock, trace_lock, trace_dict
+    if _monitor_initialized:
+        return
+    base_dir = Path("logs")
+    base_dir.mkdir(parents=True, exist_ok=True)
+    LOG_FILE = base_dir / "openai_monitor.log"
+    lock = threading.Lock()
+    trace_lock = threading.Lock()
+    trace_dict = collections.defaultdict(list)
+    _monitor_initialized = True
+
+
+def _ensure_initialized() -> None:
+    if not _monitor_initialized:
+        raise RuntimeError(
+            "openai_monitor is not initialized. Call setup_openai_monitor() from the application entry point first."
+        )
 
 def _sanitize_user_fields(record: dict) -> dict:
     safe = dict(record)
@@ -69,6 +88,8 @@ def _sanitize_user_fields(record: dict) -> dict:
 
 
 def _write_log(record: dict) -> None:
+    _ensure_initialized()
+    logging_info, logging_error = _get_module_loggers()
     safe_record = _sanitize_user_fields(record)
     try:
         LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -107,6 +128,7 @@ def _ctx_from_request(request) -> Optional[TelemetryContext]:
 
 
 def start_conversation(ctx: TelemetryContext):
+    _ensure_initialized()
     ctx = _require_context(ctx)
     set_telemetry_context(ctx)
     with trace_lock:
@@ -115,6 +137,7 @@ def start_conversation(ctx: TelemetryContext):
 
 
 def log_user_message(ctx: TelemetryContext, message: str):
+    _ensure_initialized()
     ctx = _require_context(ctx)
     set_telemetry_context(ctx)
 
@@ -134,6 +157,7 @@ def log_user_message(ctx: TelemetryContext, message: str):
 
 
 def log_event(ctx: TelemetryContext, event_name: str, payload: Optional[dict] = None):
+    _ensure_initialized()
     ctx = _require_context(ctx)
     set_telemetry_context(ctx)
 
@@ -153,11 +177,13 @@ def log_event(ctx: TelemetryContext, event_name: str, payload: Optional[dict] = 
 
 
 def get_trace(conversation_id: str) -> list[dict]:
+    _ensure_initialized()
     with trace_lock:
         return list(trace_dict.get(conversation_id, []))
 
 
 def on_request_start(request):
+    _ensure_initialized()
     request.extensions["start_time"] = time.perf_counter()
     ctx = _get_current_context()
     if ctx:
@@ -165,6 +191,7 @@ def on_request_start(request):
 
 
 def on_request_end(response):
+    _ensure_initialized()
     start = response.request.extensions.get("start_time", None)
     duration = time.perf_counter() - start if start else 0.0
     ctx = _ctx_from_request(response.request)
@@ -204,6 +231,7 @@ def on_request_end(response):
 
 
 def on_request_error(request, exception):
+    _ensure_initialized()
     ctx = _ctx_from_request(request)
 
     record = {
@@ -240,12 +268,16 @@ def on_request_error(request, exception):
 
 
 def instrument_openai_client():
+    _ensure_initialized()
+    logging_info, _ = _get_module_loggers()
     logging_info.info(
         "[openai_monitor] instrument_openai_client() called - instrumentation is handled by llm_service"
     )
 
 
 def create_instrumented_http_client():
+    _ensure_initialized()
+    logging_info, _ = _get_module_loggers()
     logging_info.info(f"[openai_monitor] Logging OpenAI calls to {LOG_FILE}")
     return httpx.Client(
         event_hooks={

@@ -5,7 +5,7 @@ from config.config import ModelConfig, EmbeddingConfig
 from utils.openai_monitor import create_instrumented_http_client
 from nemoguardrails import RailsConfig, LLMRails
 from config.paths import CONFIG_GUARDRAILS_DIR
-from config.settings import AppSettings, load_settings
+from config.settings import AppSettings
 
 class LLMService:
     def __init__(self, settings: AppSettings) -> None:
@@ -128,4 +128,27 @@ class LLMService:
         )
 
 
-llm_service = LLMService(load_settings())
+_llm_service: LLMService | None = None
+
+
+def setup_llm_service(settings: AppSettings) -> LLMService:
+    global _llm_service
+    if _llm_service is None:
+        _llm_service = LLMService(settings)
+    return _llm_service
+
+
+def get_llm_service() -> LLMService:
+    if _llm_service is None:
+        raise RuntimeError(
+            "llm_service is not initialized. Call setup_llm_service() from the application entry point first."
+        )
+    return _llm_service
+
+
+class _LLMServiceProxy:
+    def __getattr__(self, item: str):
+        return getattr(get_llm_service(), item)
+
+
+llm_service = _LLMServiceProxy()

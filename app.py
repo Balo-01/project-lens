@@ -10,6 +10,7 @@ import base64
 from config.config import LowTempModelConfig, LoggerConfig, ModelConfig
 from config.paths import POLICY_SOURCE_PDF
 from config.settings import load_settings
+from services.llm_service import setup_llm_service
 
 from scripts.backend import save_message, load_history
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
@@ -37,6 +38,7 @@ from utils.openai_monitor import (
     start_conversation,
     log_user_message,
     bind_telemetry_context,
+    setup_openai_monitor,
 )
 
 from utils.prompt_utils import (
@@ -54,6 +56,8 @@ from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 
 settings = load_settings()
+setup_openai_monitor()
+setup_llm_service(settings)
 logger_info, logger_error = get_loggers(LoggerConfig())
 Database.configure(settings.database)
 configure_claims_agent(settings)

@@ -18,8 +18,6 @@ from config.config import LoggerConfig
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
-memory = MemorySaver()
-
 # Accept retrieval dependencies from the caller (UI layer) instead of relying
 # on global/session state. This keeps the graph backend-agnostic.
 def build_claims_graph(retrieval_deps):
@@ -231,7 +229,7 @@ def build_claims_graph(retrieval_deps):
     main_builder.add_node("route_intent_agent", route_intent_agent)
     main_builder.add_edge(START, "route_intent_agent")
 
-    claims_graph = main_builder.compile(checkpointer=memory)
+    claims_graph = main_builder.compile(checkpointer=MemorySaver())
     claims_graph = wrap_claims_tool(claims_graph, "travel_claims_graph", tag="agent-tool")
 
     return claims_graph

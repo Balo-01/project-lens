@@ -17,7 +17,7 @@ import re
 import json
 from pydantic import ValidationError
 from utils.logging_setup import get_loggers
-from services.llm_service import llm_service
+from services.llm_service import get_llm_service
 import openai
 logger_info, logger_error = get_loggers(LoggerConfig())
 
@@ -176,7 +176,7 @@ def add_chunks_into_db(chunks) -> None:
 def get_embedding(text: str) -> List[float]:
     try:
         logger_info.info("Generating embedding via llm_service.")
-        return llm_service.embed_text(text)
+        return get_llm_service().embed_text(text)
 
     except (openai.RateLimitError, openai.APIConnectionError) as e:
         logger_error.error(f"Transient OpenAI error generating embedding: {e}", exc_info=True)
