@@ -32,7 +32,9 @@ def n_prepare(state: AgentState) -> AgentState:
     return state
 
 
-def n_guardrails_in(state: AgentState, models: Dict[str, Any], logger_info: Any) -> AgentState:
+def n_guardrails_in(
+    state: AgentState, models: Dict[str, Any], logger_info: Any
+) -> AgentState:
     question = state.get("user_input", "")
     base_prompt = state.get("base_system_prompt") or ""
     input_redirect_fn = choose_input_redirect_fn()
@@ -69,14 +71,21 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
         direction = (data.get("direction") or "").strip().lower()
         answer = (data.get("answer") or "").strip()
 
-        valid: set = {"claim", "policy", "policy_create", "insurance", "basic", "clarify"}
+        valid: set = {
+            "claim",
+            "policy",
+            "policy_create",
+            "insurance",
+            "basic",
+            "clarify",
+        }
         if direction not in valid:
             lower = q.lower()
             create_verbs = r"(create|buy|purchase|get|start|begin|open|issue|apply|enroll|subscribe|sign\s*up|quote|bind|set\s*up|take\s*out|obtain|need|want)"
             objects = r"(policy|coverage|insurance|plan|travel\s+insurance|insurance\s+policy)"
-            if re.search(rf"\b{create_verbs}\b(?:\W|\s){{0,30}}\b{objects}\b", lower) or re.search(
-                rf"\b{objects}\b(?:\W|\s){{0,30}}\b{create_verbs}\b", lower
-            ):
+            if re.search(
+                rf"\b{create_verbs}\b(?:\W|\s){{0,30}}\b{objects}\b", lower
+            ) or re.search(rf"\b{objects}\b(?:\W|\s){{0,30}}\b{create_verbs}\b", lower):
                 direction = "policy_create"
             elif re.search(r"\bclaim|accident|incident|adjuster|payout|loss\b", lower):
                 direction = "claim"
@@ -85,7 +94,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
                 lower,
             ):
                 direction = "policy"
-            elif re.search(r"\bhi|hello|hey|thanks|thank you|who are you|help\b", lower):
+            elif re.search(
+                r"\bhi|hello|hey|thanks|thank you|who are you|help\b", lower
+            ):
                 direction = "basic"
             else:
                 direction = "insurance"
@@ -99,7 +110,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
     answer = result["answer"]
 
     if direction == "clarify":
-        state["clarifier_prompt"] = answer or "Could you clarify with the missing detail?"
+        state["clarifier_prompt"] = (
+            answer or "Could you clarify with the missing detail?"
+        )
         value = interrupt(
             {
                 "type": "clarification",
@@ -109,7 +122,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
         )
         state["clarification_value"] = value if isinstance(value, str) else str(value)
         state["sanitized_question"] = (
-            state["sanitized_question"] + "\n\nUser clarification: " + state["clarification_value"]
+            state["sanitized_question"]
+            + "\n\nUser clarification: "
+            + state["clarification_value"]
         )
         result = _classify(state["sanitized_question"])
         direction = result["direction"]
@@ -127,7 +142,9 @@ def n_supervisor(state: AgentState, models: Dict[str, Any]) -> AgentState:
 
 def n_retrieve(state: AgentState, retrieval_deps: Any = None) -> AgentState:
     q = state["sanitized_question"]
-    raw_chunks = retrieve_context(q, retrieval_deps) if retrieval_deps is not None else []
+    raw_chunks = (
+        retrieve_context(q, retrieval_deps) if retrieval_deps is not None else []
+    )
     state["context_chunks"] = pack_chunks(raw_chunks)
     state["rag_found"] = bool(state["context_chunks"])
     return state
@@ -149,7 +166,9 @@ def n_build_prompt(state: AgentState) -> AgentState:
     question = state["sanitized_question"]
 
     if state.get("use_open_domain"):
-        state["prompt_to_answer"] = build_prompt([], question, OPEN_DOMAIN_FALLBACK_INSTRUCTIONS)
+        state["prompt_to_answer"] = build_prompt(
+            [], question, OPEN_DOMAIN_FALLBACK_INSTRUCTIONS
+        )
         return state
 
     base_prompt = state.get("base_system_prompt") or ""
@@ -158,7 +177,9 @@ def n_build_prompt(state: AgentState) -> AgentState:
     rag_system_prompt = base_prompt + "\n\n" + RAG_EXTRA_INSTRUCTIONS
     only_text_chunks = [c.get("content", "") for c in state.get("context_chunks", [])]
 
-    state["prompt_to_answer"] = build_prompt(only_text_chunks, question, rag_system_prompt)
+    state["prompt_to_answer"] = build_prompt(
+        only_text_chunks, question, rag_system_prompt
+    )
     return state
 
 
@@ -190,7 +211,9 @@ def n_basic(state: AgentState, models: Dict[str, Any]) -> AgentState:
     return state
 
 
-def make_n_claim(claims_graph: Any, logger_info: Any) -> Callable[[AgentState], AgentState]:
+def make_n_claim(
+    claims_graph: Any, logger_info: Any
+) -> Callable[[AgentState], AgentState]:
     def n_claim(state: AgentState) -> AgentState:
         thread_id = state.get("thread_id")
         if not thread_id:
@@ -209,7 +232,9 @@ def make_n_claim(claims_graph: Any, logger_info: Any) -> Callable[[AgentState], 
             if "__interrupt__" in delta:
                 intr = (delta["__interrupt__"] or [None])[0]
                 value = getattr(intr, "value", intr)
-                question = value.get("question") if isinstance(value, dict) else str(value)
+                question = (
+                    value.get("question") if isinstance(value, dict) else str(value)
+                )
 
                 return {
                     "answer": question,
@@ -231,7 +256,9 @@ def make_n_claim(claims_graph: Any, logger_info: Any) -> Callable[[AgentState], 
             if "__interrupt__" in delta:
                 intr = (delta["__interrupt__"] or [None])[0]
                 value = getattr(intr, "value", intr)
-                question = value.get("question") if isinstance(value, dict) else str(value)
+                question = (
+                    value.get("question") if isinstance(value, dict) else str(value)
+                )
 
                 return {
                     "answer": question,
@@ -243,7 +270,10 @@ def make_n_claim(claims_graph: Any, logger_info: Any) -> Callable[[AgentState], 
                     "show_references": bool(delta.get("context_chunks", [])),
                 }
 
-        state["answer"] = get_last_message(delta, role="assistant") or "Your claim has been processed."
+        state["answer"] = (
+            get_last_message(delta, role="assistant")
+            or "Your claim has been processed."
+        )
         state["context_chunks"] = delta.get("context_chunks", [])
         state["rag_found"] = bool(delta.get("context_chunks", []))
         state["show_references"] = bool(delta.get("context_chunks", []))
@@ -264,7 +294,10 @@ def make_n_policy(travel_graph: Any) -> Callable[[AgentState], AgentState]:
 
         if not state.get("policy_snapshot"):
             inner_state = initial_state.copy()
-            inner_state["persona"] = (state.get("persona") or "policyholder").strip().lower()
+            inner_state["persona"] = (
+                (state.get("persona") or "policyholder").strip().lower()
+            )
+            inner_state["thread_id"] = thread_id
             delta = travel_graph.invoke(inner_state, cfg)
 
             if "__interrupt__" in delta:
@@ -290,7 +323,10 @@ def make_n_policy(travel_graph: Any) -> Callable[[AgentState], AgentState]:
             user_input = state.get("user_input") or ""
 
             delta = travel_graph.invoke(
-                Command(resume=user_input, update={"persona": new_persona}),
+                Command(
+                    resume=user_input,
+                    update={"persona": new_persona, "thread_id": thread_id},
+                ),
                 config=cfg,
             )
 

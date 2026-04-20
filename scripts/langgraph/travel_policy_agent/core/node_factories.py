@@ -36,12 +36,49 @@ from scripts.langgraph.travel_policy_agent.utils import (
 from utils.chat_utils import _attempt_input_redirect_langchain
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
 from utils.logging_setup import get_loggers
-from utils.openai_monitor import on_new_message
+from utils.openai_monitor import TelemetryContext, log_event
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 
 
-def decision_node(state: TravelQAState) -> Command[Literal["handoff_general", "prepare_question", "review_confirm"]]:
+def _conversation_id_from_state(state: TravelQAState) -> str:
+    return (
+        state.get("thread_id") or state.get("conversation_id") or "unknown-conversation"
+    )
+
+
+def _telemetry_ctx(state: TravelQAState, persona: Optional[str]) -> TelemetryContext:
+    conversation_id = _conversation_id_from_state(state)
+    return TelemetryContext(
+        conversation_id=conversation_id,
+        session_id=conversation_id,
+        persona=persona,
+        mode="Agentic",
+    )
+
+
+def _log_agent_event(
+    state: TravelQAState,
+    persona: Optional[str],
+    event_name: str,
+    payload: Optional[dict] = None,
+) -> None:
+    log_event(
+        ctx=_telemetry_ctx(state, persona),
+        event_name=event_name,
+        payload=payload or {},
+    )
+
+
+def _cap_user_input(user_text: str, limit: int = 1_000_000) -> str:
+    if not isinstance(user_text, str):
+        return str(user_text)
+    return user_text if len(user_text) <= limit else user_text[:limit]
+
+
+def decision_node(
+    state: TravelQAState,
+) -> Command[Literal["handoff_general", "prepare_question", "review_confirm"]]:
     data = state.get("data", {}) or {}
 
     if data.get("gdpr_consent") is False:
@@ -56,8 +93,16 @@ def decision_node(state: TravelQAState) -> Command[Literal["handoff_general", "p
     if persona == "broker":
         ask_order.extend(["broker_name", "broker_email"])
     else:
-        ask_order.pop(ask_order.index("broker_name")) if "broker_name" in ask_order else None
-        ask_order.pop(ask_order.index("broker_email")) if "broker_email" in ask_order else None
+        (
+            ask_order.pop(ask_order.index("broker_name"))
+            if "broker_name" in ask_order
+            else None
+        )
+        (
+            ask_order.pop(ask_order.index("broker_email"))
+            if "broker_email" in ask_order
+            else None
+        )
 
     next_field = find_next_field(state)
     if next_field is None:
@@ -87,7 +132,10 @@ def prepare_question(question_llm_structured):
         question_text = (res.question_text or "").strip()
 
         return Command(
-            update={"question_text": question_text, "next_after_answer": "answer_interpreter"},
+            update={
+                "question_text": question_text,
+                "next_after_answer": "answer_interpreter",
+            },
             goto="await_user",
         )
 
@@ -102,10 +150,11 @@ def await_user(state: TravelQAState) -> Dict[str, Any] | Command:
 
     is_blocked, _ = guardrails_check_output("N/A", question, info_logger)
     if is_blocked:
-        on_new_message(
-            f"Travel policy agent event: Output guardrails triggered for question: {question}",
-            persona=persona,
-            mode="Agentic",
+        _log_agent_event(
+            state,
+            persona,
+            "travel_policy.output_guardrails_triggered",
+            {"question": question},
         )
         question = ModelConfig.BLOCK_MSG or "Sorry, I can't help with that."
 
@@ -114,16 +163,25 @@ def await_user(state: TravelQAState) -> Dict[str, Any] | Command:
 
     return Command(
         update={
-            "messages": [AIMessage(content=question), HumanMessage(content=user_raw_reply)],
+            "messages": [
+                AIMessage(content=question),
+                HumanMessage(content=user_raw_reply),
+            ],
         },
         goto="ingress_guard",
     )
 
 
-def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, question_llm):
+def ingress_guard(
+    confirm_llm, question_llm_structured, intent_llm, topic_llm, question_llm
+):
     def _ingress_guard(
         state: TravelQAState,
-    ) -> Command[Literal["handoff_general", "decision_node", "escalate_human", "answer_interpreter"]]:
+    ) -> Command[
+        Literal[
+            "handoff_general", "decision_node", "escalate_human", "answer_interpreter"
+        ]
+    ]:
         user_text = get_last_message(state, role="user")
         persona = (state.get("persona") or "policyholder").lower()
         next_node = state.get("next_after_answer") or "decision_node"
@@ -135,12 +193,16 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
         awaiting = state.get("awaiting") or ""
 
         if awaiting == "confirm_handoff_general":
-            label = confirm_llm.invoke(llm_classify_confirmation_prompt(user_text)).label
+            label = confirm_llm.invoke(
+                llm_classify_confirmation_prompt(user_text)
+            ).label
 
             if label == "affirmative":
                 message = "OK, I'll transfer you to the General Assistant now."
                 reply = (
-                    question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                    question_llm_structured.invoke(
+                        build_reply_prompt(persona=persona, text=message)
+                    ).question_text
                     or message
                 )
 
@@ -157,7 +219,9 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
             if label == "negative":
                 message = "Alright, let's continue with your Travel Policy."
                 reply = (
-                    question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                    question_llm_structured.invoke(
+                        build_reply_prompt(persona=persona, text=message)
+                    ).question_text
                     or message
                 )
 
@@ -175,7 +239,9 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
 
             message = "Your answer wasn't clear. Do you want to switch to the General Assistant?"
             reply = (
-                question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                question_llm_structured.invoke(
+                    build_reply_prompt(persona=persona, text=message)
+                ).question_text
                 or message
             )
 
@@ -191,12 +257,16 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
             )
 
         if awaiting == "confirm_escalate_human":
-            label = confirm_llm.invoke(llm_classify_confirmation_prompt(user_text)).label
+            label = confirm_llm.invoke(
+                llm_classify_confirmation_prompt(user_text)
+            ).label
 
             if label == "affirmative":
                 message = "Got it - I'll transfer your details to a human assistant and they'll get back to you soon."
                 reply = (
-                    question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                    question_llm_structured.invoke(
+                        build_reply_prompt(persona=persona, text=message)
+                    ).question_text
                     or message
                 )
 
@@ -212,7 +282,9 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
             if label == "negative":
                 message = "Alright, let's continue with your Travel Policy."
                 reply = (
-                    question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                    question_llm_structured.invoke(
+                        build_reply_prompt(persona=persona, text=message)
+                    ).question_text
                     or message
                 )
 
@@ -228,9 +300,13 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
                     },
                 )
 
-            message = "Your answer wasn't clear. Do you want to switch to a human assistant?"
+            message = (
+                "Your answer wasn't clear. Do you want to switch to a human assistant?"
+            )
             reply = (
-                question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                question_llm_structured.invoke(
+                    build_reply_prompt(persona=persona, text=message)
+                ).question_text
                 or message
             )
 
@@ -258,14 +334,17 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
         )
 
         if is_blocked:
-            on_new_message(
-                f"Travel policy agent event: Input guardrails triggered for user input: {user_text}",
-                persona=persona,
-                mode="Agentic",
+            _log_agent_event(
+                state,
+                persona,
+                "travel_policy.input_guardrails_triggered",
+                {"user_input": _cap_user_input(user_text)},
             )
             message = "I can't process this request. Could you please rephrase?"
             reply = (
-                question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                question_llm_structured.invoke(
+                    build_reply_prompt(persona=persona, text=message)
+                ).question_text
                 or message
             )
 
@@ -275,16 +354,19 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
             )
 
         intent = intent_llm.invoke(build_intent_detection_prompt(user_text)).intent
-        on_new_message(
-            f"Travel policy agent event: intent detected: {intent} from user input: {user_text}",
-            persona=persona,
-            mode="Agentic",
+        _log_agent_event(
+            state,
+            persona,
+            "travel_policy.intent_detected",
+            {"intent": intent, "user_input": _cap_user_input(user_text)},
         )
 
         if intent == "handoff_general":
             message = "I can't help with that request. Do you want to be transferred to the General Assistant?"
             reply = (
-                question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                question_llm_structured.invoke(
+                    build_reply_prompt(persona=persona, text=message)
+                ).question_text
                 or message
             )
 
@@ -300,7 +382,9 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
         if intent == "escalate_human":
             message = "Do you want to escalate your request to a human?"
             reply = (
-                question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                question_llm_structured.invoke(
+                    build_reply_prompt(persona=persona, text=message)
+                ).question_text
                 or message
             )
 
@@ -316,25 +400,34 @@ def ingress_guard(confirm_llm, question_llm_structured, intent_llm, topic_llm, q
         field: Optional[str] = state.get("pending_field")
         prompt = build_topic_classification_prompt(user_text, last_ai, field)
         topic = topic_llm.invoke(prompt).label
-        on_new_message(
-            f"Travel policy agent event: topic detected: {topic} from user input: {user_text}",
-            persona=persona,
-            mode="Agentic",
+        _log_agent_event(
+            state,
+            persona,
+            "travel_policy.topic_detected",
+            {"topic": topic, "user_input": _cap_user_input(user_text)},
         )
 
         if topic == "policy_faq":
             return Command(
                 goto="policy_faq",
-                update={"awaiting": None, "next_after_answer": None, "question_text": None},
+                update={
+                    "awaiting": None,
+                    "next_after_answer": None,
+                    "question_text": None,
+                },
             )
 
         if topic != "travel_policy":
             message = "I can't help with that request. Do you want to be transferred to the General Assistant?"
             reply = (
-                question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                question_llm_structured.invoke(
+                    build_reply_prompt(persona=persona, text=message)
+                ).question_text
                 or message
             )
-            info_logger.info("unsupported_product_request: User requested handoff to general agent.")
+            info_logger.info(
+                "unsupported_product_request: User requested handoff to general agent."
+            )
 
             return Command(
                 update={
@@ -395,12 +488,17 @@ def answer_interpreter(extraction_response, question_llm_structured):
             if invalid_ages:
                 message = "The ages you provided seem invalid. Please enter valid ages between 0 and 100."
                 reply = (
-                    question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                    question_llm_structured.invoke(
+                        build_reply_prompt(persona=persona, text=message)
+                    ).question_text
                     or message
                 )
 
                 return Command(
-                    update={"question_text": reply, "next_after_answer": "answer_interpreter"},
+                    update={
+                        "question_text": reply,
+                        "next_after_answer": "answer_interpreter",
+                    },
                     goto="await_user",
                 )
 
@@ -410,12 +508,17 @@ def answer_interpreter(extraction_response, question_llm_structured):
             if start_date < today:
                 message = "The start date cannot be in the past. Please enter a valid future start date."
                 reply = (
-                    question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                    question_llm_structured.invoke(
+                        build_reply_prompt(persona=persona, text=message)
+                    ).question_text
                     or message
                 )
 
                 return Command(
-                    update={"question_text": reply, "next_after_answer": "answer_interpreter"},
+                    update={
+                        "question_text": reply,
+                        "next_after_answer": "answer_interpreter",
+                    },
                     goto="await_user",
                 )
 
@@ -429,12 +532,17 @@ def answer_interpreter(extraction_response, question_llm_structured):
                 if end_date < start_date:
                     message = "The end date cannot be before the start date. Please enter a new end date after the start date."
                     reply = (
-                        question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                        question_llm_structured.invoke(
+                            build_reply_prompt(persona=persona, text=message)
+                        ).question_text
                         or message
                     )
 
                     return Command(
-                        update={"question_text": reply, "next_after_answer": "answer_interpreter"},
+                        update={
+                            "question_text": reply,
+                            "next_after_answer": "answer_interpreter",
+                        },
                         goto="await_user",
                     )
                 duration_days = (end_date - start_date).days + 1
@@ -446,12 +554,17 @@ def answer_interpreter(extraction_response, question_llm_structured):
                         "Please enter an end date no later than 90 days after the start date."
                     )
                     reply = (
-                        question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                        question_llm_structured.invoke(
+                            build_reply_prompt(persona=persona, text=message)
+                        ).question_text
                         or message
                     )
 
                     return Command(
-                        update={"question_text": reply, "next_after_answer": "answer_interpreter"},
+                        update={
+                            "question_text": reply,
+                            "next_after_answer": "answer_interpreter",
+                        },
                         goto="await_user",
                     )
 
@@ -468,13 +581,16 @@ def answer_interpreter(extraction_response, question_llm_structured):
                 },
             )
 
-        on_new_message(
-            f"Travel policy agent event: Data extraction\n\n{json.dumps(new_data, indent=2)}",
-            persona=persona,
-            mode="Agentic",
+        _log_agent_event(
+            state,
+            persona,
+            "travel_policy.data_extracted",
+            {"data": new_data},
         )
 
-        return Command(goto="decision_node", update={"data": new_data, "extraction_status": True})
+        return Command(
+            goto="decision_node", update={"data": new_data, "extraction_status": True}
+        )
 
     return _answer_interpreter
 
@@ -488,7 +604,9 @@ def handoff_general(question_llm_structured):
             message = "As you have not consented to data processing I can not proceed with your request, I will now transfer you to our General Assistant."
 
         reply = (
-            question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+            question_llm_structured.invoke(
+                build_reply_prompt(persona=persona, text=message)
+            ).question_text
             or message
         )
 
@@ -517,7 +635,9 @@ def escalate_human(question_llm_structured):
         if not email:
             message = "Before I connect you with a colleague, could you share your email address so we can reach you?"
             reply = (
-                question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                question_llm_structured.invoke(
+                    build_reply_prompt(persona=persona, text=message)
+                ).question_text
                 or message
             )
 
@@ -534,7 +654,9 @@ def escalate_human(question_llm_structured):
 
         message = "Thanks! I've logged your request for a human. A colleague will contact you on {email} as soon as possible."
         reply = (
-            question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+            question_llm_structured.invoke(
+                build_reply_prompt(persona=persona, text=message)
+            ).question_text
             or message
         )
 
@@ -569,19 +691,27 @@ def review_confirm(question_llm_structured, confirm_llm):
             label = confirm_llm.invoke(prompt).label
 
             if label == "affirmative":
-                on_new_message(
-                    f"Travel policy agent event: Policy confirmed by user. Confirmation snapshot:{rows} ",
-                    persona=persona,
-                    mode="Agentic",
+                _log_agent_event(
+                    state,
+                    persona,
+                    "travel_policy.review_confirmed",
+                    {"summary_snapshot": rows},
                 )
-                return Command(goto="quote_issue", update={"review_status": "CONFIRMED", "review_step": ""})
+                return Command(
+                    goto="quote_issue",
+                    update={"review_status": "CONFIRMED", "review_step": ""},
+                )
 
-            on_new_message(
-                f"Travel policy agent event: Policy rejected by user. Confirmation snapshot: {rows} ",
-                persona=persona,
-                mode="Agentic",
+            _log_agent_event(
+                state,
+                persona,
+                "travel_policy.review_rejected",
+                {"summary_snapshot": rows},
             )
-            return Command(goto="correction_node", update={"review_status": "REJECTED", "review_step": ""})
+            return Command(
+                goto="correction_node",
+                update={"review_status": "REJECTED", "review_step": ""},
+            )
 
         data: Dict[str, Any] = state.get("data", {}) or {}
         ask_order: List[str] = state.get("ask_order", []) or []
@@ -590,7 +720,9 @@ def review_confirm(question_llm_structured, confirm_llm):
         rows_text = ""
         for f in select_fields_for_summary(data, ask_order, field_specs):
             spec = find_spec(f, field_specs)
-            label = (spec or {}).get("label") or f.replace("_", " ").strip().capitalize()
+            label = (spec or {}).get("label") or f.replace(
+                "_", " "
+            ).strip().capitalize()
             value = format_value_for_summary(f, data.get(f), spec)
             rows_text += f"**{label}**: {value}  \n"
 
@@ -647,9 +779,13 @@ def correction_node(correction_extraction_llm, question_llm_structured):
                 traveller_ages = None
                 for changes in proposed_changes:
                     if changes.get("field") == "trip_type":
-                        proposed_trip_type = str(changes.get("new_value") or "").strip().lower()
+                        proposed_trip_type = (
+                            str(changes.get("new_value") or "").strip().lower()
+                        )
                     if changes.get("field") == "traveller_ages":
-                        traveller_ages = str(updated_data.get("traveller_ages") or "").strip()
+                        traveller_ages = str(
+                            updated_data.get("traveller_ages") or ""
+                        ).strip()
 
                 if traveller_ages:
                     if isinstance(traveller_ages, str):
@@ -666,7 +802,9 @@ def correction_node(correction_extraction_llm, question_llm_structured):
                     if invalid_ages:
                         message = "The ages you provided seem invalid. Please enter valid ages between 0 and 100."
                         reply = (
-                            question_llm_structured.invoke(build_reply_prompt(persona=persona, text=message)).question_text
+                            question_llm_structured.invoke(
+                                build_reply_prompt(persona=persona, text=message)
+                            ).question_text
                             or message
                         )
                         return Command(
@@ -679,7 +817,11 @@ def correction_node(correction_extraction_llm, question_llm_structured):
                         )
 
                 if proposed_trip_type is not None:
-                    old_trip_type = str((state.get("data") or {}).get("trip_type") or "").strip().lower()
+                    old_trip_type = (
+                        str((state.get("data") or {}).get("trip_type") or "")
+                        .strip()
+                        .lower()
+                    )
 
                     if proposed_trip_type != old_trip_type:
                         if proposed_trip_type == "single":
@@ -688,15 +830,20 @@ def correction_node(correction_extraction_llm, question_llm_structured):
                             updated_data.pop("start_date", None)
                             updated_data.pop("end_date", None)
 
-                on_new_message(
-                    f"Travel policy agent event: Updated data with user input:{json.dumps(updated_data, indent=2)}",
-                    persona=persona,
-                    mode="Agentic",
+                _log_agent_event(
+                    state,
+                    persona,
+                    "travel_policy.data_corrected",
+                    {"updated_data": updated_data},
                 )
 
                 return Command(
                     goto="decision_node",
-                    update={"data": updated_data, "question_text": None, "next_after_answer": None},
+                    update={
+                        "data": updated_data,
+                        "question_text": None,
+                        "next_after_answer": None,
+                    },
                 )
 
         question_prompt = build_reply_prompt(
@@ -708,7 +855,10 @@ def correction_node(correction_extraction_llm, question_llm_structured):
         question_text = (getattr(llm_response, "question_text", None)).strip()
 
         return Command(
-            update={"question_text": question_text, "next_after_answer": "correction_node"},
+            update={
+                "question_text": question_text,
+                "next_after_answer": "correction_node",
+            },
             goto="await_user",
         )
 
@@ -731,7 +881,9 @@ def quote_issue(question_llm_structured, confirm_llm):
                 policy_id = _make_policy_id()
                 quote["policy_id"] = policy_id
 
-                pdf_path = _generate_demo_policy_pdf(TravelAgentConfig.OUT_DIR, data, quote)
+                pdf_path = _generate_demo_policy_pdf(
+                    TravelAgentConfig.OUT_DIR, data, quote
+                )
                 abs_path = Path(pdf_path).resolve()
                 for _ in range(20):
                     if abs_path.exists() and abs_path.stat().st_size > 0:
@@ -739,10 +891,11 @@ def quote_issue(question_llm_structured, confirm_llm):
                     time.sleep(0.05)
 
                 save_policy_snapshot(state)
-                on_new_message(
-                    f"Travel policy agent event: Quote accepted by user for policy {policy_id}. Quote details:\n\n{json.dumps(quote, indent=2)}",
-                    persona=persona,
-                    mode="Agentic",
+                _log_agent_event(
+                    state,
+                    persona,
+                    "travel_policy.quote_accepted",
+                    {"policy_id": policy_id, "quote": quote},
                 )
 
                 return Command(
@@ -755,17 +908,25 @@ def quote_issue(question_llm_structured, confirm_llm):
                         "next_after_answer": None,
                     },
                 )
-            on_new_message(
-                f"Travel policy agent event: Quote refused by user. Quote details:\n\n{json.dumps(quote, indent=2)}",
-                persona=persona,
-                mode="Agentic",
+
+            _log_agent_event(
+                state,
+                persona,
+                "travel_policy.quote_refused",
+                {"policy_id": policy_id, "quote": quote},
             )
-            return Command(goto="handoff_general", update={"issue_status": "REFUSED_BY_USER", "quote_step": ""})
+            return Command(
+                goto="handoff_general",
+                update={"issue_status": "REFUSED_BY_USER", "quote_step": ""},
+            )
 
         result = compute_premium(data)
 
         if result.get("status") != "OK":
-            return Command(goto="handoff_general", update={"issue_status": "QUOTE_FAILED", "quote_step": ""})
+            return Command(
+                goto="handoff_general",
+                update={"issue_status": "QUOTE_FAILED", "quote_step": ""},
+            )
 
         premium = result.get("quote", {}).get("final", 0.0)
 
@@ -778,10 +939,11 @@ def quote_issue(question_llm_structured, confirm_llm):
         question = getattr(response, "question_text", None).strip()
         question_text = f"{question}\n\n{TravelAgentConfig.DISCLAIMER}"
 
-        on_new_message(
-            f"Travel policy agent event: Quote computed\n\n{json.dumps(result['quote'], indent=2)}",
-            persona=persona,
-            mode="Agentic",
+        _log_agent_event(
+            state,
+            persona,
+            "travel_policy.quote_computed",
+            {"quote": result.get("quote")},
         )
 
         return Command(
@@ -805,7 +967,11 @@ def policy_faq(question_llm_structured):
 
         prompt = build_faq_prompt(user_question, persona, last_llm_message)
         res = question_llm_structured.invoke(prompt)
-        answer = (getattr(res, "content", None) or getattr(res, "question_text", None) or str(res)).strip()
+        answer = (
+            getattr(res, "content", None)
+            or getattr(res, "question_text", None)
+            or str(res)
+        ).strip()
 
         return Command(
             goto="await_user",
