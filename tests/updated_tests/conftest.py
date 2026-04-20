@@ -1,9 +1,16 @@
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 from typing import Any, Callable
 
 import pytest
+
+os.environ.setdefault("OPENAI_API_KEY", "test-openai-key")
+os.environ.setdefault("DB_HOST", "localhost")
+os.environ.setdefault("DB_NAME", "test_db")
+os.environ.setdefault("DB_USER", "test_user")
+os.environ.setdefault("DB_PASSWORD", "test_pass")
 
 import scripts.vector_store.document_repository as repo_module
 from scripts.vector_store.document_repository import DocumentsRepository
