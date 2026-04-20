@@ -147,6 +147,9 @@ def get_llm_service() -> LLMService:
 
 
 class _LLMServiceProxy:
+    def embed_text(self, *args, **kwargs):
+        return get_llm_service().embed_text(*args, **kwargs)
+
     def __getattr__(self, item: str):
         return getattr(get_llm_service(), item)
 
