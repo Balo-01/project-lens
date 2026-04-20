@@ -16,7 +16,9 @@ from scripts.langgraph.travel_claims_agent.helpers import _require_strict_llm
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 
-info_logger, error_logger = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 # Accept retrieval dependencies from the caller (UI layer) instead of relying
 # on global/session state. This keeps the graph backend-agnostic.
@@ -34,6 +36,7 @@ def build_claims_graph(retrieval_deps):
     Returns:
         A compiled claims graph wrapped with logging, ready to be invoked.
     """
+    info_logger, error_logger = _get_module_loggers()
 
     fnol_builder = StateGraph(FNOLSubgraphState)
 

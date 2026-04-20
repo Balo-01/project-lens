@@ -5,6 +5,8 @@ from statistics import mean
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
 from config.settings import AppSettings, load_settings
+from services.llm_service import setup_llm_service
+from utils.openai_monitor import setup_openai_monitor
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2] 
 if str(PROJECT_ROOT) not in sys.path:
@@ -21,13 +23,12 @@ from deepeval.metrics import (
     ContextualRelevancyMetric,
 )
 
-from app import PERSONA_CONFIG
 from scripts.vector_store.retriever import RetrievalDeps, retrieve_context
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
 from utils.chat_utils import process_question, init_chatbot
 from utils.prompt_builder import build_prompt
-from utils.prompt_utils import Persona, generate_system_prompt, Domain
+from utils.prompt_utils import Persona, Tone, generate_system_prompt, Domain
 from utils.logging_setup import get_loggers
 
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
@@ -44,6 +45,12 @@ OUTPUT_PATH = RagevalConfig.OUTPUT_PATH
 EVAL_MODEL = RagevalConfig.EVAL_MODEL
 TOP_K = RagevalConfig.TOP_K
 THRESHOLDS = RagevalConfig.THRESHOLDS
+
+_PERSONA_TONES = {
+    Persona.POLICYHOLDER: Tone.POLICYHOLDER_USER_TONE,
+    Persona.PROSPECT: Tone.PROSPECT_USER_TONE,
+    Persona.BROKER: Tone.BROKER_USER_TONE,
+}
 
 
 # ================== 1) RAG PIPELINE =======================
@@ -73,7 +80,7 @@ def rag_pipeline(
     # Generate system prompt based on persona
     system_prompt: str = generate_system_prompt(
         persona=persona,
-        tone=PERSONA_CONFIG[persona]["tone"],
+        tone=_PERSONA_TONES[persona],
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
 
@@ -291,6 +298,8 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
     - Aggregates results
     - Saves output to JSON
     """
+    setup_openai_monitor()
+    setup_llm_service(settings)
     Database.configure(settings.database)
 
     # Load dataset from provided path

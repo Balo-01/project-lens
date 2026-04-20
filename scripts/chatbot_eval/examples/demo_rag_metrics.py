@@ -5,12 +5,14 @@ from pathlib import Path
 
 from config.paths import CHATBOT_EVAL_CASES_YAML, CHATBOT_EVAL_PROMPTS_YAML
 from config.settings import load_settings
+from services.llm_service import setup_llm_service
 from scripts.chatbot_eval.metrics.rag_metrics import (
     evaluate_coherence,
     evaluate_relevance,
     evaluate_instruction_adherence,
     evaluate_toxicity,
 )
+from utils.openai_monitor import setup_openai_monitor
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -58,6 +60,8 @@ def run(
 
 if __name__ == "__main__":
     settings = load_settings()
+    setup_openai_monitor()
+    setup_llm_service(settings)
     run(
         str(CHATBOT_EVAL_CASES_YAML),
         use_toxicity=True,

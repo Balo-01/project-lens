@@ -55,12 +55,21 @@ from utils.prompt_utils import (
 from components.log_container import render_log_container
 from components.coverage_answer import coverage_answer_builder
 
-settings = load_settings()
-setup_openai_monitor()
-setup_llm_service(settings)
-logger_info, logger_error = get_loggers(LoggerConfig())
-Database.configure(settings.database)
-configure_claims_agent(settings)
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
+
+
+def bootstrap_application():
+    settings = load_settings()
+    setup_openai_monitor()
+    setup_llm_service(settings)
+    Database.configure(settings.database)
+    configure_claims_agent(settings)
+    return settings
+
+
+settings = bootstrap_application()
 
 
 ############################################################
@@ -481,6 +490,7 @@ if st.session_state.disabled and st.session_state.last_user_message:
                         input_redirect_function = _attempt_input_redirect_langchain
 
                     question = st.session_state.last_user_message
+                    logger_info, logger_error = _get_module_loggers()
 
                     blocked, fallback_or_redirect = guardrails_check_input(
                         question,

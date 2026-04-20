@@ -8,12 +8,14 @@ from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.database import Database
 from config.settings import AppSettings, load_settings
 from config.config import LoggerConfig
+from services.llm_service import setup_llm_service
 
 from config.paths import DOCUMENTS_DIR
 from scripts.document_processing.embedding_documents import (
     process_and_store_file,
 )
 from utils.logging_setup import get_loggers
+from utils.openai_monitor import setup_openai_monitor
 
 
 def _get_module_loggers():
@@ -71,6 +73,8 @@ def ingest_new_files_from_folder(
 
 
 def main(settings: AppSettings, folder_path: Path = DOCUMENTS_DIR) -> None:
+    setup_openai_monitor()
+    setup_llm_service(settings)
     Database.configure(settings.database)
     repo = DocumentsRepository()
     logger_info, logger_error = _get_module_loggers()
