@@ -45,7 +45,7 @@ def mask_entities(text: str, nlp) -> dict:
 
 
 # test part 
-
-text = "John Smith went to New York"
-result = mask_entities(text, nlp)
-result
+# OBSOLETE
+# text = "John Smith went to New York"
+# result = mask_entities(text, nlp)
+# result

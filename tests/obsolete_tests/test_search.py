@@ -2,6 +2,7 @@
 
 import sys
 from pathlib import Path
+from warnings import deprecated
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]  # tests/test_search.py -> repo root
 if str(PROJECT_ROOT) not in sys.path:
@@ -15,6 +16,8 @@ from openai import OpenAI
 
 client = OpenAI()
 
+
+@deprecated("This function is for testing purposes only and may be removed in future versions.")
 def embedding(text: str):
     """
     Generate an embedding for the given text using OpenAI.
@@ -29,6 +32,7 @@ def embedding(text: str):
     )
     return response.data[0].embedding
 
+@deprecated("This function is for testing purposes only and may be removed in future versions.")
 def main():
     """
     Main test function for search_exact and search_cosine.
