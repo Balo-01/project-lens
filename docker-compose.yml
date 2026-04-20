@@ -36,10 +36,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    working_dir: /app
     command: pytest
     depends_on:
       - db
     environment:
+      PYTHONPATH: /app
       DB_HOST: db
       DB_NAME: testdb
       DB_USER: testuser

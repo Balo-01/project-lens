@@ -1,6 +1,7 @@
 FROM python:3.10
 
 WORKDIR /app
+ENV PYTHONPATH=/app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

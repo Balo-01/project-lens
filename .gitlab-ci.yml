@@ -39,5 +39,5 @@ Run Tests:
   script:
     # Run tests through docker-compose using
     # the newly built image
-    - FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME
+    - export FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME
     - docker-compose up --build --exit-code-from tests tests
