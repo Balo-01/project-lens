@@ -6,7 +6,9 @@ from utils.prompt_utils import Persona, Tone, Domain, generate_system_prompt
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 _PERSONA_TONE_RULES = {
     Persona.POLICYHOLDER: Tone.POLICYHOLDER_USER_TONE.value,
@@ -52,6 +54,7 @@ def check_answer_tone(
         )
 
         verdict = (resp or "").strip()
+        logger_info, logger_error = _get_module_loggers()
         logger_info.info(
             "tone_check verdict | persona=%s | verdict=%s",
             persona.value,
@@ -60,5 +63,6 @@ def check_answer_tone(
         return verdict
 
     except (AttributeError, TypeError, ValueError, RuntimeError) as e:
+        logger_info, logger_error = _get_module_loggers()
         logger_error.error("Error checking tone: %s", str(e), exc_info=True)
         return "An error occurred while checking tone."

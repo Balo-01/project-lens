@@ -37,7 +37,8 @@ from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 # ================== 0) CONFIG ======================
 from config.config import LoggerConfig, RagevalConfig
 
-info_logger, _ = get_loggers(LoggerConfig())
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 OUTPUT_PATH = RagevalConfig.OUTPUT_PATH
 EVAL_MODEL = RagevalConfig.EVAL_MODEL
@@ -86,6 +87,7 @@ def rag_pipeline(
         system_prompt=prompt,
         messages=[],
     )
+    info_logger, _ = _get_module_loggers()
     info_logger.info(f"GPT Answer: {answer}")
     return {
         "question": question,
@@ -275,6 +277,7 @@ def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str)
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
+    info_logger, _ = _get_module_loggers()
     info_logger.info(f"[OK] Saved: {out_path}")
 
 
@@ -328,6 +331,7 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
     # Aggregate results and save
     summary = aggregate(results)
     save_json(results, summary, OUTPUT_PATH)
+    info_logger, _ = _get_module_loggers()
     info_logger.info(f"[INFO] Summary: {summary}")
 
 

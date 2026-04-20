@@ -5,7 +5,8 @@ from datetime import date
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 
-info_logger, _ = get_loggers(LoggerConfig())
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 def _age_factor(age: int) -> float:
     """
@@ -151,6 +152,7 @@ def compute_premium(data: Dict[str, Any]) -> Dict[str, Any]:
     Returns:
         Dict[str, Any]: The result containing the status and, if successful, the calculated premium.
     """
+    info_logger, _ = _get_module_loggers()
     info_logger.info(f"compute_premium called with data: {data}")
     trip_type = data.get("trip_type")
     region = data.get("destination_region")

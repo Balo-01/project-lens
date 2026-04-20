@@ -6,7 +6,9 @@ from utils.prompt_utils import Persona, Tone, Domain, generate_system_prompt
 from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 _PERSONA_LABELS = {
     "POLICYHOLDER": Persona.POLICYHOLDER,
@@ -58,8 +60,10 @@ def check_persona_change(
             messages=messages,
         )
         verdict = (resp or "").strip().upper()
+        logger_info, logger_error = _get_module_loggers()
         logger_info.info("persona_change verdict=%s", verdict[:160])
         return verdict
     except (AttributeError, TypeError, ValueError, RuntimeError) as e:
+        logger_info, logger_error = _get_module_loggers()
         logger_error.error("Error detecting persona change: %s", str(e), exc_info=True)
         return "NO"

@@ -14,7 +14,10 @@ from scripts.document_processing.embedding_documents import (
     process_and_store_file,
 )
 from utils.logging_setup import get_loggers
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 def get_all_files_from_folder(documents_folder: Path) -> list[Path]:
@@ -46,6 +49,7 @@ def remove_deleted_files_from_db(
     """
     files_from_folder = set(f.name for f in files_from_folder)
     files_for_delete = files_from_db - files_from_folder
+    logger_info, logger_error = _get_module_loggers()
 
     for file in files_for_delete:
         logger_info.info(f"Deleting from DB chunks from : {file}")
@@ -69,6 +73,7 @@ def ingest_new_files_from_folder(
 def main(settings: AppSettings, folder_path: Path = DOCUMENTS_DIR) -> None:
     Database.configure(settings.database)
     repo = DocumentsRepository()
+    logger_info, logger_error = _get_module_loggers()
 
     files_from_db = get_all_files_from_db(repo)
     logger_info.info(f"Files in DB: {files_from_db}")
