@@ -9,7 +9,7 @@ RUN apt-get update \
 
 COPY requirements-runtime.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements-runtime.txt
 
 #COPY . .
 COPY app.py .
