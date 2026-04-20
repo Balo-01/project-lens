@@ -21,6 +21,8 @@ COPY config ./config
 COPY services ./services
 COPY utils ./utils
 COPY data ./data
+COPY scripts ./scripts
+COPY tests ./tests
 
 COPY start.sh ingest.sh ./
 RUN sed -i 's/\r$//' start.sh
