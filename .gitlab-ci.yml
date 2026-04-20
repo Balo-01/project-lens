@@ -36,7 +36,7 @@ Run Tests:
     # tags:
     # - build
     # - docker
-  scriptldi:
+  script:
     # Run tests through docker-compose using
     # the newly built image
     - FINAL_IMAGE_NAME=$FINAL_IMAGE_NAME
