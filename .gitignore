@@ -8,7 +8,6 @@ __pycache__/
 venv/
 .env/
 .env
-.env.*
 .venv/
 
 # Editor and IDE settings
@@ -17,7 +16,6 @@ venv/
 *.swp
 
 conversations/
-.streamlit/secrets.toml
 
 # Ignore files
 models/*.txt
@@ -42,8 +40,6 @@ ner_model_cache/
 # Local logs and debug outputs
 logs/*
 !logs/.gitkeep
-out_policies/*
-!out_policies/.gitkeep
 data/claims/*.pdf
 data/claims/claims_records.json
 
