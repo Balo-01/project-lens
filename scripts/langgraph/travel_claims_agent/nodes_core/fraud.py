@@ -7,7 +7,7 @@ from scripts.langgraph.travel_claims_agent.nodes_core.context import info_logger
 from utils.fraud_routing import get_fraud_classifier
 from utils.log_safety import sanitize_log_value
 
-from config.paths import FRAUD_DEBUG_LOG_PATH
+from config.paths import FRAUD_DEBUG_LOG
 
 
 def fraud_classifier_node(state):
@@ -161,8 +161,8 @@ def fraud_classifier_node(state):
         "conversation_excerpt": safe_conversation_excerpt,
     }
 
-    os.makedirs(os.path.dirname(FRAUD_DEBUG_LOG_PATH), exist_ok=True)
-    with open(FRAUD_DEBUG_LOG_PATH, "a", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(FRAUD_DEBUG_LOG), exist_ok=True)
+    with open(FRAUD_DEBUG_LOG, "a", encoding="utf-8") as f:
         f.write(json.dumps(trace_entry, ensure_ascii=False) + "\n")
         info_logger.info(
             "[fraud_classifier_node] Fraud trace persisted to logs/fraud_debug_log.jsonl "
