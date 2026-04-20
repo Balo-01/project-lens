@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from utils.log_safety import sanitize_log_value
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
@@ -23,7 +23,10 @@ class TelemetryContext:
     mode: Optional[str] = None
 
 
-romania_tz = ZoneInfo("Europe/Bucharest")
+try:
+    LOCAL_TIMEZONE = ZoneInfo("Europe/Bucharest")
+except ZoneInfoNotFoundError:
+    LOCAL_TIMEZONE = timezone.utc
 _client_instrumented = False
 _monitor_initialized = False
 LOG_FILE: Path | None = None
@@ -143,7 +146,7 @@ def log_user_message(ctx: TelemetryContext, message: str):
 
     record = {
         "event_type": "user_message",
-        "message_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "message_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
         "conversation_id": ctx.conversation_id,
         "session_id": ctx.session_id,
         "persona": ctx.persona,
@@ -163,7 +166,7 @@ def log_event(ctx: TelemetryContext, event_name: str, payload: Optional[dict] = 
 
     record = {
         "event_type": "event",
-        "event_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "event_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
         "conversation_id": ctx.conversation_id,
         "session_id": ctx.session_id,
         "persona": ctx.persona,
@@ -198,7 +201,7 @@ def on_request_end(response):
 
     record = {
         "event_type": "api_call",
-        "call_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "call_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
         "conversation_id": ctx.conversation_id if ctx else None,
         "session_id": ctx.session_id if ctx else None,
         "method": response.request.method,
@@ -236,7 +239,7 @@ def on_request_error(request, exception):
 
     record = {
         "event_type": "api_call",
-        "call_timestamp": datetime.now(timezone.utc).astimezone(romania_tz).isoformat(),
+        "call_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
         "conversation_id": ctx.conversation_id if ctx else None,
         "session_id": ctx.session_id if ctx else None,
         "method": request.method,
