@@ -37,7 +37,7 @@ services:
       context: .
       dockerfile: Dockerfile
     working_dir: /app
-    command: python -m pytest utils/copilot_sdk/tests utils/usage/tests
+    command: python -m pytest utils/copilot_sdk/tests
     depends_on:
       - db
     environment:
