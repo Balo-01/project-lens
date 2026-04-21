@@ -37,7 +37,7 @@ services:
       context: .
       dockerfile: Dockerfile
     working_dir: /app
-    command: command: python -m pytest
+    command: python -m pytest
     depends_on:
       - db
     environment:
