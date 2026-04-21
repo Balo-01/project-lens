@@ -46,7 +46,7 @@ class TravelQAState(TypedDict, total=False):
 
     handoff: dict
     escalation: dict
-
+    thread_id: Optional[str]
     persona: str
     question_text: str         
     next_after_answer: str | None
@@ -83,5 +83,6 @@ initial_state: TravelQAState = {
     "trace": {},
     "messages": [],
     "pending_field": None,
-    "policy_pdf_path": ""
+    "policy_pdf_path": "",
+    "thread_id": None
 }

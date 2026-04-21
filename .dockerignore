@@ -66,6 +66,11 @@ System Volume Information/
 .gitignore
 .gitattributes
 
+# Local secrets
+.env
+.env.*
+.streamlit/secrets.toml
+
 # Docker-specific
 Dockerfile
 .dockerignore

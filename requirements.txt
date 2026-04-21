@@ -75,4 +75,5 @@ github-copilot-sdk        # Programmatic Copilot SDK integration
 # ============================================================
 matplotlib                # Plotting and data visualization
 
-tf-keras    
+tf-keras
+pytest
