@@ -1,0 +1,8 @@
+pip>=24
+setuptools>=68
+wheel
+pytest
+deepeval
+matplotlib
+playwright
+github-copilot-sdk
