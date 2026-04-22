@@ -128,4 +128,21 @@ class LLMService:
         )
 
 
-llm_service = LLMService(load_settings())
+class LazyLLMService:
+    def __init__(self) -> None:
+        self._service: LLMService | None = None
+
+    def configure(self, settings: AppSettings) -> LLMService:
+        self._service = LLMService(settings)
+        return self._service
+
+    def _get_service(self) -> LLMService:
+        if self._service is None:
+            self._service = LLMService(load_settings())
+        return self._service
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._get_service(), name)
+
+
+llm_service = LazyLLMService()
