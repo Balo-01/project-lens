@@ -5,6 +5,7 @@ from utils.logging_setup import get_loggers
 def _get_module_loggers():
     return get_loggers(LoggerConfig())
 
+
 class _LoggerProxy:
     def __init__(self, which: str):
         self._which = which
