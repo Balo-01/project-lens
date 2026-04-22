@@ -1,9 +1,5 @@
-import sys
 from pathlib import Path
-PROJECT_ROOT = Path(__file__).resolve().parents[2]  # scripts/document_processing/... -> repo root
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))  # make config, scripts, and utils importable from any cwd
-    
+
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.database import Database
 from config.settings import AppSettings, load_settings

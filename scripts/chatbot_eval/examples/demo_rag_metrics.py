@@ -1,7 +1,5 @@
 import yaml
 from openai import OpenAI
-import sys
-from pathlib import Path
 
 from config.paths import CHATBOT_EVAL_CASES_YAML, CHATBOT_EVAL_PROMPTS_YAML
 from config.settings import load_settings
@@ -13,10 +11,6 @@ from scripts.chatbot_eval.metrics.rag_metrics import (
     evaluate_toxicity,
 )
 from utils.openai_monitor import setup_openai_monitor
-
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT)) 
 
 def run(
     path: str,

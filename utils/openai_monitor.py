@@ -23,10 +23,7 @@ class TelemetryContext:
     mode: Optional[str] = None
 
 
-try:
-    LOCAL_TIMEZONE = ZoneInfo("Europe/Bucharest")
-except ZoneInfoNotFoundError:
-    LOCAL_TIMEZONE = timezone.utc
+LOCAL_TIMEZONE = None
 _client_instrumented = False
 _monitor_initialized = False
 LOG_FILE: Path | None = None
@@ -34,14 +31,31 @@ lock = None
 trace_lock = None
 trace_dict = None
 
-_current_telemetry_context: ContextVar[Optional[TelemetryContext]] = ContextVar(
-    "current_telemetry_context",
-    default=None,
-)
+_current_telemetry_context: ContextVar[Optional[TelemetryContext]] | None = None
 
 
 def _get_module_loggers():
     return get_loggers(LoggerConfig())
+
+
+def _get_local_timezone():
+    global LOCAL_TIMEZONE
+    if LOCAL_TIMEZONE is None:
+        try:
+            LOCAL_TIMEZONE = ZoneInfo("Europe/Bucharest")
+        except ZoneInfoNotFoundError:
+            LOCAL_TIMEZONE = timezone.utc
+    return LOCAL_TIMEZONE
+
+
+def _get_telemetry_context_var() -> ContextVar[Optional[TelemetryContext]]:
+    global _current_telemetry_context
+    if _current_telemetry_context is None:
+        _current_telemetry_context = ContextVar(
+            "current_telemetry_context",
+            default=None,
+        )
+    return _current_telemetry_context
 
 
 def setup_openai_monitor() -> None:
@@ -104,20 +118,20 @@ def _write_log(record: dict) -> None:
 
 
 def _get_current_context() -> Optional[TelemetryContext]:
-    return _current_telemetry_context.get()
+    return _get_telemetry_context_var().get()
 
 
 def set_telemetry_context(ctx: TelemetryContext):
-    _current_telemetry_context.set(ctx)
+    _get_telemetry_context_var().set(ctx)
 
 
 @contextmanager
 def bind_telemetry_context(ctx: TelemetryContext):
-    token = _current_telemetry_context.set(ctx)
+    token = _get_telemetry_context_var().set(ctx)
     try:
         yield
     finally:
-        _current_telemetry_context.reset(token)
+        _get_telemetry_context_var().reset(token)
 
 
 def _require_context(ctx: Optional[TelemetryContext]) -> TelemetryContext:
@@ -146,7 +160,7 @@ def log_user_message(ctx: TelemetryContext, message: str):
 
     record = {
         "event_type": "user_message",
-        "message_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
+        "message_timestamp": datetime.now(timezone.utc).astimezone(_get_local_timezone()).isoformat(),
         "conversation_id": ctx.conversation_id,
         "session_id": ctx.session_id,
         "persona": ctx.persona,
@@ -166,7 +180,7 @@ def log_event(ctx: TelemetryContext, event_name: str, payload: Optional[dict] = 
 
     record = {
         "event_type": "event",
-        "event_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
+        "event_timestamp": datetime.now(timezone.utc).astimezone(_get_local_timezone()).isoformat(),
         "conversation_id": ctx.conversation_id,
         "session_id": ctx.session_id,
         "persona": ctx.persona,
@@ -201,7 +215,7 @@ def on_request_end(response):
 
     record = {
         "event_type": "api_call",
-        "call_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
+        "call_timestamp": datetime.now(timezone.utc).astimezone(_get_local_timezone()).isoformat(),
         "conversation_id": ctx.conversation_id if ctx else None,
         "session_id": ctx.session_id if ctx else None,
         "method": response.request.method,
@@ -239,7 +253,7 @@ def on_request_error(request, exception):
 
     record = {
         "event_type": "api_call",
-        "call_timestamp": datetime.now(timezone.utc).astimezone(LOCAL_TIMEZONE).isoformat(),
+        "call_timestamp": datetime.now(timezone.utc).astimezone(_get_local_timezone()).isoformat(),
         "conversation_id": ctx.conversation_id if ctx else None,
         "session_id": ctx.session_id if ctx else None,
         "method": request.method,

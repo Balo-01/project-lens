@@ -1,13 +1,7 @@
 from openai import OpenAI
-import sys
-from pathlib import Path
 
 from services.llm_service import get_llm_service, setup_llm_service
 from warnings import deprecated
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT)) 
 
 from sqlalchemy import text
 from config.settings import AppSettings, load_settings

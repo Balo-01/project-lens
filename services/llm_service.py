@@ -147,11 +147,29 @@ def get_llm_service() -> LLMService:
 
 
 class _LLMServiceProxy:
-    def embed_text(self, *args, **kwargs):
+    @staticmethod
+    def chat(*args, **kwargs):
+        return get_llm_service().chat(*args, **kwargs)
+
+    @staticmethod
+    def guardrails_generate(*args, **kwargs):
+        return get_llm_service().guardrails_generate(*args, **kwargs)
+
+    @staticmethod
+    def parse_structured(*args, **kwargs):
+        return get_llm_service().parse_structured(*args, **kwargs)
+
+    @staticmethod
+    def embed_text(*args, **kwargs):
         return get_llm_service().embed_text(*args, **kwargs)
 
-    def __getattr__(self, item: str):
-        return getattr(get_llm_service(), item)
+    @staticmethod
+    def embed_texts(*args, **kwargs):
+        return get_llm_service().embed_texts(*args, **kwargs)
+
+    @staticmethod
+    def get_langchain_chat_model(*args, **kwargs):
+        return get_llm_service().get_langchain_chat_model(*args, **kwargs)
 
 
-llm_service = _LLMServiceProxy()
+llm_service = _LLMServiceProxy
