@@ -9,10 +9,10 @@ from config.config import ModelConfig
 from scripts.langgraph.travel_claims_agent.helpers import (
     _require_creative_llm,
     _require_strict_llm,
-    _pack_chunks,
     get_system_prompt_for_persona,
     send_email,
 )
+from scripts.langgraph.shared.chunk_utils import pack_chunks
 from scripts.langgraph.travel_claims_agent.nodes_core.context import info_logger
 from scripts.langgraph.travel_claims_agent.states import FNOLSubgraphState, StatusSubgraphState
 from scripts.vector_store.retriever import retrieve_context
@@ -205,7 +205,7 @@ def provide_clarification_agent(state: Union[FNOLSubgraphState, StatusSubgraphSt
     chain = prompt_explain | _require_creative_llm()
     response = chain.invoke({"system_prompt": system_prompt, "user": user, "context": context_text})
     content = response.content.strip()
-    chunkz = _pack_chunks(rag_answer)
+    chunkz = pack_chunks(rag_answer)
     info_logger.info(chunkz)
 
     info_logger.info("analyze_clarification: Provided clarification to user.")

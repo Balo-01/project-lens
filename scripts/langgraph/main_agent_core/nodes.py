@@ -9,7 +9,6 @@ from config.config import ModelConfig
 from scripts.langgraph.main_agent_core.helpers import (
     choose_input_redirect_fn,
     make_system_prompt,
-    pack_chunks,
     safe_json_from_text,
 )
 from scripts.langgraph.main_agent_core.prompts import (
@@ -17,6 +16,7 @@ from scripts.langgraph.main_agent_core.prompts import (
     OPEN_DOMAIN_FALLBACK_INSTRUCTIONS,
     SUPERVISOR_SYSTEM,
 )
+from langgraph.shared.chunk_utils import _pack_chunks
 from scripts.langgraph.main_agent_core.state import AgentState, Direction
 from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
 from scripts.langgraph.travel_policy_agent.utils import get_last_message
@@ -145,7 +145,7 @@ def n_retrieve(state: AgentState, retrieval_deps: Any = None) -> AgentState:
     raw_chunks = (
         retrieve_context(q, retrieval_deps) if retrieval_deps is not None else []
     )
-    state["context_chunks"] = pack_chunks(raw_chunks)
+    state["context_chunks"] = _pack_chunks(raw_chunks)
     state["rag_found"] = bool(state["context_chunks"])
     return state
 

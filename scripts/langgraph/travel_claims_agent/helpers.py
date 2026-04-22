@@ -14,7 +14,6 @@ from langchain_openai import ChatOpenAI
 from utils.logging_setup import get_loggers
 from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
 from services.llm_service import llm_service
-from scripts.langgraph.shared.chunk_utils import _pack_chunks
 
 info_logger, error_logger = get_loggers(LoggerConfig())
 

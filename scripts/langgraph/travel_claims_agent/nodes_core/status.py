@@ -8,9 +8,9 @@ from scripts.langgraph.travel_claims_agent.helpers import (
     CLAIM_JSON,
     _require_creative_llm,
     _require_strict_llm,
-    _pack_chunks,
     get_system_prompt_for_persona,
 )
+from scripts.langgraph.shared.chunk_utils import _pack_chunks
 from scripts.langgraph.travel_claims_agent.nodes_core.context import info_logger
 from scripts.langgraph.travel_claims_agent.states import StatusFields, StatusSubgraphState
 from scripts.vector_store.retriever import retrieve_context
