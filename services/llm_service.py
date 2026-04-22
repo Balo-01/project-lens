@@ -20,11 +20,11 @@ class LLMService:
         self._guardrails = LLMRails(
             RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR))
         )
-        
+
     @property
     def api_key(self) -> str:
         return self._api_key
-    
+
     def chat(
         self,
         messages: list[dict[str, Any]],
@@ -65,7 +65,7 @@ class LLMService:
             messages=messages,
             options=options,
         )
-    
+
     def parse_structured(
         self,
         messages: list[dict[str, Any]],
