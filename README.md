@@ -35,24 +35,72 @@ Streamlit App: http://localhost:5001
 Vector Database: http://localhost:5432
 
 ### Start the app (first time)
+Docker:
+
 ```bash
-   docker compose up --build
+   docker compose build streamlit
+   docker compose run --rm frontend bun install
 ```
 
+Make shortcut:
+
+```bash
+   make setup
+```
+
+This builds the Streamlit image and installs frontend dependencies into the Docker volume.
+
 ### Start the app
+Docker:
+
 ```bash
    docker compose up
+```
+
+Make shortcut:
+
+```bash
+   make start
+```
+
+### Install frontend dependencies only
+Docker:
+
+```bash
+   docker compose run --rm frontend bun install
+```
+
+Make shortcut:
+
+```bash
+   make frontend-install
 ```
 
 ### Ingest and index documents
 Document ingestion is no longer triggered automatically when the app starts.
 Run it explicitly after the containers are up, or whenever files in `documents/` change.
 
+Docker:
+
 ```bash
    docker compose exec streamlit ./ingest.sh
 ```
 
+Make shortcut:
+
+```bash
+   make ingest
+```
+
 ### Stop the app
+Docker:
+
 ```bash
    docker compose down
+```
+
+Make shortcut:
+
+```bash
+   make stop
 ```
