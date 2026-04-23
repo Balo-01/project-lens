@@ -1,0 +1,8 @@
+transformers==4.57.1
+torch==2.8.0
+tensorflow>=2.3
+tf-keras
+scipy
+unstructured
+datasets
+nemoguardrails

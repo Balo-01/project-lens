@@ -10,7 +10,10 @@ from config.config import LoggerConfig
 
 THRESHOLD = 0.7
 LOG_PATH = str(CONVERSATION_TRACE_LOG) # absolute path kept as str so the rest of the file behaves the same
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, Any]:
@@ -71,6 +74,7 @@ def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, Any]:
         return record
 
     except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as e:
+        logger_info, logger_error = _get_module_loggers()
         logger_error.error(
             "[fraud_routing] Failed to classify conversation (%s): %s",
             e.__class__.__name__,
@@ -83,6 +87,7 @@ def classify_conversation(conversation: List[Dict[str, str]]) -> Dict[str, Any]:
             "examples": [],
         }
     except (OSError, json.JSONDecodeError) as e:
+        logger_info, logger_error = _get_module_loggers()
         logger_error.error(
             "[fraud_routing] Failed to persist fraud trace (%s): %s",
             e.__class__.__name__,

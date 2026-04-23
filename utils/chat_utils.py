@@ -219,7 +219,6 @@ def run_chat_langchain(
     """
     try:
         logger_info.info("Starting chat call using LangChain agent with tools.")
-
         if isinstance(model_settings, BaseChatModel):
             model = model_settings
         elif isinstance(model_settings, dict) and model_settings.get("_langchain_model"):
@@ -314,7 +313,6 @@ def run_chat(
     # Compose system prompt with extra instructions for function calling
     if messages is None:
         messages = []
-
     # Compose system prompt with extra instructions for function calling
     system_prompt_extra_guide = (
         system_prompt

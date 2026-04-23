@@ -9,8 +9,9 @@ from pydantic import BaseModel, ValidationError
 from services.llm_service import llm_service
 import openai
 
-# Initialize loggers
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 class Reranked(BaseModel):
@@ -43,9 +44,9 @@ def rewrite_query(original_query: str, model) -> str:
     Returns:
         str: The rewritten query, or the original query on failure.
     """
+    logger_info, logger_error = _get_module_loggers()
     prompt = rewrite_prompt(original_query)
     logger_info.info(f"[rewrite_query] Prompt sent for rewrite: {prompt}")
-
     try:
         response = llm_service.chat(
             messages=[{"role": "user", "content": prompt}],
@@ -78,6 +79,7 @@ def normalize_scores(exact_results: list[dict]) -> list[dict]:
     Returns:
         list[dict]: Normalized results.
     """
+    logger_info, logger_error = _get_module_loggers()
     if not exact_results:
         logger_info.info("[normalize_scores] No exact results found.")
         return []
@@ -107,6 +109,7 @@ def merge_results(
     Returns:
         list[dict]: Merged results with combined 'final_score'.
     """
+    logger_info, logger_error = _get_module_loggers()
     merged = {}
 
     for r in cosine_results:
@@ -155,6 +158,7 @@ def rerank_chunks(query: str, chunks: list[dict]) -> list[tuple[float, dict]]:
     Returns:
         list[tuple[float, dict]]: (score, chunk_dict) sorted desc by score.
     """
+    logger_info, logger_error = _get_module_loggers()
     if not chunks:
         logger_info.info("[rerank_chunks] No chunks to rerank.")
         return []
@@ -167,7 +171,6 @@ def rerank_chunks(query: str, chunks: list[dict]) -> list[tuple[float, dict]]:
     logger_info.info(
         f"[rerank_chunks] Prompt sent to LLM (first 250 chars): {prompt[:250]}..."
     )
-
     try:
         response = llm_service.parse_structured(
             messages=[{"role": "user", "content": prompt}],
@@ -278,6 +281,7 @@ def rerank_with_ensemble(query, cosine_results, exact_results, top_k=5):
     Returns:
         list[tuple[float, dict]]: Reranked results.
     """
+    logger_info, logger_error = _get_module_loggers()
     logger_info.info(f"[rerank_with_ensemble] Starting rerank for query: {query}")
     exact_results = normalize_scores(exact_results)
     combined = merge_results(cosine_results, exact_results)
@@ -303,6 +307,7 @@ def retrieve_context(user_input: str, deps: RetrievalDeps, top_k: int = 5) -> li
     Returns:
         list[dict]: Reranked chunks with metadata and scores.
     """
+    logger_info, logger_error = _get_module_loggers()
     try:
         ner_result = deps.ner_model.retrieve_and_mask_entities(user_input)
         masked_input = ner_result["masked_text"]

@@ -1,12 +1,6 @@
 # Test script for DocumentSearcher functionality
 
-import sys
-from pathlib import Path
 from warnings import deprecated
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]  # tests/test_search.py -> repo root
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))  # make project imports work from any cwd
 
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
@@ -14,7 +8,19 @@ from scripts.vector_store.search import DocumentSearcher
 from scripts.vector_store.document import Document
 from openai import OpenAI
 
-client = OpenAI()
+client: OpenAI | None = None
+
+
+def setup_openai_client() -> None:
+    global client
+    if client is None:
+        client = OpenAI()
+
+
+def _require_client() -> OpenAI:
+    if client is None:
+        raise RuntimeError("OpenAI client is not initialized. Call setup_openai_client() first.")
+    return client
 
 
 @deprecated("This function is for testing purposes only and may be removed in future versions.")
@@ -26,7 +32,7 @@ def embedding(text: str):
     Returns:
         list: The embedding vector.
     """
-    response = client.embeddings.create(
+    response = _require_client().embeddings.create(
         model="text-embedding-3-large",
         input=text
     )
@@ -38,6 +44,7 @@ def main():
     Main test function for search_exact and search_cosine.
     Inserts test documents and prints search results.
     """
+    setup_openai_client()
     repo = DocumentsRepository()
     searcher = DocumentSearcher(repo)
 
