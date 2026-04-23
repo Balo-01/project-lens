@@ -5,7 +5,9 @@ from typing import Any
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 # create a function with question as argument. Inside the function create the domain_checker_prompt &
@@ -45,9 +47,11 @@ def check_question_domain(
             question=question,
             messages=messages,
         )
+        logger_info, logger_error = _get_module_loggers()
         logger_info.info("Made chabot call to check domain of the question.")
         return response
     except (AttributeError, TypeError, ValueError, RuntimeError) as e:
+        logger_info, logger_error = _get_module_loggers()
         logger_error.error("Error checking question domain: %s", str(e), exc_info=True)
         return "An error occurred while checking the question domain."
 

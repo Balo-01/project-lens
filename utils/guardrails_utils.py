@@ -8,9 +8,34 @@ from typing import  Tuple, Any, Optional, Set
 from config.config import ModelConfig, LoggerConfig
 from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
-logger_info, logger_error = get_loggers(LoggerConfig())
 
-logger_info.info("Guardrails utils initialized")
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
+
+
+def _safe_guardrails_generate(
+    *,
+    messages: list[dict[str, str]],
+    options: dict[str, Any],
+    where: str,
+) -> Any:
+    """Run guardrails generation once.
+
+    Returns None on failure so callers can decide a safe fallback without
+    crashing the app on connectivity issues.
+    """
+    _, logger_error = _get_module_loggers()
+    try:
+        return llm_service.guardrails_generate(messages=messages, options=options)
+    except Exception as exc:
+        logger_error.error(
+            "[guardrails:%s] LLM call failed: %s",
+            where,
+            exc,
+            exc_info=True,
+        )
+        return None
 
 def _get_policy_violations(result: Any) -> set[str]:
     """
@@ -153,14 +178,22 @@ def guardrails_check_input(question: str, logger: Logger, retry_function, config
                 - fallback_or_redirect (Optional[str]): Redirected reply, fallback text,
                   or None when the input is allowed and no fallback message was produced.
     """
-    res = llm_service.guardrails_generate(
-    messages=[{"role": "user", "content": question}],
-    options={
-        "rails": ["input"],
-        "log": {"llm_calls": True, "activated_rails": True},
-        "output_vars": True,
-    },
-)
+    res = _safe_guardrails_generate(
+        messages=[{"role": "user", "content": question}],
+        options={
+            "rails": ["input"],
+            "log": {"llm_calls": True, "activated_rails": True},
+            "output_vars": True,
+        },
+        where="input",
+    )
+
+    if res is None:
+        logger_info, _ = _get_module_loggers()
+        logger_info.warning(
+            "[guardrails:input] Unavailable. Continuing without input rails enforcement for this request."
+        )
+        return False, None
 
     _emit_safety_json(res, logger, where="input")
 
@@ -225,17 +258,25 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
     """
     # Ask NeMo to run the OUTPUT rails and keep detailed logs for JSON introspection.
     logger.info("Checking output guardrails for reply: %s", reply)
-    res = llm_service.guardrails_generate(
-    messages=[
-        {"role": "user", "content": user_text},
-        {"role": "assistant", "content": reply},
-    ],
-    options={
-        "rails": ["output"],
-        "log": {"llm_calls": True, "activated_rails": True},
-        "output_vars": True,
-    },
-)
+    res = _safe_guardrails_generate(
+        messages=[
+            {"role": "user", "content": user_text},
+            {"role": "assistant", "content": reply},
+        ],
+        options={
+            "rails": ["output"],
+            "log": {"llm_calls": True, "activated_rails": True},
+            "output_vars": True,
+        },
+        where="output",
+    )
+
+    if res is None:
+        logger_info, _ = _get_module_loggers()
+        logger_info.warning(
+            "[guardrails:output] Unavailable. Continuing without output rails enforcement for this response."
+        )
+        return False, None
 
     # Log the safety JSON.
     _emit_safety_json(res, logger, where="output")

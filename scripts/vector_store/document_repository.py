@@ -7,7 +7,6 @@ from utils.logging_setup import get_loggers
 from config.config import LoggerConfig
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
-from services.llm_service import llm_service
 import openai
 
 
