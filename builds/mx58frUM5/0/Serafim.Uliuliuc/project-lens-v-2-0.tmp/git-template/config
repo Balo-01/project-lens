@@ -1,0 +1,10 @@
+[init]
+	defaultBranch = none
+[fetch]
+	recurseSubmodules = false
+[credential]
+	interactive = never
+[gc]
+	autoDetach = false
+[include]
+	path = /mnt/c/Users/comanolescu/Documents/Proiect-pipeline-1/project-lens-v-2-0/builds/mx58frUM5/0/Serafim.Uliuliuc/project-lens-v-2-0.tmp/.gitlab-runner.ext.conf
