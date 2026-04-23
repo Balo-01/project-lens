@@ -115,9 +115,32 @@ class JsonFileHistoryStore(HistoryStore):
         return n
 
 
-# Global instances easily used by app.py
-_store = JsonFileHistoryStore(base_dir=CONVERSATIONS_DIR)
-_tracker = ChatHistoryTracker(_store)
+_store: JsonFileHistoryStore | None = None
+_tracker: ChatHistoryTracker | None = None
+
+
+def setup_history_backend(base_dir: str = CONVERSATIONS_DIR) -> None:
+    global _store, _tracker
+    if _store is None:
+        _store = JsonFileHistoryStore(base_dir=base_dir)
+    if _tracker is None:
+        _tracker = ChatHistoryTracker(_store)
+
+
+def _require_store() -> JsonFileHistoryStore:
+    if _store is None:
+        raise RuntimeError(
+            "history backend is not initialized. Call setup_history_backend() from the application entry point first."
+        )
+    return _store
+
+
+def _require_tracker() -> ChatHistoryTracker:
+    if _tracker is None:
+        raise RuntimeError(
+            "history backend is not initialized. Call setup_history_backend() from the application entry point first."
+        )
+    return _tracker
 
 # -------------------- UI-facing functions --------------------
 
@@ -129,20 +152,20 @@ def save_message(
     Validates, timestamps, and persists a message (user or assistant).
     Returns the saved message (with metadata).
     """
-    return _tracker.add_message(
+    return _require_tracker().add_message(
         user_id=user_id, session_id=session_id, role=role, message=content
     )
 
 
 def load_history(session_id: str, user_id: Optional[str] = None) -> List[UiMessage]:
     """Loads message history mapped to role/content for UI/model input."""
-    return _store.list_messages(user_id, session_id)
+    return _require_store().list_messages(user_id, session_id)
 
 
 def reset_session(session_id: str) -> int:
     """
     Clears the message history for the given session_id and returns the number of deleted messages.
     """
-    return _store.clear(session_id)
+    return _require_store().clear(session_id)
 
 

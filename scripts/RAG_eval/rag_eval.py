@@ -1,14 +1,10 @@
 import os, json, time, argparse
-import sys
-from pathlib import Path
 from statistics import mean
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
 from config.settings import AppSettings, load_settings
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2] 
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT)) 
+from services.llm_service import setup_llm_service
+from utils.openai_monitor import setup_openai_monitor
 
 from config.paths import ENV_FILE
 
@@ -21,13 +17,12 @@ from deepeval.metrics import (
     ContextualRelevancyMetric,
 )
 
-from app import PERSONA_CONFIG
 from scripts.vector_store.retriever import RetrievalDeps, retrieve_context
 from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
 from utils.chat_utils import process_question, init_chatbot
 from utils.prompt_builder import build_prompt
-from utils.prompt_utils import Persona, generate_system_prompt, Domain
+from utils.prompt_utils import Persona, Tone, generate_system_prompt, Domain
 from utils.logging_setup import get_loggers
 
 from scripts.vector_store.search import EntityProcessor, DocumentSearcher
@@ -37,12 +32,19 @@ from scripts.vector_store.search import EntityProcessor, DocumentSearcher
 # ================== 0) CONFIG ======================
 from config.config import LoggerConfig, RagevalConfig
 
-info_logger, _ = get_loggers(LoggerConfig())
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 OUTPUT_PATH = RagevalConfig.OUTPUT_PATH
 EVAL_MODEL = RagevalConfig.EVAL_MODEL
 TOP_K = RagevalConfig.TOP_K
 THRESHOLDS = RagevalConfig.THRESHOLDS
+
+_PERSONA_TONES = {
+    Persona.POLICYHOLDER: Tone.POLICYHOLDER_USER_TONE,
+    Persona.PROSPECT: Tone.PROSPECT_USER_TONE,
+    Persona.BROKER: Tone.BROKER_USER_TONE,
+}
 
 
 # ================== 1) RAG PIPELINE =======================
@@ -72,7 +74,7 @@ def rag_pipeline(
     # Generate system prompt based on persona
     system_prompt: str = generate_system_prompt(
         persona=persona,
-        tone=PERSONA_CONFIG[persona]["tone"],
+        tone=_PERSONA_TONES[persona],
         domain=Domain.INSURANCE_DOMAIN_PROMPT,
     )
 
@@ -86,6 +88,7 @@ def rag_pipeline(
         system_prompt=prompt,
         messages=[],
     )
+    info_logger, _ = _get_module_loggers()
     info_logger.info(f"GPT Answer: {answer}")
     return {
         "question": question,
@@ -275,6 +278,7 @@ def save_json(results: List[CaseResult], summary: Dict[str, Any], out_path: str)
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
+    info_logger, _ = _get_module_loggers()
     info_logger.info(f"[OK] Saved: {out_path}")
 
 
@@ -288,6 +292,8 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
     - Aggregates results
     - Saves output to JSON
     """
+    setup_openai_monitor()
+    setup_llm_service(settings)
     Database.configure(settings.database)
 
     # Load dataset from provided path
@@ -328,6 +334,7 @@ def main(data_path: str, persona: Persona, settings: AppSettings):
     # Aggregate results and save
     summary = aggregate(results)
     save_json(results, summary, OUTPUT_PATH)
+    info_logger, _ = _get_module_loggers()
     info_logger.info(f"[INFO] Summary: {summary}")
 
 

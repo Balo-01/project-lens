@@ -11,7 +11,7 @@ from utils.prompt_utils import (
 )
 
 
-def process_pending_message(persona_config: dict, logger_info) -> None:
+def process_pending_message(persona_config: dict) -> None:
     if not (st.session_state.disabled and st.session_state.last_user_message):
         return
 
@@ -45,7 +45,7 @@ def process_pending_message(persona_config: dict, logger_info) -> None:
                 if st.session_state.mode == "Agentic":
                     reply = handle_agentic_message(container, base_prompt)
                 else:
-                    reply = handle_standard_message(base_prompt, logger_info)
+                    reply = handle_standard_message(base_prompt)
 
     container.markdown(reply, unsafe_allow_html=True)
     st.session_state.messages.append({"role": "assistant", "content": reply})

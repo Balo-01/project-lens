@@ -30,7 +30,7 @@ def _ensure_welcome_message() -> None:
 def _render_chat_history_and_references() -> None:
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"], unsafe_allow_html=True)
+            st.markdown(msg["content"], unsafe_allow_html=True) 
 
     if (
         (st.session_state.mode == "RAG" or st.session_state.mode == "Agentic")
@@ -134,7 +134,7 @@ def _render_sidebar(persona_config: dict) -> None:
         render_log_container(st.session_state.session_id)
 
 
-def run_app_flow(logger_info) -> None:
+def run_app_flow() -> None:
     initialize_session_state()
     _ensure_welcome_message()
 
@@ -149,5 +149,5 @@ def run_app_flow(logger_info) -> None:
     _render_chat_history_and_references()
     render_persona_header(persona_config)
     _handle_input()
-    process_pending_message(persona_config=persona_config, logger_info=logger_info)
+    process_pending_message(persona_config=persona_config)
     _render_sidebar(persona_config)

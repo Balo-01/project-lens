@@ -3,9 +3,12 @@ import streamlit as st
 from config.config import LowTempModelConfig
 from config.paths import POLICY_SOURCE_PDF
 from config.settings import SettingsError, load_settings
+from scripts.backend import setup_history_backend
 from scripts.langgraph.travel_claims_agent.helpers import configure_claims_agent
+from services.llm_service import setup_llm_service
 from scripts.vector_store.database import Database
 from utils.chat_utils import init_chatbot
+from utils.openai_monitor import setup_openai_monitor
 from utils.policy_setup import policy_prompt_builder
 from utils.prompt_utils import (
     Domain,
@@ -16,25 +19,28 @@ from utils.prompt_utils import (
 
 
 def initialize_app_services() -> None:
+    setup_openai_monitor()
+    setup_history_backend()
+
     settings = st.session_state.get("settings")
-    if settings is not None:
-        return
+    if settings is None:
+        try:
+            settings = load_settings()
+        except SettingsError as exc:
+            if "OPENAI_API_KEY" in str(exc):
+                st.session_state.settings = None
+                st.session_state.chat_available = False
+                st.session_state.startup_warning = (
+                    "OPENAI_API_KEY is not configured. The app is running in UI-only mode and chat is disabled."
+                )
+                return
+            raise
 
-    try:
-        settings = load_settings()
-    except SettingsError as exc:
-        if "OPENAI_API_KEY" in str(exc):
-            st.session_state.settings = None
-            st.session_state.chat_available = False
-            st.session_state.startup_warning = (
-                "OPENAI_API_KEY is not configured. The app is running in UI-only mode and chat is disabled."
-            )
-            return
-        raise
+        st.session_state.settings = settings
 
-    st.session_state.settings = settings
     st.session_state.chat_available = True
     st.session_state.startup_warning = None
+    setup_llm_service(settings)
     Database.configure(settings.database)
     configure_claims_agent(settings)
 

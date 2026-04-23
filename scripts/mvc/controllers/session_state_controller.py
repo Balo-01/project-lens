@@ -35,11 +35,11 @@ def initialize_session_state() -> None:
     if "mode_locked" not in st.session_state:
         st.session_state.mode_locked = False
 
+    initialize_app_services()
+
     if "openai_instrumented" not in st.session_state:
         instrument_openai_client()
         st.session_state.openai_instrumented = True
-
-    initialize_app_services()
 
     if "session_id" not in st.session_state:
         st.session_state.session_id = str(uuid.uuid4())

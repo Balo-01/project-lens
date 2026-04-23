@@ -1,7 +1,7 @@
 import streamlit as st
 
 from components.coverage_answer import coverage_answer_builder
-from config.config import ModelConfig
+from config.config import LoggerConfig, ModelConfig
 from scripts.mvc.data.rag_resources import initialize_rag_resources
 from scripts.vector_store.retriever import retrieve_context
 from utils.chat_utils import (
@@ -11,12 +11,19 @@ from utils.chat_utils import (
     process_question,
 )
 from utils.guardrails_utils import guardrails_check_input, guardrails_check_output
+from utils.logging_setup import get_loggers
 from utils.persona_change_checker import check_persona_change
 from utils.prompt_builder import build_prompt
 from utils.prompt_utils import RAG_EXTRA_INSTRUCTIONS
 
 
-def handle_standard_message(base_prompt: str, logger_info) -> str:
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
+
+
+def handle_standard_message(base_prompt: str) -> str:
+    logger_info, _ = _get_module_loggers()
+
     if ModelConfig.OPTION == "VANILLA":
         input_redirect_function = _attempt_input_redirect_openai
     else:

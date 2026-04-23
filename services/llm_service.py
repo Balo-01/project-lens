@@ -5,7 +5,7 @@ from config.config import ModelConfig, EmbeddingConfig
 from utils.openai_monitor import create_instrumented_http_client
 from nemoguardrails import RailsConfig, LLMRails
 from config.paths import CONFIG_GUARDRAILS_DIR
-from config.settings import AppSettings, load_settings
+from config.settings import AppSettings
 
 class LLMService:
     def __init__(self, settings: AppSettings) -> None:
@@ -20,11 +20,11 @@ class LLMService:
         self._guardrails = LLMRails(
             RailsConfig.from_path(str(CONFIG_GUARDRAILS_DIR))
         )
-        
+
     @property
     def api_key(self) -> str:
         return self._api_key
-    
+
     def chat(
         self,
         messages: list[dict[str, Any]],
@@ -65,7 +65,7 @@ class LLMService:
             messages=messages,
             options=options,
         )
-    
+
     def parse_structured(
         self,
         messages: list[dict[str, Any]],
@@ -128,21 +128,48 @@ class LLMService:
         )
 
 
-class LazyLLMService:
-    def __init__(self) -> None:
-        self._service: LLMService | None = None
-
-    def configure(self, settings: AppSettings) -> LLMService:
-        self._service = LLMService(settings)
-        return self._service
-
-    def _get_service(self) -> LLMService:
-        if self._service is None:
-            self._service = LLMService(load_settings())
-        return self._service
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._get_service(), name)
+_llm_service: LLMService | None = None
 
 
-llm_service = LazyLLMService()
+def setup_llm_service(settings: AppSettings) -> LLMService:
+    global _llm_service
+    if _llm_service is None:
+        _llm_service = LLMService(settings)
+    return _llm_service
+
+
+def get_llm_service() -> LLMService:
+    if _llm_service is None:
+        raise RuntimeError(
+            "llm_service is not initialized. Call setup_llm_service() from the application entry point first."
+        )
+    return _llm_service
+
+
+class _LLMServiceProxy:
+    @staticmethod
+    def chat(*args, **kwargs):
+        return get_llm_service().chat(*args, **kwargs)
+
+    @staticmethod
+    def guardrails_generate(*args, **kwargs):
+        return get_llm_service().guardrails_generate(*args, **kwargs)
+
+    @staticmethod
+    def parse_structured(*args, **kwargs):
+        return get_llm_service().parse_structured(*args, **kwargs)
+
+    @staticmethod
+    def embed_text(*args, **kwargs):
+        return get_llm_service().embed_text(*args, **kwargs)
+
+    @staticmethod
+    def embed_texts(*args, **kwargs):
+        return get_llm_service().embed_texts(*args, **kwargs)
+
+    @staticmethod
+    def get_langchain_chat_model(*args, **kwargs):
+        return get_llm_service().get_langchain_chat_model(*args, **kwargs)
+
+
+llm_service = _LLMServiceProxy

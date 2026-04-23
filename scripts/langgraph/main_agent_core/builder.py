@@ -33,7 +33,9 @@ except ImportError:
 from scripts.langgraph.travel_policy_agent.travel_policy_graph import build_travel_graph
 from utils.logging_setup import get_loggers
 
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 def _error_fallback_answer() -> Dict[str, Any]:
@@ -51,6 +53,7 @@ def get_agent_graph(
     persona: Optional[str] = None,
     base_system_prompt: Optional[str] = None,
 ):
+    logger_info, logger_error = _get_module_loggers()
     builder = StateGraph(AgentState)
 
     builder.add_node("prepare", n_prepare)
