@@ -16,7 +16,7 @@ from scripts.langgraph.main_agent_core.prompts import (
     OPEN_DOMAIN_FALLBACK_INSTRUCTIONS,
     SUPERVISOR_SYSTEM,
 )
-from langgraph.shared.chunk_utils import _pack_chunks
+from scripts.langgraph.shared.chunk_utils import _pack_chunks
 from scripts.langgraph.main_agent_core.state import AgentState, Direction
 from scripts.langgraph.travel_policy_agent.travel_agent_state import initial_state
 from scripts.langgraph.travel_policy_agent.utils import get_last_message
