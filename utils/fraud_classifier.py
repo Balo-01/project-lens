@@ -11,7 +11,10 @@ from typing import Dict, Any
 from config.paths import MODELS_DIR_DEBERTA
 
 MODEL_PATH = str(MODELS_DIR_DEBERTA) # Update with the actual path to your model
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 class FraudClassifier:
@@ -52,6 +55,7 @@ class FraudClassifier:
             return {"label": label, "confidence": confidence, "prob": prob}
 
         except (AttributeError, TypeError, ValueError, RuntimeError) as e:
+            logger_info, logger_error = _get_module_loggers()
             logger_error.error(
                 "[fraud_classifier] Inference pipeline error (%s): %s",
                 e.__class__.__name__,
@@ -60,6 +64,7 @@ class FraudClassifier:
             )
             return {"label": "true", "confidence": 0.0, "prob": 0.0}
         except (FloatingPointError, OverflowError) as e:
+            logger_info, logger_error = _get_module_loggers()
             logger_error.error(
                 "[fraud_classifier] Numeric computation error (%s): %s",
                 e.__class__.__name__,

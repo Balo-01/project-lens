@@ -1,13 +1,7 @@
 from openai import OpenAI
-import sys
-from pathlib import Path
 
-from services import llm_service
+from services.llm_service import get_llm_service, setup_llm_service
 from warnings import deprecated
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT)) 
 
 from sqlalchemy import text
 from config.settings import AppSettings, load_settings
@@ -15,11 +9,14 @@ from scripts.vector_store.database import Database
 from scripts.vector_store.document_repository import DocumentsRepository
 from scripts.vector_store.document import Document
 from scripts.vector_store.models import DocumentModel
+from utils.openai_monitor import setup_openai_monitor
 
 # This file is just an example and should be deleted after the actual logic is implemented
 
 @deprecated("This file is just an example and should be deleted after the actual logic is implemented ")
 def main(settings: AppSettings) -> None:
+    setup_openai_monitor()
+    setup_llm_service(settings)
     Database.configure(settings.database)
 
     # Database schema inspection
@@ -108,7 +105,7 @@ def main(settings: AppSettings) -> None:
     # Query similar documents
     query: str = "Who founded Liverpool FC?"
     results: list[Document] = repo.query_similar_data(
-        llm_service.embed_text(query),
+        get_llm_service().embed_text(query),
         top_k=3,
     )
     print(f"\nTop {len(results)} results for query: '{query}'")

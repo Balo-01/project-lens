@@ -16,7 +16,9 @@ from utils.prompt_utils import generate_system_prompt, Persona, Tone, Domain
 from services.llm_service import llm_service
 from scripts.langgraph.shared.chunk_utils import _pack_chunks
 
-info_logger, error_logger = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 STRICT_LLM: ChatOpenAI | None = None
 CREATIVE_LLM: ChatOpenAI | None = None
@@ -96,6 +98,7 @@ def send_email(confidence: float, interaction_validity: str) -> None:
     Sends an email alert to a random human agent when a fraudulent claim is detected.
     Returns a confirmation message.
     """
+    info_logger, error_logger = _get_module_loggers()
     email_settings = _require_email_settings()
     if not email_settings.agent_emails:
         info_logger.info("No agent email addresses configured.")
@@ -134,6 +137,7 @@ def generate_claim_pdf(claim: Dict) -> str:
     """
     Generates an in-memory PDF for a claim and returns a base64 download link.
     """
+    info_logger, error_logger = _get_module_loggers()
     claim_id = claim.get("claim_id")
     os.makedirs(TravelAgentConfig.CLAIMS_DIR, exist_ok=True)
     pdf_path = os.path.join(TravelAgentConfig.CLAIMS_DIR, f"{claim_id}.pdf")

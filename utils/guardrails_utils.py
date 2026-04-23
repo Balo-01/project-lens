@@ -8,9 +8,10 @@ from typing import  Tuple, Any, Optional, Set
 from config.config import ModelConfig, LoggerConfig
 from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
-logger_info, logger_error = get_loggers(LoggerConfig())
 
-logger_info.info("Guardrails utils initialized")
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 def _safe_guardrails_generate(
@@ -24,6 +25,7 @@ def _safe_guardrails_generate(
     Returns None on failure so callers can decide a safe fallback without
     crashing the app on connectivity issues.
     """
+    _, logger_error = _get_module_loggers()
     try:
         return llm_service.guardrails_generate(messages=messages, options=options)
     except Exception as exc:
@@ -187,6 +189,7 @@ def guardrails_check_input(question: str, logger: Logger, retry_function, config
     )
 
     if res is None:
+        logger_info, _ = _get_module_loggers()
         logger_info.warning(
             "[guardrails:input] Unavailable. Continuing without input rails enforcement for this request."
         )
@@ -269,6 +272,7 @@ def guardrails_check_output(user_text: str, reply: str, logger: Logger) -> Tuple
     )
 
     if res is None:
+        logger_info, _ = _get_module_loggers()
         logger_info.warning(
             "[guardrails:output] Unavailable. Continuing without output rails enforcement for this response."
         )

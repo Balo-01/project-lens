@@ -19,7 +19,10 @@ from pydantic import ValidationError
 from utils.logging_setup import get_loggers
 from services.llm_service import llm_service
 import openai
-logger_info, logger_error = get_loggers(LoggerConfig())
+
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 def _get_repo() -> DocumentsRepository:
@@ -36,6 +39,7 @@ def load_documents(input_path) -> List[Document]:
     """
     path = Path(input_path)
     suffix = path.suffix.lower()
+    logger_info, logger_error = _get_module_loggers()
     logger_info.info(f"Loading documents from {input_path}")
 
     if suffix == ".pdf":
@@ -76,6 +80,7 @@ def chunk_documents(docs: List[Document],
     """
     Splits documents into smaller chunks with overlap, preserving metadata.
     """
+    logger_info, logger_error = _get_module_loggers()
     logger_info.info(
         f"Splitting {len(docs)} documents into chunks "
         f"(chunk_size={chunk_size}, overlap={overlap})"
@@ -118,6 +123,7 @@ def generate_meta_data(chunk, chunk_index=None, total_chunks=None) -> dict:
 
 
 def add_chunks_into_db(chunks) -> None:
+    logger_info, logger_error = _get_module_loggers()
     logger_info.info(f"Inserting {len(chunks)} chunks into the database.")
 
     for i, chunk in enumerate(chunks, 1):
@@ -174,6 +180,7 @@ def add_chunks_into_db(chunks) -> None:
 
 
 def get_embedding(text: str) -> List[float]:
+    logger_info, logger_error = _get_module_loggers()
     try:
         logger_info.info("Generating embedding via llm_service.")
         return llm_service.embed_text(text)
@@ -196,6 +203,7 @@ def process_and_store_file(file_path) -> None:
     """
     Loads, chunks, embeds and stores a document, with detailed logging.
     """
+    logger_info, logger_error = _get_module_loggers()
     logger_info.info(f"Processing file: {file_path}")
     try:
         pages = load_documents(file_path)

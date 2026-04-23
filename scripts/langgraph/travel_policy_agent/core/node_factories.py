@@ -38,7 +38,9 @@ from utils.guardrails_utils import guardrails_check_input, guardrails_check_outp
 from utils.logging_setup import get_loggers
 from utils.openai_monitor import TelemetryContext, log_event
 
-info_logger, error_logger = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 def _conversation_id_from_state(state: TravelQAState) -> str:
@@ -147,6 +149,7 @@ def await_user(state: TravelQAState) -> Dict[str, Any] | Command:
     persona = (state.get("persona") or "policyholder").lower()
     if not question:
         return Command(goto="decision_node")
+    info_logger, error_logger = _get_module_loggers()
 
     is_blocked, _ = guardrails_check_output("N/A", question, info_logger)
     if is_blocked:
@@ -185,6 +188,7 @@ def ingress_guard(
         user_text = get_last_message(state, role="user")
         persona = (state.get("persona") or "policyholder").lower()
         next_node = state.get("next_after_answer") or "decision_node"
+        info_logger, error_logger = _get_module_loggers()
 
         if not user_text:
             return Command(goto=state.get("next_after_answer") or "decision_node")

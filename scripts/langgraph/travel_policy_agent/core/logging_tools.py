@@ -5,7 +5,9 @@ from typing import Any
 from config.config import LoggerConfig
 from utils.logging_setup import get_loggers
 
-info_logger, error_logger = get_loggers(LoggerConfig())
+
+def _get_module_loggers():
+    return get_loggers(LoggerConfig())
 
 
 class LoggedTool:
@@ -19,6 +21,7 @@ class LoggedTool:
         return getattr(self._tool, item)
 
     def invoke(self, *args, **kwargs):
+        info_logger, error_logger = _get_module_loggers()
         info_logger.info(
             "[agent-tool-call] %s args=%s kwargs=%s",
             self._name,
