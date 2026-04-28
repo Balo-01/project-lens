@@ -1,4 +1,18 @@
 services:
+  frontend:
+    image: oven/bun:1
+    container_name: frontend_app
+    working_dir: /app
+    command: sh -c "bun run dev -- --hostname 0.0.0.0 --port 3000"
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+
   streamlit:
     build: .
     container_name: streamlit_app
@@ -48,4 +62,5 @@ services:
       DB_PASSWORD: testpass
 
 volumes:
+  frontend_node_modules:
   pgdata:
