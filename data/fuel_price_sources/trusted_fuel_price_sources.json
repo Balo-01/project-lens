@@ -1,0 +1,66 @@
+{
+  "sources": [
+    {
+      "sourceReferenceId": "src-iata-jet-fuel-monitor",
+      "sourceName": "IATA Jet Fuel Price Monitor",
+      "sourceUrl": "https://www.iata.org/en/publications/economics/fuel-monitor/",
+      "allowedFor": ["Fuel Price Agent"],
+      "supportedLocationLevel": "country",
+      "supportedFuelType": "kerosene",
+      "sourceType": "industry association",
+      "primaryRiskArea": "fuel / aviation economics",
+      "credibility": "high",
+      "priority": "supporting",
+      "dataFormat": "web table / periodic update",
+      "confidenceScore": 89,
+      "access": "open",
+      "coverage": "global aviation industry",
+      "dataProvided": [
+        "weekly jet fuel benchmark pricing",
+        "jet fuel index updates"
+      ],
+      "scrapingMethod": "structured web extraction",
+      "scrapingDifficulty": "low",
+      "updateFrequency": "weekly",
+      "useCase": [
+        "aviation fuel monitoring",
+        "route economics context",
+        "cost pressure context"
+      ],
+      "notes": "More relevant than the generic IATA homepage for travel and aviation fuel analysis because it tracks jet fuel specifically.",
+      "scrapingSuitability": "good",
+      "legalTosRisk": "low"
+    },
+    {
+      "sourceReferenceId": "src-globalpetrolprices",
+      "sourceName": "GlobalPetrolPrices",
+      "sourceUrl": "https://www.globalpetrolprices.com/kerosene_prices/",
+      "allowedFor": ["Fuel Price Agent"],
+      "supportedLocationLevel": "country",
+      "supportedFuelType": "kerosene",
+      "sourceType": "data platform",
+      "primaryRiskArea": "fuel / economic",
+      "credibility": "medium",
+      "priority": "supporting",
+      "dataFormat": "html",
+      "confidenceScore": 69,
+      "access": "open",
+      "coverage": "global",
+      "dataProvided": [
+        "fuel prices by country",
+        "historical comparative fuel price data"
+      ],
+      "scrapingMethod": "html scraping",
+      "scrapingDifficulty": "medium",
+      "updateFrequency": "weekly",
+      "useCase": [
+        "cross-country fuel cost comparison",
+        "travel context",
+        "route context"
+      ],
+      "notes": "Useful for international comparisons, but not an official government benchmark source.",
+      "scrapingSuitability": "good",
+      "legalTosRisk": "medium"
+    }
+  ]
+}

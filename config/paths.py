@@ -31,3 +31,5 @@ CHATBOT_EVAL_PROMPTS_YAML = CHATBOT_EVAL_DIR / "metrics" / "prompts.yaml"
 CONVERSATION_TRACE_LOG = LOGS_DIR / "conversation_trace.jsonl"
 FRAUD_DEBUG_LOG = LOGS_DIR / "fraud_debug_log.jsonl"
 OPENAI_MONITOR_LOG = LOGS_DIR / "openai_monitor.log"
+
+DEFAULT_TRUSTED_FUEL_PRICE_SOURCES_PATH = DATA_DIR / "fuel_price_sources" / "trusted_fuel_price_sources.json"
