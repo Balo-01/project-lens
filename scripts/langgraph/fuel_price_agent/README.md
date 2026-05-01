@@ -13,7 +13,7 @@ output = call_fuel_agent_with_request(request=payload)
 Manual smoke helper:
 
 ```bash
-python tests/manual_test_fuel_agent_print.py
+python tests/manual/manual_test_fuel_agent_print.py
 ```
 
 ## Input Contract
@@ -43,8 +43,8 @@ Validation highlights:
 - Unknown fields are rejected.
 - `countryCode` accepts `ISO alpha-2` and `ISO alpha-3`.
 - Known ISO3 codes are normalized to ISO2 (`ROU -> RO`).
-- Unknown 3-letter codes remain 3-letter text (`ZZZ`) and are treated later as non-resolvable.
 - Date range must satisfy `endDate >= startDate`.
+
 
 ## Output Contract
 
@@ -67,11 +67,7 @@ Each `fuelPriceEvidence` item contains:
 - `retrievedAt`
 - `reason` (null for `data_found`)
 
-Important:
 
-- `lookupLocation` is used internally, but it is **not** returned in final JSON.
-- There is **no** root-level `sourceReferences`.
-- The agent does **not** emit synthetic `src-openai-fallback` references.
 
 ## Main Flow
 
@@ -110,21 +106,21 @@ For regional reference rows, unit detection is read in source order. Example: `c
 
 ## Tests
 
-- `tests/test_fuel_agent.py`: full unit and flow coverage (request validation, source filtering, deterministic parsing, fallback guards, output contract, runtime utilities).
-- `tests/manual_test_fuel_agent_print.py`: manual smoke script with many real-world request examples; prints input/output for visual inspection.
+- `tests/updated_tests/test_fuel_price_agent/test_fuel_agent.py`: full unit and flow coverage (request validation, source filtering, deterministic parsing, fallback guards, output contract, runtime utilities).
+- `tests/manual/manual_test_fuel_agent_print.py`: manual smoke script with many real-world request examples; prints input/output for visual inspection.
 
 ## Useful Commands
 
 Run full fuel-agent test suite:
 
 ```bash
-python -m pytest tests/test_fuel_agent.py -q
+python -m pytest tests/updated_tests/test_fuel_price_agent/test_fuel_agent.py -q
 ```
 
 Run manual print smoke script:
 
 ```bash
-python tests/manual_test_fuel_agent_print.py
+python tests/manual/manual_test_fuel_agent_print.py
 ```
 
 Note: the print smoke script performs live web fetching and may take time depending on network speed and remote source response.
