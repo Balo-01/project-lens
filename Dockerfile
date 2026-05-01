@@ -10,8 +10,8 @@ RUN apt-get update \
 
 COPY requirements-runtime.txt .
 COPY requirements-test.txt .
-
-RUN pip install --no-cache-dir -r requirements-runtime.txt && pip install --no-cache-dir -r requirements-test.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir -r requirements-test.txt
 
 #COPY . .
 COPY app.py .
