@@ -42,6 +42,10 @@ unstructured              # Text extraction from unstructured data
 reportlab                 # PDF generation
 pandas                    # Data analysis library
 datasets                  # HuggingFace datasets library
+pycountry                 # ISO country metadata for country-specific external source routing
+country-converter         # Additional country name alias and classification normalization
+pycountry-convert         # ISO country to continent mapping for route-region normalization
+rapidocr-onnxruntime      # OCR for extracting the IATA regional benchmark table from image assets
 
 # ============================================================
 # Database & ORM
