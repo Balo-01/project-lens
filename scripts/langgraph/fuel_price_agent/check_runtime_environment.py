@@ -33,7 +33,7 @@ HOMEBREW_INSTALL_SCRIPT_URL = "https://raw.githubusercontent.com/Homebrew/instal
 HOMEBREW_LIBOMP_FORMULA_URL = "https://formulae.brew.sh/formula/libomp"
 
 # ONNX Runtime depends on these DLLs being present on Windows.
-VC_RUNTIME_REQUIRED_DLLS = ("vcruntime140_1.dll", "msvcp140.dll")
+VC_RUNTIME_REQUIRED_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
 
 # Success codes returned by vc_redist installer.
 VC_REDIST_SUCCESS_EXIT_CODES = {0, 1638, 3010}
@@ -433,7 +433,7 @@ def install_runtime_requirements(requirements_path: Path) -> dict[str, Any]:
 def check_ocr_runtime() -> dict[str, Any]:
     try:
         import numpy as np
-        from rapidocr_onnxruntime import RapidOCR
+        from .page_fetcher import get_rapidocr_engine
     except Exception as exc:
         return {
             "enabled": False,
@@ -442,7 +442,13 @@ def check_ocr_runtime() -> dict[str, Any]:
         }
 
     try:
-        engine = RapidOCR()
+        engine = get_rapidocr_engine()
+        if engine is None:
+            return {
+                "enabled": False,
+                "healthy": False,
+                "error": "RapidOCR engine initialization failed",
+            }
         dummy_image = np.zeros((64, 320, 3), dtype=np.uint8)
         engine(dummy_image)
         return {

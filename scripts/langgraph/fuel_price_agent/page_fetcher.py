@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from html import unescape
 import ipaddress
+import os
 import re
 from datetime import datetime, timezone
-from typing import Any, Protocol, Sequence
+from typing import Any, Iterator, Protocol, Sequence
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
 
@@ -38,6 +40,7 @@ HTML_CHART_VALUE_PATTERN = re.compile(
 
 # This module-level value caches the optional OCR engine.
 _RAPIDOCR_ENGINE = None
+_RAPIDOCR_INIT_ATTEMPTED = False
 
 
 # Interface used by the agent pipeline to fetch trusted pages.
@@ -667,19 +670,82 @@ def ocr_structured_price_table_text(image_bytes: bytes) -> str:
     return "\n".join(fallback_lines)
 
 
+# Temporarily silence native stderr writes (used by ONNX runtime import on some hosts).
+@contextmanager
+def suppress_native_stderr() -> Iterator[None]:
+    original_stderr_fd: int | None = None
+    null_stderr_fd: int | None = None
+    try:
+        try:
+            original_stderr_fd = os.dup(2)
+            null_stderr_fd = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(null_stderr_fd, 2)
+        except OSError:
+            original_stderr_fd = None
+            null_stderr_fd = None
+        yield
+    finally:
+        if original_stderr_fd is not None:
+            try:
+                os.dup2(original_stderr_fd, 2)
+            except OSError:
+                pass
+            try:
+                os.close(original_stderr_fd)
+            except OSError:
+                pass
+        if null_stderr_fd is not None:
+            try:
+                os.close(null_stderr_fd)
+            except OSError:
+                pass
+
+
+# Prepare ONNX runtime logging/runtime bridge before OCR engine creation.
+def warm_up_onnxruntime_runtime() -> None:
+    try:
+        with suppress_native_stderr():
+            import onnxruntime as ort  # type: ignore[import-not-found]
+    except Exception:
+        return
+
+    try:
+        # Hide warning-level runtime bridge noise; keep only real errors.
+        ort.set_default_logger_severity(3)
+    except Exception:
+        pass
+
+    try:
+        preload_dlls = getattr(ort, "preload_dlls", None)
+        if callable(preload_dlls):
+            preload_dlls(cuda=False, cudnn=False, msvc=True)
+    except Exception:
+        pass
+
+
 # Load RapidOCR only when OCR is actually needed.
 def get_rapidocr_engine():
-    global _RAPIDOCR_ENGINE
+    global _RAPIDOCR_ENGINE, _RAPIDOCR_INIT_ATTEMPTED
 
     if _RAPIDOCR_ENGINE is not None:
         return _RAPIDOCR_ENGINE
+    if _RAPIDOCR_INIT_ATTEMPTED:
+        return None
+
+    _RAPIDOCR_INIT_ATTEMPTED = True
+    warm_up_onnxruntime_runtime()
 
     try:
-        from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-not-found]
+        with suppress_native_stderr():
+            from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-not-found]
     except ImportError:
         return None
 
-    _RAPIDOCR_ENGINE = RapidOCR()
+    try:
+        with suppress_native_stderr():
+            _RAPIDOCR_ENGINE = RapidOCR()
+    except Exception:
+        _RAPIDOCR_ENGINE = None
     return _RAPIDOCR_ENGINE
 
 
