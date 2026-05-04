@@ -59,10 +59,15 @@ def parse_numeric_value(value: str) -> float | None:
         return None
 
 
+# Deterministic web scraping should ignore zero or negative values.
+def is_usable_scraped_price(numeric_value: float | None) -> bool:
+    return numeric_value is not None and numeric_value > 0
+
+
 # Build one fuel price item from a single supported reference-price measurement token.
 def build_reference_price_measurement_fuel_data(*, value: str, unit_name: str, currency: str, raw_text: str) -> FuelPriceData | None:
     numeric_value = parse_numeric_value(value)
-    if numeric_value is None:
+    if not is_usable_scraped_price(numeric_value):
         return None
 
     return FuelPriceData(value=numeric_value, currency=currency, unit=unit_name, rawText=raw_text)
@@ -92,7 +97,7 @@ def extract_reference_price_fuel_data_in_source_order(raw_text: str) -> FuelPric
 # Build fuel price data for USD per liter patterns.
 def build_per_liter_fuel_price_data(value: str, *, raw_text: str) -> FuelPriceData | None:
     numeric_value = parse_numeric_value(value)
-    if numeric_value is None:
+    if not is_usable_scraped_price(numeric_value):
         return None
 
     return FuelPriceData(value=numeric_value, currency="USD", unit="per_liter", rawText=raw_text)

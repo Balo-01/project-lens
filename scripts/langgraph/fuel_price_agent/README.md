@@ -136,5 +136,6 @@ python -m scripts.langgraph.fuel_price_agent.check_runtime_environment
 ```
 
 The check exits with code `1` if package versions differ from the locked profile.
+It also runs a small OCR runtime health check and exits with code `1` when OCR initialization fails.
 
 Note: the print smoke script performs live web fetching and may take time depending on network speed and remote source response.

@@ -454,6 +454,33 @@ class BlankPageFetcher:
         ]
 
 
+# Fetcher that returns deterministic-looking rows with zero values.
+class ZeroValuePageFetcher:
+    # Return zero-valued pages for both roles to force deterministic rejection.
+    def fetch_pages(self, request: FuelPriceAgentRequest, sources) -> list[TrustedFuelPricePage]:
+        source = sources[0]
+        return [
+            build_page(
+                source=source,
+                country_code=request.departureLocation.countryCode,
+                location_role="departure",
+                page_text=(
+                    "Current price 0.0 Measure USD/Liter "
+                    "Europe & CIS | 28% | 0.0 cts/gal | 0.0 $/bbl | 0.0 $/t"
+                ),
+            ),
+            build_page(
+                source=source,
+                country_code=request.arrivalLocation.countryCode,
+                location_role="arrival",
+                page_text=(
+                    "Current price 0 Measure USD/Liter "
+                    "Europe & CIS | 28% | 0 cts/gal | 0 $/bbl | 0 $/t"
+                ),
+            ),
+        ]
+
+
 # Fetcher that returns no pages for request-level fallback tests.
 class NoPageFetcher:
     # Return no pages for the requested source.
@@ -932,6 +959,22 @@ def test_pipeline_uses_openai_after_webscraping_finds_no_data():
     assert_common_output_structure(output, policy_request_id="PR-UNIT-001")
     assert_all_locations_found(output)
     assert {item["extractionMethod"] for item in output["fuelPriceEvidence"]} == {"openai"}
+
+
+# This test rejects 0/0.0 deterministic values and uses OpenAI fallback instead.
+def test_pipeline_rejects_zero_scraped_values_and_uses_openai_fallback():
+    source = build_source("src-iata-jet-fuel-monitor", confidenceScore=89)
+    model = FakeModel(openai_found_response("RO", 1.11), openai_found_response("FR", 1.22))
+    output = run_agent(
+        models={"extractor": model},
+        request=valid_request(),
+        source_provider=StaticProvider([source]),
+        page_fetcher=ZeroValuePageFetcher(),
+    )
+    assert_common_output_structure(output, policy_request_id="PR-UNIT-001")
+    assert_all_locations_found(output)
+    assert {item["extractionMethod"] for item in output["fuelPriceEvidence"]} == {"openai"}
+    assert all(float(item["fuelPriceData"]["value"]) > 0 for item in output["fuelPriceEvidence"])
 
 
 # This test rejects generic OpenAI output for fake country codes.

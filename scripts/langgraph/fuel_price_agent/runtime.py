@@ -28,6 +28,7 @@ FUEL_AGENT_LOCKED_VERSIONS: dict[str, str] = {
     "country-converter": "1.3.2",
     "pycountry-convert": "0.7.2",
     "rapidocr-onnxruntime": "1.2.3",
+    "onnxruntime": "1.25.1",
     "tiktoken": "0.12.0",
 }
 
