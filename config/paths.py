@@ -33,3 +33,12 @@ FRAUD_DEBUG_LOG = LOGS_DIR / "fraud_debug_log.jsonl"
 OPENAI_MONITOR_LOG = LOGS_DIR / "openai_monitor.log"
 
 DEFAULT_TRUSTED_FUEL_PRICE_SOURCES_PATH = DATA_DIR / "fuel_price_sources" / "trusted_fuel_price_sources.json"
+
+# Fuel Price Agent paths
+FUEL_PRICE_AGENT_DIR = PROJECT_ROOT / "scripts" / "langgraph" / "fuel_price_agent"
+FUEL_AGENT_RUNTIME_REQUIREMENTS_PATH = PROJECT_ROOT / "requirements-runtime.txt"
+
+# Fuel Price Agent installer URLs
+FUEL_AGENT_VC_REDIST_X64_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+FUEL_AGENT_HOMEBREW_INSTALL_SCRIPT_URL = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
+FUEL_AGENT_HOMEBREW_LIBOMP_FORMULA_URL = "https://formulae.brew.sh/formula/libomp"

@@ -663,6 +663,7 @@ def assert_common_output_structure(output: dict, *, policy_request_id: str) -> N
             assert reference["sourceReferenceId"] != "src-openai-fallback"
             assert reference["sourceName"]
             assert reference["sourceUrl"]
+            assert reference["credibility"]
             assert isinstance(reference["confidenceScore"], (float, int))
 
     for item in output["notFoundLocations"]:
@@ -1301,6 +1302,7 @@ def test_build_output_contract_keeps_role_order_and_attempt_metadata():
                 sourceReferenceId="src-arrival",
                 sourceName="Arrival source",
                 sourceUrl="https://example.com/arrival",
+                credibility="high",
                 confidenceScore=88.0,
             )
         ],
@@ -1318,6 +1320,7 @@ def test_build_output_contract_keeps_role_order_and_attempt_metadata():
                     sourceReferenceId="src-departure",
                     sourceName="Departure source",
                     sourceUrl="https://example.com/departure",
+                    credibility="high",
                     confidenceScore=89.0,
                 )
             ],

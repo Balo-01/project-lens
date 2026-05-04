@@ -62,6 +62,7 @@ Each `fuelPriceEvidence` item contains:
 - `inputLocation`
 - `fuelPriceData`
 - `sourceReferences` (nested per location role)
+  - each source reference includes: `sourceReferenceId`, `sourceName`, `sourceUrl`, `credibility`, `confidenceScore`
 - `status`: `data_found | data_not_found`
 - `extractionMethod`: `webscraping | openai | webscraping & openai`
 - `retrievedAt`

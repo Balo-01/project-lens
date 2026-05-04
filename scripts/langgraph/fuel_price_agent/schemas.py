@@ -190,6 +190,7 @@ class SourceReference(FuelPriceAgentBaseModel):
     sourceReferenceId: str
     sourceName: str
     sourceUrl: str
+    credibility: str = "unknown"
     confidenceScore: float
 
 

@@ -13,6 +13,13 @@ from importlib import metadata
 from typing import Any
 from urllib.request import urlretrieve
 
+from config.paths import (
+    FUEL_AGENT_HOMEBREW_INSTALL_SCRIPT_URL,
+    FUEL_AGENT_HOMEBREW_LIBOMP_FORMULA_URL,
+    FUEL_AGENT_RUNTIME_REQUIREMENTS_PATH,
+    FUEL_AGENT_VC_REDIST_X64_URL,
+)
+
 # Pinned package versions that were validated with the current Fuel Price Agent behavior.
 FUEL_AGENT_LOCKED_VERSIONS: dict[str, str] = {
     "openai": "2.33.0",
@@ -28,22 +35,15 @@ FUEL_AGENT_LOCKED_VERSIONS: dict[str, str] = {
 }
 
 # Official Microsoft installer URL for the latest x64 VC++ runtime package.
-VC_REDIST_X64_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
-HOMEBREW_INSTALL_SCRIPT_URL = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
-HOMEBREW_LIBOMP_FORMULA_URL = "https://formulae.brew.sh/formula/libomp"
+VC_REDIST_X64_URL = FUEL_AGENT_VC_REDIST_X64_URL
+HOMEBREW_INSTALL_SCRIPT_URL = FUEL_AGENT_HOMEBREW_INSTALL_SCRIPT_URL
+HOMEBREW_LIBOMP_FORMULA_URL = FUEL_AGENT_HOMEBREW_LIBOMP_FORMULA_URL
 
 # ONNX Runtime depends on these DLLs being present on Windows.
 VC_RUNTIME_REQUIRED_DLLS = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
 
 # Success codes returned by vc_redist installer.
 VC_REDIST_SUCCESS_EXIT_CODES = {0, 1638, 3010}
-
-# Project root resolved from this module path.
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-
-# Runtime profile used by Fuel Price Agent bootstrap installs.
-FUEL_AGENT_RUNTIME_REQUIREMENTS_PATH = PROJECT_ROOT / "requirements-runtime.txt"
-
 
 # Cross-platform installer links exposed in the runtime report.
 def installer_links_catalog() -> dict[str, list[dict[str, str]]]:

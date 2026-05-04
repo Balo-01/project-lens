@@ -147,16 +147,17 @@ class EvidenceContext:
         return self.request.departureLocation if location_role == "departure" else self.request.arrivalLocation
 
     # Resolve the source metadata that should appear in one output item.
-    def source_metadata_for_page(self, page: TrustedFuelPricePage) -> tuple[str, str, float]:
+    def source_metadata_for_page(self, page: TrustedFuelPricePage) -> tuple[str, str, str, float]:
         source = self.sources_by_id.get(page.sourceReferenceId)
         source_name = page.sourceName or (source.sourceName if source else "Unknown source")
         source_url = page.sourceUrl or (source.sourceUrl if source else "")
+        credibility = source.credibility if source else "unknown"
         confidence_score = float(
             page.confidenceScore
             if page.confidenceScore is not None
             else (source.confidenceScore if source else 0.0)
         )
-        return source_name, source_url, confidence_score
+        return source_name, source_url, credibility, confidence_score
 
 
 # Remember one trusted source under the location role where it was tried.
@@ -167,12 +168,14 @@ def record_role_source_reference(
     source_reference_id: str,
     source_name: str,
     source_url: str,
+    credibility: str,
     confidence_score: float,
 ) -> None:
     result.references_by_role[location_role][source_reference_id] = SourceReference(
         sourceReferenceId=source_reference_id,
         sourceName=source_name,
         sourceUrl=source_url,
+        credibility=credibility,
         confidenceScore=confidence_score,
     )
 
@@ -195,7 +198,7 @@ def add_page_evidence(
     extraction_method: str,
 ) -> None:
     input_location = context.input_location_for_role(page.locationRole)
-    source_name, source_url, confidence_score = context.source_metadata_for_page(page)
+    source_name, source_url, credibility, confidence_score = context.source_metadata_for_page(page)
 
     record_role_source_reference(
         context.result,
@@ -203,6 +206,7 @@ def add_page_evidence(
         source_reference_id=page.sourceReferenceId,
         source_name=source_name,
         source_url=source_url,
+        credibility=credibility,
         confidence_score=confidence_score,
     )
 
@@ -291,7 +295,7 @@ def try_page_openai(context: EvidenceContext, page: TrustedFuelPricePage) -> boo
     if context.extraction_model is None:
         return False
 
-    source_name, _, _ = context.source_metadata_for_page(page)
+    source_name, _, _, _ = context.source_metadata_for_page(page)
     input_location = context.input_location_for_role(page.locationRole)
     context.result.openai_fallback_attempted_roles.add(page.locationRole)
     model_result = extract_model_fuel_price_data(
@@ -336,6 +340,7 @@ def try_source_for_role(
         source_reference_id=source.sourceReferenceId,
         source_name=source.sourceName,
         source_url=source.sourceUrl,
+        credibility=source.credibility,
         confidence_score=float(source.confidenceScore),
     )
     role_pages = [page for page in source_pages if page.locationRole == location_role]

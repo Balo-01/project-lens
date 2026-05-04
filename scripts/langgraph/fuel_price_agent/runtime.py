@@ -10,13 +10,13 @@ from importlib import metadata
 
 from dotenv import load_dotenv
 
+from config.paths import ENV_FILE
 from .page_fetcher import RuntimeTrustedFuelPricePageFetcher
 from .provider import JsonTrustedFuelPriceSourceProvider
 from .schemas import FuelPriceAgentRequest
 
 # Load the project .env file when the agent module is imported.
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-load_dotenv(PROJECT_ROOT / ".env", override=True)
+load_dotenv(ENV_FILE, override=True)
 
 # Locked package versions used to keep scraping behavior consistent between machines.
 FUEL_AGENT_LOCKED_VERSIONS: dict[str, str] = {
