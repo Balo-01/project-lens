@@ -48,7 +48,8 @@ pycountry==26.2.16        # ISO country metadata for country-specific external s
 country-converter==1.3.2  # Additional country name alias and classification normalization
 pycountry-convert==0.7.2  # ISO country to continent mapping for route-region normalization
 rapidocr-onnxruntime==1.2.3 # OCR for extracting the IATA regional benchmark table from image assets
-onnxruntime==1.25.1       # ONNX Runtime used by RapidOCR (pinned for parity)
+onnxruntime==1.23.2; python_version < "3.11"  # ONNX Runtime pinned for Python 3.10 Docker images
+onnxruntime==1.25.1; python_version >= "3.11" # ONNX Runtime pinned for local modern Python runtimes
 
 # ============================================================
 # Database & ORM

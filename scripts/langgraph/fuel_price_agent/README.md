@@ -135,7 +135,20 @@ Check runtime parity on another machine:
 python -m scripts.langgraph.fuel_price_agent.check_runtime_environment
 ```
 
+Bootstrap runtime prerequisites and then validate parity (Windows/macOS):
+
+```bash
+python -m scripts.langgraph.fuel_price_agent.check_runtime_environment --build
+```
+
 The check exits with code `1` if package versions differ from the locked profile.
 It also runs a small OCR runtime health check and exits with code `1` when OCR initialization fails.
+With `--build`, the command also runs `pip install -r requirements-runtime.txt` in the current interpreter environment.
+For native OCR prerequisites, `--build` auto-selects the installer for the current host:
+
+- Windows: `https://aka.ms/vs/17/release/vc_redist.x64.exe`
+- macOS: `https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh` then `https://formulae.brew.sh/formula/libomp`
+
+If the native installer step cannot complete (for example because elevation is blocked on Windows), the JSON report includes details in `nativeRuntime.details.error`.
 
 Note: the print smoke script performs live web fetching and may take time depending on network speed and remote source response.

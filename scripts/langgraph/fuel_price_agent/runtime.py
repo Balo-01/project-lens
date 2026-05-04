@@ -33,6 +33,15 @@ FUEL_AGENT_LOCKED_VERSIONS: dict[str, str] = {
 }
 
 
+# Return platform-aware locked versions for this interpreter runtime.
+def locked_versions_for_current_runtime() -> dict[str, str]:
+    locked_versions = dict(FUEL_AGENT_LOCKED_VERSIONS)
+    # Docker image uses Python 3.10 where ONNX Runtime 1.25.1 wheels are unavailable.
+    if sys.version_info < (3, 11):
+        locked_versions["onnxruntime"] = "1.23.2"
+    return locked_versions
+
+
 # OpenAI fallback wrapper used only when web scraping fails.
 class OpenAIFallbackModel:
     # Store model settings and the OpenAI client cache.
@@ -112,8 +121,9 @@ class OpenAIFallbackModel:
 def validate_runtime_lock() -> None:
     mismatches: list[str] = []
     missing: list[str] = []
+    locked_versions = locked_versions_for_current_runtime()
 
-    for package_name, expected_version in FUEL_AGENT_LOCKED_VERSIONS.items():
+    for package_name, expected_version in locked_versions.items():
         try:
             installed_version = metadata.version(package_name)
         except metadata.PackageNotFoundError:
