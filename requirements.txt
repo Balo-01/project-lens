@@ -17,33 +17,39 @@ langchain                 # Main LangChain library
 langchain-community~=0.3.27  # Community integrations
 langchain-openai~=0.3.30     # OpenAI integration
 langchain-core~=0.3.74       # Core abstractions for chains & tools
-openai                     # OpenAI API client
+openai==2.33.0            # OpenAI API client (pinned for fuel-agent runtime parity)
 
 # ============================================================
 # Configuration & Environment
 # ============================================================
-python-dotenv~=1.1.1      # Loads .env files for environment variables
-pydantic~=2.11.7          # Data validation and serialization
+python-dotenv==1.2.2      # Loads .env files for environment variables (pinned for parity)
+pydantic==2.13.3          # Data validation and serialization (pinned for parity)
 pydantic-settings~=2.10.1 # Settings management for Pydantic models
 pyyaml                    # YAML/frontmatter parsing for .github knowledge surfaces
 
 # ============================================================
 # Tokenization & Guardrails
 # ============================================================
-tiktoken~=0.11.0          # Token counting for OpenAI models
+tiktoken==0.12.0          # Token counting for OpenAI models (pinned for parity)
 nemoguardrails            # Guardrails for LLM safety and policy control
 
 # ============================================================
 # Data Processing & Utilities
 # ============================================================
 pypdf                     # PDF parsing
-requests                  # HTTP requests
+requests==2.33.1         # HTTP requests (pinned for parity)
 httpx                     # Async alternative to requests
 unstructured              # Text extraction from unstructured data
 reportlab                 # PDF generation
 playwright                # Browser automation for Confluence export helpers
 pandas                    # Data analysis library
 datasets                  # HuggingFace datasets library
+pycountry==26.2.16        # ISO country metadata for country-specific external source routing
+country-converter==1.3.2  # Additional country name alias and classification normalization
+pycountry-convert==0.7.2  # ISO country to continent mapping for route-region normalization
+rapidocr-onnxruntime==1.2.3 # OCR for extracting the IATA regional benchmark table from image assets
+onnxruntime==1.23.2; python_version < "3.11"  # ONNX Runtime pinned for Python 3.10 Docker images
+onnxruntime==1.25.1; python_version >= "3.11" # ONNX Runtime pinned for local modern Python runtimes
 
 # ============================================================
 # Database & ORM
