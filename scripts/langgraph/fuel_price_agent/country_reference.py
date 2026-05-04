@@ -123,9 +123,6 @@ MIDDLE_EAST_ZONE_COUNTRY_CODES: set[str] = {
     "YE",
 }
 
-# These countries map to the North America pricing zone.
-NORTH_AMERICA_ZONE_COUNTRY_CODES: set[str] = {"BM", "CA", "GL", "PM", "US"}
-
 # This label is used when only the global reference price is available.
 GLOBAL_REFERENCE_ZONE_LABEL = "Global / Jet fuel price"
 

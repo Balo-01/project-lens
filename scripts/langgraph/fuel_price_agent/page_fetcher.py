@@ -4,11 +4,11 @@ from html import unescape
 import ipaddress
 import re
 from datetime import datetime, timezone
-from typing import Protocol, Sequence
+from typing import Any, Protocol, Sequence
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
 
-from .country_tools import agent_country_code, country_slug_candidates, dedupe_strings
+from .country_tools import agent_country_code, country_name_candidates, country_slug_candidates, dedupe_strings
 from .country_reference import GLOBAL_REFERENCE_ZONE_LABEL
 from .page_text import prepare_page_text_for_source
 from .provider import source_applies_to_country
@@ -203,6 +203,11 @@ def fetch_source_pages(
         )
         if not page_text:
             continue
+        if source.sourceReferenceId in SOURCE_IDS_WITH_COUNTRY_SLUG_URLS and not source_page_text_has_country_price_signal(
+            page_text=page_text,
+            country_code=country_code,
+        ):
+            continue
 
         return [
             TrustedFuelPricePage(
@@ -218,6 +223,47 @@ def fetch_source_pages(
         ]
 
     return []
+
+
+# Ensure country-slug pages contain country and positive price evidence before accepting them.
+def source_page_text_has_country_price_signal(*, page_text: str, country_code: str) -> bool:
+    normalized_text = str(page_text or "")
+    lowered_text = normalized_text.lower()
+
+    has_country_name = any(
+        country_name.lower() in lowered_text
+        for country_name in country_name_candidates(country_code)
+    )
+    if not has_country_name:
+        return False
+
+    # Reject pages that expose an explicit country "current price" equal to zero.
+    explicit_current_price_match = re.search(
+        rf"Current\s+price\s*({NUMBER_VALUE_PATTERN})\s*Measure\s*(?:USD|U\.S\.\s*Dollar)\s*/\s*Liter",
+        normalized_text,
+        flags=re.IGNORECASE,
+    )
+    if explicit_current_price_match is not None:
+        numeric_value = parse_price_token_value(explicit_current_price_match.group(1))
+        return numeric_value is not None and numeric_value > 0
+
+    explicit_sentence_price_match = re.search(
+        rf"(?:is|equals)\s*({NUMBER_VALUE_PATTERN})\s*per\s*liter",
+        normalized_text,
+        flags=re.IGNORECASE,
+    )
+    if explicit_sentence_price_match is not None:
+        numeric_value = parse_price_token_value(explicit_sentence_price_match.group(1))
+        return numeric_value is not None and numeric_value > 0
+
+    for match in re.finditer(r"[0-9][0-9,]*(?:\.[0-9]+)?", normalized_text):
+        numeric_value = parse_price_token_value(match.group(0))
+        if numeric_value is None:
+            continue
+        if numeric_value > 0:
+            return True
+
+    return False
 
 
 # Build the concrete trusted URLs that should be tried.
@@ -404,21 +450,173 @@ def extract_structured_price_table_image_urls(raw_html: str, fetch_url: str) -> 
     return dedupe_strings(candidate_urls)
 
 
-# Turn a reference-price image into normalized text rows.
-def ocr_structured_price_table_text(image_bytes: bytes) -> str:
-    ocr_engine = get_rapidocr_engine()
-    if ocr_engine is None:
-        return ""
+# Numeric token used by page-signal and OCR normalization helpers.
+NUMBER_VALUE_PATTERN = r"[0-9][0-9,]*(?:\.[0-9]+)?"
+
+
+# Parse one numeric token into a float when possible.
+def parse_price_token_value(value: str) -> float | None:
+    normalized_value = normalize_ocr_numeric_value_text(value)
+    if not normalized_value:
+        return None
 
     try:
-        result, _ = ocr_engine(image_bytes)
+        return float(normalized_value)
+    except ValueError:
+        return None
+
+
+# Normalize OCR numeric text so values like "1.476.88" become "1476.88".
+def normalize_ocr_numeric_value_text(value: str) -> str:
+    raw_value = re.sub(r"[^0-9,.\-]+", "", str(value or ""))
+    if not raw_value:
+        return ""
+
+    if raw_value.count(".") > 1:
+        dot_parts = [part for part in raw_value.split(".") if part]
+        if len(dot_parts) >= 2:
+            raw_value = "".join(dot_parts[:-1]) + "." + dot_parts[-1]
+
+    if raw_value.count(",") > 1 and "." not in raw_value:
+        comma_parts = [part for part in raw_value.split(",") if part]
+        if len(comma_parts) >= 2:
+            raw_value = "".join(comma_parts[:-1]) + "." + comma_parts[-1]
+
+    if "," in raw_value and "." in raw_value:
+        raw_value = raw_value.replace(",", "")
+
+    return raw_value
+
+
+# Extract stable OCR token text and top-left position when available.
+def extract_ocr_token(item: Any) -> tuple[str, float | None, float | None]:
+    if not isinstance(item, (list, tuple)) or len(item) < 2:
+        return "", None, None
+
+    token_text = str(item[1] or "").strip()
+    if not token_text:
+        return "", None, None
+
+    token_box = item[0]
+    if not isinstance(token_box, (list, tuple)):
+        return token_text, None, None
+
+    try:
+        points = [
+            point
+            for point in token_box
+            if isinstance(point, (list, tuple)) and len(point) >= 2
+        ]
+        if not points:
+            return token_text, None, None
+
+        x_value = min(float(point[0]) for point in points)
+        y_value = min(float(point[1]) for point in points)
+        return token_text, x_value, y_value
     except Exception:
-        return ""
+        return token_text, None, None
 
-    if not result:
-        return ""
 
-    token_text = " ".join(str(item[1]).strip() for item in result if len(item) >= 2)
+# Pick the best token value for one OCR row and one X coordinate range.
+def select_row_token_value(
+    row_tokens: list[tuple[str, float]],
+    *,
+    min_x: float,
+    max_x: float,
+    require_percent: bool,
+) -> str | None:
+    candidates: list[tuple[float, str]] = []
+    for token_text, token_x in row_tokens:
+        if token_x < min_x or token_x > max_x:
+            continue
+
+        contains_percent = "%" in token_text
+        if require_percent and not contains_percent:
+            continue
+        if not require_percent and contains_percent:
+            continue
+
+        numeric_value = parse_price_token_value(token_text)
+        if numeric_value is None:
+            continue
+        if numeric_value <= 0:
+            continue
+
+        normalized_numeric_text = normalize_ocr_numeric_value_text(token_text)
+        if not normalized_numeric_text:
+            continue
+
+        candidates.append((token_x, normalized_numeric_text))
+
+    if not candidates:
+        return None
+
+    candidates.sort(key=lambda candidate: candidate[0])
+    return candidates[0][1]
+
+
+# Build normalized reference-price rows from OCR tokens that contain coordinates.
+def build_structured_rows_from_ocr_tokens(result: list[Any]) -> list[str]:
+    parsed_tokens = [extract_ocr_token(item) for item in result]
+    coordinate_tokens = [
+        (token_text, token_x, token_y)
+        for token_text, token_x, token_y in parsed_tokens
+        if token_text and token_x is not None and token_y is not None
+    ]
+    if not coordinate_tokens:
+        return []
+
+    zone_rows: list[tuple[str, float]] = []
+    for token_text, _, token_y in coordinate_tokens:
+        zone_label = normalize_structured_zone_label(token_text)
+        if not zone_label:
+            continue
+        zone_rows.append((zone_label, float(token_y)))
+
+    if not zone_rows:
+        return []
+
+    lines: list[str] = []
+    for zone_label, zone_y in zone_rows:
+        row_tokens = [
+            (token_text, float(token_x))
+            for token_text, token_x, token_y in coordinate_tokens
+            if abs(float(token_y) - zone_y) <= 8
+        ]
+
+        share_value = select_row_token_value(row_tokens, min_x=320, max_x=520, require_percent=True)
+        cts_per_gallon_value = select_row_token_value(row_tokens, min_x=520, max_x=700, require_percent=False)
+        per_barrel_value = select_row_token_value(row_tokens, min_x=700, max_x=870, require_percent=False)
+        per_tonne_value = select_row_token_value(row_tokens, min_x=870, max_x=1060, require_percent=False)
+        index_value = select_row_token_value(row_tokens, min_x=1060, max_x=1280, require_percent=False)
+
+        row_parts = [zone_label]
+        if share_value:
+            row_parts.append(f"{share_value}%")
+        if cts_per_gallon_value:
+            row_parts.append(f"{cts_per_gallon_value} cts/gal")
+        if per_barrel_value:
+            row_parts.append(f"{per_barrel_value} $/bbl")
+        if per_tonne_value:
+            row_parts.append(f"{per_tonne_value} $/t")
+        if index_value:
+            row_parts.append(f"{index_value} index value")
+
+        # Keep only rows that include at least one extractable measurement.
+        has_measurement = any(
+            "cts/gal" in row_part or "$/bbl" in row_part or "$/t" in row_part
+            for row_part in row_parts
+        )
+        if not has_measurement:
+            continue
+
+        lines.append(" | ".join(row_parts))
+
+    return dedupe_strings(lines)
+
+
+# Fallback regex parser for OCR outputs that do not expose coordinates.
+def build_structured_rows_from_flat_ocr_text(token_text: str) -> list[str]:
     row_pattern = re.compile(
         r"(Jetfuelprice|Global/?Jetfuelprice|Asia\s*&?\s*Oceania|Europe\s*&?\s*CIS|Middle\s*East|North\s*America|Latin\s*America\s*&?\s*Caribbean|Africa\*?)\s+"
         r"(\d+%)\s+"
@@ -442,7 +640,31 @@ def ocr_structured_price_table_text(image_bytes: bytes) -> str:
             )
         )
 
-    return "\n".join(dedupe_strings(lines))
+    return dedupe_strings(lines)
+
+
+# Turn a reference-price image into normalized text rows.
+def ocr_structured_price_table_text(image_bytes: bytes) -> str:
+    ocr_engine = get_rapidocr_engine()
+    if ocr_engine is None:
+        return ""
+
+    try:
+        result, _ = ocr_engine(image_bytes)
+    except Exception:
+        return ""
+
+    if not result:
+        return ""
+
+    coordinate_lines = build_structured_rows_from_ocr_tokens(result)
+    if coordinate_lines:
+        return "\n".join(coordinate_lines)
+
+    token_text = " ".join(str(item[1]).strip() for item in result if len(item) >= 2)
+    fallback_lines = build_structured_rows_from_flat_ocr_text(token_text)
+
+    return "\n".join(fallback_lines)
 
 
 # Load RapidOCR only when OCR is actually needed.

@@ -13,7 +13,6 @@ from .country_reference import (
     COUNTRY_NAME_ALIASES_BY_CODE,
     GLOBAL_REFERENCE_ZONE_LABEL,
     MIDDLE_EAST_ZONE_COUNTRY_CODES,
-    NORTH_AMERICA_ZONE_COUNTRY_CODES,
     ZONE_LABEL_BY_REGION_INPUT,
 )
 from .schemas import normalize_country_code
@@ -238,6 +237,47 @@ def is_resolvable_country_code(country_code: str) -> bool:
     )
 
 
+# Flatten country-converter values that can come wrapped in nested lists.
+def flatten_country_converter_value(value: object) -> str:
+    flattened_value = value
+    while isinstance(flattened_value, (list, tuple)):
+        if not flattened_value:
+            return ""
+        flattened_value = flattened_value[0]
+    return str(flattened_value or "").strip()
+
+
+# Read one country classification from country-converter.
+def country_converter_classification(country_code: str, target: str) -> str | None:
+    normalized_country_code = agent_country_code(country_code)
+    if not re.fullmatch(r"[A-Z]{2}", normalized_country_code):
+        return None
+
+    try:
+        import country_converter as coco  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+
+    # Suppress converter warnings for unknown or unsupported country tokens.
+    logging.getLogger("country_converter").setLevel(logging.CRITICAL)
+    logging.getLogger("country_converter.country_converter").setLevel(logging.CRITICAL)
+
+    try:
+        converted_value = coco.CountryConverter().convert(
+            names=[normalized_country_code],
+            src="ISO2",
+            to=target,
+            enforce_list=True,
+        )
+    except Exception:
+        return None
+
+    flattened_value = normalize_country_name_text(flatten_country_converter_value(converted_value))
+    if not flattened_value or flattened_value.lower() == "not found":
+        return None
+    return flattened_value
+
+
 # Return the continent label for a country code when known.
 def continent_label_for_country_code(country_code: str) -> str | None:
     continent_code = continent_code_for_country_code(country_code)
@@ -245,6 +285,11 @@ def continent_label_for_country_code(country_code: str) -> str | None:
         return None
 
     return CONTINENT_LABELS_BY_CODE.get(continent_code)
+
+
+# Return the UN subregion label for a country code when available.
+def un_region_label_for_country_code(country_code: str) -> str | None:
+    return country_converter_classification(country_code, "UNregion")
 
 
 # Return the continent code for a country code when known.
@@ -268,7 +313,32 @@ def continent_code_for_country_code(country_code: str) -> str | None:
     try:
         return str(pycountry_convert.country_alpha2_to_continent_code(normalized_country_code)).upper()
     except Exception:
+        pass
+
+    continent_name = country_converter_classification(normalized_country_code, "continent")
+    if continent_name is None:
         return None
+
+    normalized_continent = re.sub(r"[^a-z]+", " ", continent_name.lower()).strip()
+    if normalized_continent == "africa":
+        return "AF"
+    if normalized_continent == "asia":
+        return "AS"
+    if normalized_continent == "europe":
+        return "EU"
+    if normalized_continent == "oceania":
+        return "OC"
+
+    if normalized_continent == "america":
+        un_region_name = un_region_label_for_country_code(normalized_country_code)
+        normalized_un_region = re.sub(r"[^a-z]+", " ", (un_region_name or "").lower()).strip()
+        if normalized_un_region == "northern america":
+            return "NA"
+        if normalized_un_region in {"caribbean", "central america", "south america"}:
+            return "SA"
+        return "NA"
+
+    return None
 
 
 # Build possible pricing zones for a request location.
@@ -317,6 +387,18 @@ def primary_zone_for_country_code(country_code: str) -> str | None:
     if normalized_country_code in MIDDLE_EAST_ZONE_COUNTRY_CODES:
         return "Middle East"
 
+    normalized_un_region = re.sub(
+        r"[^a-z]+",
+        " ",
+        (un_region_label_for_country_code(normalized_country_code) or "").lower(),
+    ).strip()
+    if normalized_un_region == "western asia":
+        return "Middle East"
+    if normalized_un_region == "northern america":
+        return "North America"
+    if normalized_un_region in {"caribbean", "central america", "south america"}:
+        return "Latin America & Caribbean"
+
     continent_code = continent_code_for_country_code(normalized_country_code)
     if continent_code == "AF":
         return "Africa"
@@ -329,9 +411,7 @@ def primary_zone_for_country_code(country_code: str) -> str | None:
     if continent_code == "SA":
         return "Latin America & Caribbean"
     if continent_code == "NA":
-        if normalized_country_code in NORTH_AMERICA_ZONE_COUNTRY_CODES:
-            return "North America"
-        return "Latin America & Caribbean"
+        return "North America"
 
     return None
 

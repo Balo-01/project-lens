@@ -20,6 +20,8 @@ try:
     from scripts.langgraph.fuel_price_agent.ai_fallback import (
         build_extraction_prompt,
         extract_model_fuel_price_data,
+        model_price_value_is_positive,
+        model_raw_text_has_positive_numeric,
         safe_json,
     )
     from scripts.langgraph.fuel_price_agent.country_tools import (
@@ -55,6 +57,7 @@ try:
         normalize_structured_zone_label,
         ocr_structured_price_table_text,
         read_limited_response,
+        source_page_text_has_country_price_signal,
     )
     from scripts.langgraph.fuel_price_agent.page_text import (
         extract_keyword_windows,
@@ -96,6 +99,8 @@ except ModuleNotFoundError:
     from scripts.langgraph.fuel_price_agent.ai_fallback import (
         build_extraction_prompt,
         extract_model_fuel_price_data,
+        model_price_value_is_positive,
+        model_raw_text_has_positive_numeric,
         safe_json,
     )
     from scripts.langgraph.fuel_price_agent.country_tools import (
@@ -131,6 +136,7 @@ except ModuleNotFoundError:
         normalize_structured_zone_label,
         ocr_structured_price_table_text,
         read_limited_response,
+        source_page_text_has_country_price_signal,
     )
     from scripts.langgraph.fuel_price_agent.page_text import (
         extract_keyword_windows,
@@ -1385,6 +1391,49 @@ def test_extract_model_fuel_price_data_rejects_invalid_fuel_price_payload():
     assert result is None
 
 
+# This test keeps fallback value acceptance strict and rejects zero or non-numeric values.
+def test_model_price_value_is_positive_rejects_zero_and_non_numeric_values():
+    assert model_price_value_is_positive(1.2) is True
+    assert model_price_value_is_positive("2.34") is True
+    assert model_price_value_is_positive("0.00") is False
+    assert model_price_value_is_positive(0) is False
+    assert model_price_value_is_positive("not-a-number") is False
+
+
+# This test keeps fallback raw evidence strict and requires a positive numeric quote.
+def test_model_raw_text_has_positive_numeric_requires_positive_number():
+    assert model_raw_text_has_positive_numeric("Current price 0.78 Measure USD/Liter") is True
+    assert model_raw_text_has_positive_numeric("Current price 0.00 Measure USD/Liter") is False
+    assert model_raw_text_has_positive_numeric("The price is not available.") is False
+
+
+# This test rejects OpenAI outputs that contain a zero-valued price.
+def test_extract_model_fuel_price_data_rejects_zero_price_from_openai():
+    model = FakeModel(json.dumps({
+        "found": True,
+        "locationVerified": True,
+        "lookupCountryCode": "RO",
+        "fuelPriceData": {
+            "fuelType": "kerosene",
+            "value": "0.00",
+            "currency": "USD",
+            "unit": "per_liter",
+            "rawText": "Current price 0.00 Measure USD/Liter",
+        },
+    }))
+    result = extract_model_fuel_price_data(
+        model,
+        page_text="Current price 0.00 Measure USD/Liter",
+        location_role="departure",
+        country_code="RO",
+        source_name="test-source",
+        input_location_value="Bucharest",
+        input_location_type="city",
+        fallback_reason="test",
+    )
+    assert result is None
+
+
 # This test supports the OpenAI Responses API path used by the runtime fallback client.
 def test_extract_model_fuel_price_data_supports_openai_responses_client():
     model = FakeResponsesModel(openai_found_response("RO", 1.09))
@@ -1447,6 +1496,33 @@ def test_extract_structured_price_table_image_urls_filters_safe_relevant_images(
     ]
 
 
+# This test accepts country-slug source pages only when country and positive price signals exist.
+def test_source_page_text_has_country_price_signal_requires_country_and_positive_price():
+    assert source_page_text_has_country_price_signal(
+        page_text="Japan Kerosene prices Current price 0.88 Measure USD/Liter",
+        country_code="JP",
+    ) is True
+    assert source_page_text_has_country_price_signal(
+        page_text="Kerosene prices Current price 0.88 Measure USD/Liter",
+        country_code="JP",
+    ) is False
+    assert source_page_text_has_country_price_signal(
+        page_text="Japan Kerosene prices Current price 0.00 Measure USD/Liter",
+        country_code="JP",
+    ) is False
+
+
+# This test keeps zero price rejection strict even when other positive numbers exist (for example date fragments).
+def test_source_page_text_has_country_price_signal_rejects_zero_current_price_with_date_noise():
+    assert source_page_text_has_country_price_signal(
+        page_text=(
+            "Australia Kerosene prices, 27-Apr-2026 "
+            "Current price 0.00 Measure USD/Liter Last update 2026-04-27"
+        ),
+        country_code="AU",
+    ) is False
+
+
 # This test maps OCR zone labels to the internal pricing-zone labels.
 def test_normalize_structured_zone_label_maps_known_labels():
     assert normalize_structured_zone_label("Global/Jetfuelprice") == "Global / Jet fuel price"
@@ -1471,6 +1547,26 @@ def test_ocr_structured_price_table_text_reconstructs_rows(monkeypatch):
 
     assert table_text == (
         "Asia & Oceania | 22% | 433.29 cts/gal | 181.98 $/bbl | 1437.64 $/t | 520.0 index value"
+    )
+
+
+# This test rebuilds rows from OCR tokens that include coordinates (the runtime RapidOCR shape).
+def test_ocr_structured_price_table_text_reconstructs_rows_from_coordinate_tokens(monkeypatch):
+    def fake_engine(image_bytes: bytes):
+        return [
+            [[[6.0, 228.0], [140.0, 228.0], [140.0, 250.0], [6.0, 250.0]], "Asia&Oceania", "0.99"],
+            [[[390.0, 227.0], [430.0, 227.0], [430.0, 250.0], [390.0, 250.0]], "22%", "0.99"],
+            [[[553.0, 227.0], [620.0, 227.0], [620.0, 250.0], [553.0, 250.0]], "433.43", "0.99"],
+            [[[747.0, 227.0], [820.0, 227.0], [820.0, 250.0], [747.0, 250.0]], "182.04", "0.99"],
+            [[[929.0, 224.0], [1020.0, 224.0], [1020.0, 250.0], [929.0, 250.0]], "1,438.11", "0.99"],
+            [[[1144.0, 227.0], [1210.0, 227.0], [1210.0, 250.0], [1144.0, 250.0]], "520.1", "0.99"],
+        ], None
+
+    monkeypatch.setattr(page_fetcher_module, "get_rapidocr_engine", lambda: fake_engine)
+    table_text = ocr_structured_price_table_text(b"fake-image-bytes")
+
+    assert table_text == (
+        "Asia & Oceania | 22% | 433.43 cts/gal | 182.04 $/bbl | 1438.11 $/t | 520.1 index value"
     )
 
 
@@ -1522,6 +1618,14 @@ def test_zone_and_slug_helpers_cover_known_country_variants():
     assert zone_from_region_value("Middle East") == "Middle East"
     assert primary_zone_for_country_code("US") == "North America"
     assert any("Saint_Lucia" in slug or "Saint%20Lucia" in slug for slug in saint_lucia_slugs)
+
+
+# This test keeps country-to-zone mapping broad and geography-aware across multiple continents.
+def test_primary_zone_for_country_code_covers_multiple_global_regions():
+    assert primary_zone_for_country_code("RO") == "Europe & CIS"
+    assert primary_zone_for_country_code("AU") == "Asia & Oceania"
+    assert primary_zone_for_country_code("MX") == "Latin America & Caribbean"
+    assert primary_zone_for_country_code("ZA") == "Africa"
 
 
 # This test keeps extraction-model selection order stable across runtime keys.
@@ -1624,6 +1728,35 @@ def test_fetch_source_pages_skips_blank_prepared_text(monkeypatch):
         location_value="Bucharest",
         location_type="city",
         country_code="RO",
+    )
+
+    assert pages == []
+
+
+# This test rejects country-slug source pages when prepared text has no usable country price signal.
+def test_fetch_source_pages_skips_generic_country_slug_page_text(monkeypatch):
+    source = build_source("src-globalpetrolprices", sourceUrl="https://www.globalpetrolprices.com/")
+    fetcher = SimpleNamespace(
+        fetch_page_html=lambda url: "<html>ok</html>",
+        fetch_binary_content=lambda url: b"",
+        _ocr_cache={},
+    )
+
+    monkeypatch.setattr(page_fetcher_module, "html_to_text", lambda raw_html: "raw page text")
+    monkeypatch.setattr(page_fetcher_module, "augment_page_text_with_structured_rows", lambda **kwargs: "augmented text")
+    monkeypatch.setattr(
+        page_fetcher_module,
+        "prepare_page_text_for_source",
+        lambda **kwargs: "Source text with no country and no numeric fuel price signal.",
+    )
+
+    pages = fetch_source_pages(
+        fetcher=fetcher,
+        source=source,
+        location_role="departure",
+        location_value="Tokyo",
+        location_type="city",
+        country_code="JP",
     )
 
     assert pages == []
