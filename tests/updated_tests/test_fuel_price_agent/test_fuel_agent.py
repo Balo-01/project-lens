@@ -1170,6 +1170,8 @@ def test_call_fuel_agent_with_request_returns_output_from_sync_entrypoint(monkey
         return expected_output
 
     monkeypatch.setattr(pipeline_module, "run_agent", fake_run_agent)
+    import scripts.langgraph.fuel_price_agent.runtime as runtime_module
+    monkeypatch.setattr(runtime_module, "validate_runtime_lock", lambda: None)
     output = call_fuel_agent_with_request(request=valid_request())
     assert output == expected_output
 

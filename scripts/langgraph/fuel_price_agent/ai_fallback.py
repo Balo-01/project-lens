@@ -82,7 +82,7 @@ def call_model(model: Any, *, system_prompt: str, user_text: str) -> str:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_text},
             ],
-            temperature=getattr(model, "temperature", 0),
+            temperature=getattr(model, "temperature", 0.7),
             max_output_tokens=getattr(model, "max_tokens", 1000),
             top_p=getattr(model, "top_p", 1.0),
         )

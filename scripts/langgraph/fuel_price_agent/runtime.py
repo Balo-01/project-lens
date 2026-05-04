@@ -6,6 +6,7 @@ import os
 import sys
 from pathlib import Path
 from typing import Any, Mapping
+from importlib import metadata
 
 from dotenv import load_dotenv
 
@@ -16,6 +17,19 @@ from .schemas import FuelPriceAgentRequest
 # Load the project .env file when the agent module is imported.
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 load_dotenv(PROJECT_ROOT / ".env", override=True)
+
+# Locked package versions used to keep scraping behavior consistent between machines.
+FUEL_AGENT_LOCKED_VERSIONS: dict[str, str] = {
+    "openai": "2.33.0",
+    "pydantic": "2.13.3",
+    "python-dotenv": "1.2.2",
+    "requests": "2.33.1",
+    "pycountry": "26.2.16",
+    "country-converter": "1.3.2",
+    "pycountry-convert": "0.7.2",
+    "rapidocr-onnxruntime": "1.4.4",
+    "tiktoken": "0.12.0",
+}
 
 
 # OpenAI fallback wrapper used only when web scraping fails.
@@ -91,6 +105,41 @@ class OpenAIFallbackModel:
         # Read top-p value from loaded config.
         self._load_config()
         return self._top_p
+
+
+# Ensure the current interpreter uses the pinned dependency profile.
+def validate_runtime_lock() -> None:
+    mismatches: list[str] = []
+    missing: list[str] = []
+
+    for package_name, expected_version in FUEL_AGENT_LOCKED_VERSIONS.items():
+        try:
+            installed_version = metadata.version(package_name)
+        except metadata.PackageNotFoundError:
+            installed_version = ""
+
+        if not installed_version:
+            missing.append(f"{package_name}=={expected_version}")
+            continue
+
+        if installed_version != expected_version:
+            mismatches.append(f"{package_name}=={installed_version} (expected {expected_version})")
+
+    if not missing and not mismatches:
+        return
+
+    details: list[str] = []
+    if missing:
+        details.append("missing: " + ", ".join(missing))
+    if mismatches:
+        details.append("version mismatch: " + ", ".join(mismatches))
+
+    raise RuntimeError(
+        "Fuel Price Agent runtime lock check failed: "
+        + " | ".join(details)
+        + ". Install pinned packages with: "
+        + "`python -m pip install -r requirements.txt`"
+    )
 
 
 # Build runtime models while keeping OpenAI used only as fallback.

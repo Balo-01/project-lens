@@ -123,4 +123,18 @@ Run manual print smoke script:
 python tests/manual/manual_test_fuel_agent_print.py
 ```
 
+Install the locked dependency profile used to keep web-scraping behavior consistent across machines:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Check runtime parity on another machine:
+
+```bash
+python -m scripts.langgraph.fuel_price_agent.check_runtime_environment
+```
+
+The check exits with code `1` if package versions differ from the locked profile.
+
 Note: the print smoke script performs live web fetching and may take time depending on network speed and remote source response.
