@@ -256,11 +256,31 @@ def build_health_risk_response(
 
 def build_error_response(
     *,
-    error_message: str,
+    error_message: str | None = None,
+    errors: List[str] | None = None,
+    warnings: List[str] | None = None,
     policy_request_id: str | None = None,
     location: str = "",
     country_code: str | None = None,
 ) -> Dict[str, Any]:
+    normalized_errors: List[str] = []
+
+    if error_message:
+        normalized_errors.append(error_message)
+
+    if errors:
+        normalized_errors.extend(
+            str(error).strip()
+            for error in errors
+            if str(error).strip()
+        )
+
+    normalized_warnings = [
+        str(warning).strip()
+        for warning in (warnings or [])
+        if str(warning).strip()
+    ]
+
     response = HealthRiskAgentResponse(
         policyRequestId=policy_request_id,
         location=location,
@@ -275,13 +295,18 @@ def build_error_response(
                 "fallbackSignals": 0,
                 "countrySpecificSignals": 0,
                 "cdcDestinationParserSignals": 0,
-                "errorCount": 1,
-                "warningCount": 0,
+                "severityBreakdown": {},
+                "categoryBreakdown": {},
+                "sourceBreakdown": {},
+                "detectedDiseases": [],
+                "matchedKeywords": [],
+                "errorCount": len(normalized_errors),
+                "warningCount": len(normalized_warnings),
             }
         },
         missingData=True,
-        errors=[error_message],
-        warnings=[],
+        errors=normalized_errors,
+        warnings=normalized_warnings,
     )
 
     return response.model_dump()

@@ -118,6 +118,31 @@ GENERIC_REFERENCE_PHRASES = [
 ]
 
 
+GENERIC_PREVENTION_BLOCK_PHRASES = [
+    "post-travel evaluation to rule out viral special pathogen infection",
+    "clinical guidance",
+    "how most people get sick",
+    "avoid bug bites avoid bug bites",
+    "avoid animals and areas where they live",
+    "avoid sick people",
+]
+
+
+SPECIAL_PATHOGEN_TERMS = {
+    "ebola",
+    "marburg",
+}
+
+
+LOW_VALUE_RECOMMENDATION_KEYWORDS = {
+    "avoid",
+    "prevent",
+    "prevention",
+    "protect yourself",
+    "talk to your doctor",
+}
+
+
 def normalize_whitespace(text: str) -> str:
     return re.sub(r"\s+", " ", str(text or "")).strip()
 
@@ -238,6 +263,58 @@ def extract_section_blocks(text: str) -> List[str]:
     return final_blocks
 
 
+def contains_destination_recommendation_language(text: str) -> bool:
+    lowered = text.lower()
+
+    strong_phrases = [
+        "cdc recommends that travelers going to",
+        "recommended for travelers",
+        "recommended for unvaccinated travelers",
+        "vaccine is recommended",
+        "required for travelers",
+        "country entry requirements",
+        "travelers going to certain areas",
+        "going to certain areas of",
+        "going to",
+        "are commonly found in",
+        "are sometimes found in",
+        "have been reported in humans in",
+        "transmission are localized",
+    ]
+
+    return any(phrase in lowered for phrase in strong_phrases)
+
+
+def is_generic_prevention_block(block: str) -> bool:
+    lowered = block.lower()
+
+    if not contains_any_phrase(lowered, GENERIC_PREVENTION_BLOCK_PHRASES):
+        return False
+
+    if contains_destination_recommendation_language(lowered):
+        return False
+
+    return True
+
+
+def is_low_relevance_block(block: str) -> bool:
+    lowered = block.lower()
+
+    if contains_any_phrase(lowered, NEGATIVE_OR_LOW_RELEVANCE_PHRASES):
+        return True
+
+    if is_generic_prevention_block(lowered):
+        return True
+
+    # Generic CDC reference blocks are useful context but should not become
+    # high-confidence destination risks.
+    if contains_any_phrase(lowered, GENERIC_REFERENCE_PHRASES):
+        if not contains_destination_recommendation_language(lowered):
+            return True
+
+    return False
+
+
 def classify_block(block: str) -> Dict[str, Any]:
     vaccine_keywords = find_keywords(block, CDC_VACCINE_KEYWORDS)
     disease_keywords = find_keywords(block, CDC_DISEASE_RISK_KEYWORDS)
@@ -254,6 +331,8 @@ def classify_block(block: str) -> Dict[str, Any]:
         )
     )
 
+    low_relevance = is_low_relevance_block(block)
+
     if vaccine_keywords:
         category = "vaccination"
     elif disease_keywords:
@@ -263,12 +342,23 @@ def classify_block(block: str) -> Dict[str, Any]:
     else:
         category = "public_health_alert"
 
-    low_relevance = is_low_relevance_block(block)
-
     severity = infer_severity(
+        block=block,
         vaccine_keywords=vaccine_keywords,
         disease_keywords=disease_keywords,
         recommendation_keywords=recommendation_keywords,
+        low_relevance=low_relevance,
+    )
+
+    diseases = normalize_diseases_for_block(
+        block=block,
+        vaccine_keywords=vaccine_keywords,
+        disease_keywords=disease_keywords,
+        low_relevance=low_relevance,
+    )
+
+    matched_keywords = normalize_matched_keywords_for_display(
+        matched_keywords=matched_keywords,
         low_relevance=low_relevance,
     )
 
@@ -279,48 +369,59 @@ def classify_block(block: str) -> Dict[str, Any]:
         "diseaseKeywords": disease_keywords,
         "recommendationKeywords": recommendation_keywords,
         "matchedKeywords": matched_keywords,
-        "diseases": sorted(set(vaccine_keywords + disease_keywords)),
+        "diseases": diseases,
         "lowRelevance": low_relevance,
     }
 
 
-def is_low_relevance_block(block: str) -> bool:
+def normalize_diseases_for_block(
+    *,
+    block: str,
+    vaccine_keywords: List[str],
+    disease_keywords: List[str],
+    low_relevance: bool,
+) -> List[str]:
+    diseases = sorted(set(vaccine_keywords + disease_keywords))
+
     lowered = block.lower()
 
-    if contains_any_phrase(lowered, NEGATIVE_OR_LOW_RELEVANCE_PHRASES):
-        return True
+    # Blocks that mention Ebola/Marburg only inside generic prevention text
+    # should not create a high-confidence active outbreak-looking signal.
+    if low_relevance or is_generic_prevention_block(lowered):
+        diseases = [
+            disease
+            for disease in diseases
+            if disease.lower() not in SPECIAL_PATHOGEN_TERMS
+        ]
 
-    # Generic CDC reference blocks are useful context but should not become
-    # high-confidence destination risks.
-    if contains_any_phrase(lowered, GENERIC_REFERENCE_PHRASES):
-        if not contains_destination_recommendation_language(lowered):
-            return True
-
-    return False
+    return diseases
 
 
-def contains_destination_recommendation_language(text: str) -> bool:
-    lowered = text.lower()
+def normalize_matched_keywords_for_display(
+    *,
+    matched_keywords: List[str],
+    low_relevance: bool,
+) -> List[str]:
+    if not low_relevance:
+        return matched_keywords
 
-    strong_phrases = [
-        "cdc recommends that travelers going to",
-        "recommended for travelers",
-        "recommended for unvaccinated travelers",
-        "vaccine is recommended",
-        "required for travelers",
-        "country entry requirements",
-        "travelers going to certain areas",
+    return [
+        keyword
+        for keyword in matched_keywords
+        if keyword.lower() not in LOW_VALUE_RECOMMENDATION_KEYWORDS
     ]
-
-    return any(phrase in lowered for phrase in strong_phrases)
 
 
 def infer_severity(
+    *,
+    block: str,
     vaccine_keywords: List[str],
     disease_keywords: List[str],
     recommendation_keywords: List[str],
     low_relevance: bool,
 ) -> str:
+    lowered = block.lower()
+
     if low_relevance:
         return "low"
 
@@ -328,6 +429,9 @@ def infer_severity(
         "malaria",
         "yellow fever",
         "cholera",
+    }
+
+    special_pathogen_terms = {
         "ebola",
         "marburg",
     }
@@ -340,6 +444,8 @@ def infer_severity(
         "dengue",
         "zika",
         "japanese encephalitis",
+        "leptospirosis",
+        "tuberculosis",
     }
 
     detected_terms = {
@@ -349,6 +455,13 @@ def infer_severity(
 
     if detected_terms.intersection(high_risk_terms):
         return "high"
+
+    # Ebola/Marburg should be high only when the block looks like a real
+    # destination-specific risk statement, not generic prevention guidance.
+    if detected_terms.intersection(special_pathogen_terms):
+        if contains_destination_recommendation_language(lowered):
+            return "high"
+        return "medium"
 
     if detected_terms.intersection(medium_terms):
         return "medium"
@@ -391,7 +504,7 @@ def compute_cdc_confidence(
     low_relevance: bool,
 ) -> int:
     if low_relevance:
-        score = 45
+        score = 42
     else:
         score = 78
 
@@ -402,7 +515,7 @@ def compute_cdc_confidence(
         score += 4
 
     if low_relevance:
-        score = min(score, 65)
+        score = min(score, 62)
     else:
         score = min(score, 98)
 
@@ -417,10 +530,9 @@ def should_skip_block(
 ) -> bool:
     lowered = block.lower()
 
-    if not matched_keywords:
+    if not matched_keywords and not diseases:
         return True
 
-    # Skip pure generic navigation/header cases.
     generic_only_keywords = {
         "travelers' health",
         "travelers health",
@@ -431,13 +543,15 @@ def should_skip_block(
     ):
         return True
 
+    if is_generic_prevention_block(lowered):
+        return True
+
     # Skip CDC reference-only pages for conditions unless there is actual
     # traveler/destination recommendation language.
     if low_relevance and contains_any_phrase(lowered, GENERIC_REFERENCE_PHRASES):
         if not contains_destination_recommendation_language(lowered):
             return True
 
-    # Skip negative-only findings that otherwise look alarming.
     negative_phrases = [
         "not recommended",
         "not required",
@@ -479,6 +593,11 @@ def merge_similar_findings(findings: List[Dict[str, Any]]) -> List[Dict[str, Any
         existing["confidence"] = max(
             int(existing.get("confidence") or 0),
             int(finding.get("confidence") or 0),
+        )
+
+        existing["locationRelevance"] = max(
+            int(existing.get("locationRelevance") or 0),
+            int(finding.get("locationRelevance") or 0),
         )
 
         existing_evidence = existing.get("evidence", [])

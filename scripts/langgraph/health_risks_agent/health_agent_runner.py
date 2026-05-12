@@ -3,11 +3,63 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, Optional
 
+from pydantic import ValidationError
+
+from .output_contract import build_error_response
 from .pipeline import run_health_risk_pipeline
 from .schemas import (
     HealthRiskAgentRequest,
     HealthRiskAgentResponse,
 )
+
+
+def extract_request_context(
+    request: Dict[str, Any],
+) -> tuple[Optional[str], str, Optional[str]]:
+    """
+    Best-effort extraction of request context for standardized error responses.
+
+    This function must never raise because it is used when validation fails.
+    """
+    try:
+        policy_request_id = request.get("policyRequestId")
+
+        arrival_location = request.get("arrivalLocation") or {}
+
+        if isinstance(arrival_location, dict):
+            location = str(arrival_location.get("value") or "")
+            country_code = arrival_location.get("countryCode")
+        else:
+            location = str(arrival_location or "")
+            country_code = None
+
+        return policy_request_id, location, country_code
+
+    except Exception:
+        return None, "", None
+
+
+def format_validation_errors(exc: ValidationError) -> list[str]:
+    """
+    Convert Pydantic validation errors into readable error messages.
+    """
+    formatted_errors: list[str] = []
+
+    for error in exc.errors():
+        location = ".".join(str(item) for item in error.get("loc", []))
+        message = error.get("msg", "Validation error")
+        error_type = error.get("type", "unknown")
+
+        if location:
+            formatted_errors.append(
+                f"{location}: {message} ({error_type})"
+            )
+        else:
+            formatted_errors.append(
+                f"{message} ({error_type})"
+            )
+
+    return formatted_errors or [str(exc)]
 
 
 def validate_runner_request(
@@ -25,21 +77,73 @@ def execute_health_risk_agent(
     """
     Execute the full healthcare risk pipeline.
 
-    This function is intended to be the main integration point used by:
+    This is the main integration point used by:
     - orchestrators
     - workflow runners
     - tests
     - manual execution scripts
+
+    Invalid input or invalid output is returned through the standard
+    Health Risks Agent output contract instead of raising exceptions to
+    the caller.
     """
-    validated_request = validate_runner_request(request)
+    policy_request_id, location, country_code = extract_request_context(request)
 
-    response = run_health_risk_pipeline(
-        validated_request.model_dump(),
-    )
+    try:
+        validated_request = validate_runner_request(request)
 
-    validated_response = HealthRiskAgentResponse(**response)
+    except ValidationError as exc:
+        return build_error_response(
+            errors=[
+                "Invalid Health Risks Agent request payload.",
+                *format_validation_errors(exc),
+            ],
+            policy_request_id=policy_request_id,
+            location=location,
+            country_code=country_code,
+        )
 
-    return validated_response.model_dump()
+    except Exception as exc:
+        return build_error_response(
+            errors=[
+                "Unexpected error while validating Health Risks Agent request.",
+                f"{type(exc).__name__}: {str(exc)}",
+            ],
+            policy_request_id=policy_request_id,
+            location=location,
+            country_code=country_code,
+        )
+
+    try:
+        response = run_health_risk_pipeline(
+            validated_request.model_dump(),
+        )
+
+        validated_response = HealthRiskAgentResponse(**response)
+
+        return validated_response.model_dump()
+
+    except ValidationError as exc:
+        return build_error_response(
+            errors=[
+                "Health Risks Agent produced an invalid response payload.",
+                *format_validation_errors(exc),
+            ],
+            policy_request_id=validated_request.policyRequestId,
+            location=validated_request.arrivalLocation.value,
+            country_code=validated_request.arrivalLocation.countryCode,
+        )
+
+    except Exception as exc:
+        return build_error_response(
+            errors=[
+                "Unexpected error while executing Health Risks Agent.",
+                f"{type(exc).__name__}: {str(exc)}",
+            ],
+            policy_request_id=validated_request.policyRequestId,
+            location=validated_request.arrivalLocation.value,
+            country_code=validated_request.arrivalLocation.countryCode,
+        )
 
 
 def call_health_risk_agent_with_request(
@@ -47,8 +151,6 @@ def call_health_risk_agent_with_request(
 ) -> Dict[str, Any]:
     """
     Public wrapper for orchestrator compatibility.
-
-    Some existing agents expose a similarly named entrypoint.
     """
     return execute_health_risk_agent(request)
 

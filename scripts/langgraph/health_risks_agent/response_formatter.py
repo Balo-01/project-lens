@@ -9,7 +9,28 @@ GENERIC_TOPICS = {
     "public health",
     "health risk",
     "travel health notice",
+    "avoid",
+    "prevent",
+    "prevention",
+    "recommended",
+    "required",
+    "requirement",
+    "all travelers",
+    "some travelers",
+    "most travelers",
+    "cdc recommends",
+    "talk to your doctor",
+    "take prescription medicine",
+    "protect yourself",
+    "practice enhanced precautions",
+    "avoid travel",
+    "disease outbreak",
+    "outbreak",
+    "heat illness",
 }
+
+
+MIN_DESTINATION_RELEVANCE_FOR_DISPLAY = 60
 
 
 def humanize_category(category: str) -> str:
@@ -53,10 +74,41 @@ def is_useful_topic(topic: str) -> bool:
     return normalized not in GENERIC_TOPICS
 
 
+def get_strong_destination_signals(
+    signals: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    return [
+        signal
+        for signal in signals
+        if int(signal.get("locationRelevance") or 0) >= MIN_DESTINATION_RELEVANCE_FOR_DISPLAY
+        or signal.get("countrySpecific")
+        or signal.get("cdcDestinationParser")
+    ]
+
+
+def get_reference_or_weak_signals(
+    signals: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    return [
+        signal
+        for signal in signals
+        if signal not in get_strong_destination_signals(signals)
+    ]
+
+
 def extract_detected_topics(signals: List[Dict[str, Any]]) -> List[str]:
     topics: List[str] = []
 
-    for signal in signals:
+    strong_signals = get_strong_destination_signals(signals)
+
+    # Prefer destination-specific topics. This prevents global/reference feeds
+    # from polluting the top-level topic list for low-risk destinations.
+    source_signals = strong_signals if strong_signals else signals
+
+    for signal in source_signals:
+        if int(signal.get("locationRelevance") or 0) == 0 and not signal.get("countrySpecific"):
+            continue
+
         for disease in signal.get("diseases", []):
             normalized = clean_topic(disease)
 
@@ -77,26 +129,6 @@ def extract_detected_topics(signals: List[Dict[str, Any]]) -> List[str]:
                     topics.append(normalized)
 
     return topics
-
-
-def get_destination_specific_signals(
-    signals: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
-    return [
-        signal
-        for signal in signals
-        if int(signal.get("locationRelevance") or 0) > 0
-    ]
-
-
-def get_reference_or_weak_signals(
-    signals: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
-    return [
-        signal
-        for signal in signals
-        if int(signal.get("locationRelevance") or 0) == 0
-    ]
 
 
 def format_source_list(response: Dict[str, Any]) -> List[str]:
@@ -128,7 +160,7 @@ def build_plain_language_status(
 ) -> List[str]:
     lines = []
 
-    destination_specific = get_destination_specific_signals(signals)
+    destination_specific = get_strong_destination_signals(signals)
     weak_or_reference = get_reference_or_weak_signals(signals)
 
     if destination_specific:
@@ -227,6 +259,9 @@ def format_signal_summary(
     if signal.get("cdcDestinationParser"):
         lines.append("   Parser: CDC destination parser")
 
+    if signal.get("lowRelevance"):
+        lines.append("   Note: contextual / low-relevance guidance")
+
     if evidence:
         snippet = evidence[0].get("snippet")
 
@@ -271,6 +306,27 @@ def format_grouped_destination_findings(
     return lines
 
 
+def should_show_reference_findings(
+    destination_specific: List[Dict[str, Any]],
+    weak_or_reference: List[Dict[str, Any]],
+) -> bool:
+    """
+    Human-readable output should stay focused.
+
+    If destination-specific findings exist, weak/global/reference findings are
+    still preserved in the JSON contract, but hidden from the readable answer.
+    This prevents irrelevant global notices, such as unrelated country alerts,
+    from making the response look destination-specific.
+    """
+    if not weak_or_reference:
+        return False
+
+    if destination_specific:
+        return False
+
+    return True
+
+
 def format_health_response_as_text(
     response: Dict[str, Any],
 ) -> str:
@@ -309,7 +365,7 @@ def format_health_response_as_text(
             lines.append(f"- {topic}")
         lines.append("")
 
-    destination_specific = get_destination_specific_signals(signals)
+    destination_specific = get_strong_destination_signals(signals)
     weak_or_reference = get_reference_or_weak_signals(signals)
 
     if destination_specific:
@@ -317,7 +373,7 @@ def format_health_response_as_text(
         lines.append("")
         lines.extend(format_grouped_destination_findings(destination_specific))
 
-    if weak_or_reference:
+    if should_show_reference_findings(destination_specific, weak_or_reference):
         lines.append("General/reference findings:")
         lines.append(
             "These findings come from trusted health sources, but they do not "
