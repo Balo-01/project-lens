@@ -24,7 +24,7 @@ openai==2.33.0            # OpenAI API client (pinned for fuel-agent runtime par
 # ============================================================
 python-dotenv==1.2.2      # Loads .env files for environment variables (pinned for parity)
 pydantic==2.13.3          # Data validation and serialization (pinned for parity)
-pydantic-settings~=2.10.1 # Settings management for Pydantic models
+pydantic-settings~=2.14.1 # Settings management for Pydantic models
 pyyaml                    # YAML/frontmatter parsing for .github knowledge surfaces
 
 # ============================================================
