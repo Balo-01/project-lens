@@ -14,7 +14,7 @@ streamlit>=1.35.0         # Web UI framework for data apps
 # LLM & LangChain Ecosystem
 # ============================================================
 langchain                 # Main LangChain library
-langchain-community~=0.3.27  # Community integrations
+langchain-community~=0.4.1  # Community integrations
 langchain-openai~=0.3.30     # OpenAI integration
 langchain-core~=0.3.74       # Core abstractions for chains & tools
 openai==2.33.0            # OpenAI API client (pinned for fuel-agent runtime parity)
