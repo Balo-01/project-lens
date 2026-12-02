@@ -8,7 +8,7 @@ openai==2.33.0
 
 python-dotenv==1.2.2
 pydantic==2.13.3
-pydantic-settings~=2.10.1
+pydantic-settings~=2.14.1
 pyyaml
 
 tiktoken==0.12.0
