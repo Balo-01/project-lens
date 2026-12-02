@@ -1,7 +1,7 @@
 # ============================================================
 # Core Build & Packaging Tools
 # ============================================================
-pip>=24                  # Modern pip for dependency resolution
+pip>=26.1.1                  # Modern pip for dependency resolution
 setuptools>=68           # Needed for legacy build packages
 wheel                    # Builds wheels for faster installations
 
