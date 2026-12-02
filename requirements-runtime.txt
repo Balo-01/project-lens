@@ -20,7 +20,7 @@ onnxruntime==1.23.2; python_version < "3.11"
 onnxruntime==1.25.1; python_version >= "3.11"
 
 pypdf
-requests==2.33.1
+requests==2.34.2
 httpx
 pandas
 

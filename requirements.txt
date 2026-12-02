@@ -37,7 +37,7 @@ nemoguardrails            # Guardrails for LLM safety and policy control
 # Data Processing & Utilities
 # ============================================================
 pypdf                     # PDF parsing
-requests==2.33.1         # HTTP requests (pinned for parity)
+requests==2.34.2         # HTTP requests (pinned for parity)
 httpx                     # Async alternative to requests
 unstructured              # Text extraction from unstructured data
 reportlab                 # PDF generation
